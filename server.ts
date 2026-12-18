@@ -1,0 +1,112 @@
+import 'dotenv/config';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import { syncCommandsToDatabase } from './server/commands/catalog.ts';
+import { executeBotCommand } from './server/commands/engine.ts';
+import { getEnvConfig } from './server/config.ts';
+import { checkpointDatabase, initDatabase, writeSystemLog } from './server/db.ts';
+import { createApiRouter } from './server/routes/api.ts';
+import { expireStaleSubscriptions } from './server/services/subscription.ts';
+import { ensureTelegramBotHealthy, startTelegramBot, stopTelegramBot } from './server/services/telegram.ts';
+import {
+  initWhatsappBridge,
+  registerCommandExecutor,
+  restoreSavedWhatsappSessions,
+} from './server/services/whatsapp.ts';
+
+async function bootstrap() {
+  const cfg = getEnvConfig();
+  initDatabase();
+  syncCommandsToDatabase();
+  initWhatsappBridge();
+  void restoreSavedWhatsappSessions();
+  registerCommandExecutor(async (ctx) => {
+    const res = await executeBotCommand(ctx);
+    return {
+      reply: res.reply,
+      allowed: res.allowed,
+      commandName: res.commandName,
+    };
+  });
+
+  const app = express();
+  app.set('trust proxy', 1);
+
+  // Baseline security headers (CSP/frame compatible with AI Studio iframe)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-XSS-Protection', '0');
+    next();
+  });
+
+  app.use(express.json({ limit: '2mb' }));
+  app.use('/api', createApiRouter());
+
+  if (cfg.isProduction && fs.existsSync(path.resolve(process.cwd(), 'dist'))) {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  // Periodic VIP expiry & bot connection watchdog (every 60s)
+  const maintenanceTimer = setInterval(() => {
+    try {
+      expireStaleSubscriptions();
+    } catch {
+      // ignore background timer failure
+    }
+    try {
+      void restoreSavedWhatsappSessions();
+      ensureTelegramBotHealthy();
+    } catch {
+      // ignore watchdog failure
+    }
+  }, 60_000);
+  maintenanceTimer.unref();
+
+  await startTelegramBot();
+
+  const server = app.listen(cfg.port, '0.0.0.0', () => {
+    writeSystemLog('info', 'server', `Server listening on port ${cfg.port}`, {
+      production: cfg.isProduction,
+    });
+    console.log(`ROSSI & HITLAR server running on http://0.0.0.0:${cfg.port}`);
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    writeSystemLog('error', 'process', 'Unhandled promise rejection', {
+      error: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
+
+  process.on('uncaughtException', (err) => {
+    writeSystemLog('error', 'process', 'Uncaught exception', {
+      error: err.message,
+    });
+  });
+
+  const shutdown = () => {
+    stopTelegramBot();
+    clearInterval(maintenanceTimer);
+    checkpointDatabase();
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+bootstrap().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});

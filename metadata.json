@@ -1,0 +1,8 @@
+{
+  "name": "Rossi & Hitlar SaaS Platform",
+  "description": "Manage WhatsApp bots, Telegram integration, and VIP subscriptions with automated daily quotas and secure user sessions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

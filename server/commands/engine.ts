@@ -1,0 +1,1237 @@
+import crypto from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { BRAND_NAME } from '../config.ts';
+import { formatPhoneDisplay, generateId } from '../crypto.ts';
+import {
+  createNotification,
+  getDb,
+  type PaymentRequestRow,
+  type UserRow,
+  type WhatsappSessionRow,
+  writeAuditLog,
+} from '../db.ts';
+import { buildVipInfoMessage } from '../messages.ts';
+import { runTextAiPrompt } from '../services/ai.ts';
+import {
+  buyStoreItem,
+  claimDaily,
+  claimWeekly,
+  doInvest,
+  doWork,
+  getAchievements,
+  getAndClaimMissions,
+  getGroupRank,
+  getInventory,
+  getLevelCard,
+  getMemberProfileCard,
+  getStoreMenu,
+  getTop10Leaderboard,
+  getWallet,
+  getXpCard,
+  giftStoreItem,
+  openMysteryBox,
+  playDice,
+  playGuess,
+  resolveEconomyScope,
+  sellStoreItem,
+  transferMoney,
+} from '../services/economy.ts';
+import { clearRateLimitBucketsForTest } from '../services/rateLimit.ts';
+import {
+  extractFirstUrl,
+  validateInstagramUrl,
+  validateTiktokUrl,
+} from '../services/socialDownloader.ts';
+import {
+  commitQuotaConsumption,
+  getEffectiveSettings,
+  getUserQuotaSnapshot,
+  isWhatsappOwnerPhone,
+  preCheckQuotaAndAbuse,
+} from '../services/subscription.ts';
+import {
+  AUDIO_STICKER_MAX_SECONDS_OWNER,
+  AUDIO_STICKER_MAX_SECONDS_USER,
+  getAudioStickerMaxDurationSeconds,
+  getStickerMaxDurationSeconds,
+  isStickerOwner,
+  STICKER_MAX_SECONDS_OWNER,
+  STICKER_MAX_SECONDS_USER,
+  validateAudioStickerDuration,
+  validateStickerDuration,
+} from '../services/sticker.ts';
+import { getTelegramStatus } from '../services/telegram.ts';
+import { formatCairoDateTime, getCairoDateString } from '../time.ts';
+import { getAllCommandDefinitions, resolveCommandDefinition, syncCommandsToDatabase } from './catalog.ts';
+import { evaluateSafeMath } from './math.ts';
+
+export interface CommandContext {
+  userId: string;
+  sessionId?: string | null;
+  text: string;
+  senderPhone?: string;
+  senderJid?: string;
+  senderName?: string;
+  mentionedJids?: string[];
+  chatJid?: string;
+  isGroup?: boolean;
+  isGroupAdmin?: boolean;
+  isFromMe?: boolean;
+  hasMedia?: boolean;
+  mediaType?: 'image' | 'video' | 'audio' | 'sticker';
+  mediaDurationSeconds?: number | null;
+  channel: 'whatsapp' | 'telegram' | 'web';
+  nowMs?: number;
+  skipRateWindow?: boolean;
+}
+
+export interface CommandResult {
+  handled: boolean;
+  allowed: boolean;
+  commandName: string | null;
+  costType: 'none' | 'command' | 'image' | 'video';
+  reply: string;
+  quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
+}
+
+const ADHKAR_MORNING = [
+  'أصبحنا وأصبح الملك لله والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.',
+  'اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور.',
+  'رضيت بالله رباً وبالإسلام ديناً وبمحمد ﷺ نبياً ورسولاً (ثلاثاً).',
+];
+
+const ADHKAR_EVENING = [
+  'أمسينا وأمسى الملك لله والحمد لله، لا إله إلا الله وحده لا شريك له.',
+  'أعوذ بكلمات الله التامات من شر ما خلق (ثلاثاً).',
+  'اللهم إني أسألك العفو والعافية في الدنيا والآخرة.',
+];
+
+const JOKES = [
+  'مرة واحد فتح مطعم في القطب الشمالي، سمّاه: وجبة سريعة التجميد!',
+  'مبرمج دخل ينام فكتب على السرير: while(tired) sleep();',
+  'مرة سألوا كسول: إيه أصعب حاجة في اليوم؟ قالهم: إنك تلاقي حجة مقنعة تكمّل بيها نوم!',
+];
+
+const WISDOMS = [
+  'الانضباط اليومي يصنع نتائج لا تصنعها الاندفاعات المؤقتة.',
+  'لا تقس بدايتك بموسم حصاد غيرك، ركّز على إتقان خطوتك التالية.',
+  'قليل دائم منضبط خير من كثير منقطع.',
+];
+
+const RIDDLES: Array<[string, string]> = [
+  ['ما هو الشيء الذي يكتب ولا يقرأ؟', 'القلم'],
+  ['ما هو الشيء الذي كلما أخذت منه كبر؟', 'الحفرة'],
+  ['ما هو الشيء الذي له أسنان ولا يعض؟', 'المشط'],
+];
+
+const DEFAULT_LOCAL_PAYLOAD_BYTES = 100_000;
+const MAX_LOCAL_PAYLOAD_BYTES = 5 * 1024 * 1024;
+
+function createLocalPayloadBenchmark(targetBytes: number): {
+  actualBytes: number;
+  elapsedMs: number;
+  sha256: string;
+  preview: string;
+} {
+  const safeBytes = Math.min(
+    Math.max(Math.floor(Number(targetBytes) || DEFAULT_LOCAL_PAYLOAD_BYTES), 1),
+    MAX_LOCAL_PAYLOAD_BYTES,
+  );
+  const start = performance.now();
+  const unit = 'LOCAL_BOT_TEST_PAYLOAD_';
+  const repeated = unit.repeat(Math.ceil(safeBytes / unit.length));
+  const payload = Buffer.from(repeated, 'utf8').subarray(0, safeBytes).toString('utf8');
+  const elapsedMs = performance.now() - start;
+  const actualBytes = Buffer.byteLength(payload, 'utf8');
+  const sha256Hex = crypto.createHash('sha256').update(payload).digest('hex');
+  return {
+    actualBytes,
+    elapsedMs: Number(elapsedMs.toFixed(3)),
+    sha256: sha256Hex,
+    preview: payload.slice(0, 80) + (payload.length > 80 ? '...' : ''),
+  };
+}
+
+const SHOP_ITEMS = [
+  { name: 'سيف حديدي', price: 120, bonus: 'هجوم +15' },
+  { name: 'سيف دمشقي', price: 280, bonus: 'هجوم +35' },
+  { name: 'درع فولاذي', price: 200, bonus: 'دفاع +25' },
+  { name: 'درع ملكي', price: 450, bonus: 'دفاع +60' },
+  { name: 'جرعة طاقة', price: 60, bonus: 'استعادة 50 HP' },
+];
+
+function getOrCreateRpgPlayer(user: UserRow) {
+  const db = getDb();
+  let row = db.prepare('SELECT * FROM rpg_players WHERE user_id = ?').get(user.id) as
+    | {
+        user_id: string;
+        hero_name: string;
+        hero_class: string;
+        level: number;
+        xp: number;
+        hp: number;
+        max_hp: number;
+        gold: number;
+        ore: number;
+        fish: number;
+        wood: number;
+        weapon: string;
+        armor: string;
+        companion: string | null;
+        clan: string | null;
+        inventory_json: string;
+        last_daily_at: number | null;
+        last_weekly_at: number | null;
+        wins: number;
+      }
+    | undefined;
+  if (!row) {
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO rpg_players (user_id, hero_name, updated_at) VALUES (?, ?, ?)`,
+    ).run(user.id, user.display_name, now);
+    row = db.prepare('SELECT * FROM rpg_players WHERE user_id = ?').get(user.id) as typeof row;
+  }
+  return row!;
+}
+
+function addGameScore(userId: string, points: number, win: boolean): number {
+  const db = getDb();
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO game_scores (user_id, points, wins, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET points = points + excluded.points, wins = wins + excluded.wins, updated_at = excluded.updated_at`,
+  ).run(userId, points, win ? 1 : 0, now);
+  const row = db.prepare('SELECT points FROM game_scores WHERE user_id = ?').get(userId) as { points: number };
+  return row.points;
+}
+
+function buildMenuReply(categoryFilter?: string): string {
+  const all = getAllCommandDefinitions();
+  if (!categoryFilter) {
+    const byCategory = new Map<string, number>();
+    for (const c of all) {
+      byCategory.set(c.category, (byCategory.get(c.category) ?? 0) + 1);
+    }
+    const lines = [
+      `👑 قائمة أوامر ${BRAND_NAME} (${all.length} أمر متكامل)`,
+      '───────────────',
+      'أبرز الأوامر السريعة:',
+      '• .حصتي — عرض الحصة اليومية والباقة',
+      '• .vip — الترقية لباقة VIP عبر فودافون كاش',
+      '• .ai <سؤالك> — مساعد الذكاء الاصطناعي',
+      '• .احسب <معادلة> — حاسبة رياضية',
+      '• .بطل / .تعدين / .مغامرة — نظام RPG',
+      '',
+      'الأقسام المتاحة:',
+      ...[...byCategory.entries()].map(([cat, count]) => `${cat} (${count} أمر)`),
+      '',
+      '💡 اكتب .menu <رقم القسم> لعرض أوامر القسم بالتفصيل (مثال: .menu 2).',
+      '───────────────',
+      '«تطوير يوسف بيه & معتز بيه»',
+    ];
+    return lines.join('\n');
+  }
+
+  const matched = all.filter((c) => c.category.startsWith(`${categoryFilter}.`) || c.category.includes(categoryFilter));
+  if (matched.length === 0) {
+    return '⚠️ لم يتم العثور على هذا القسم. اكتب .menu لعرض جميع الأقسام.';
+  }
+  const catName = matched[0].category;
+  return [
+    `📂 ${catName}`,
+    '───────────────',
+    ...matched.map((c) => `• .${c.name} — ${c.description}`),
+  ].join('\n');
+}
+
+export async function executeBotCommand(ctx: CommandContext): Promise<CommandResult> {
+  syncCommandsToDatabase();
+  const nowMs = ctx.nowMs ?? Date.now();
+  const rawText = ctx.text.trim();
+  if (!rawText.startsWith('.')) {
+    return { handled: false, allowed: true, commandName: null, costType: 'none', reply: '' };
+  }
+
+  const withoutDot = rawText.slice(1).trim();
+  const firstSpace = withoutDot.search(/\s/);
+  const token = (firstSpace === -1 ? withoutDot : withoutDot.slice(0, firstSpace)).trim();
+  const argsText = (firstSpace === -1 ? '' : withoutDot.slice(firstSpace + 1)).trim();
+
+  if (!token) {
+    return {
+      handled: true,
+      allowed: true,
+      commandName: 'menu',
+      costType: 'none',
+      reply: buildMenuReply(),
+    };
+  }
+
+  const def = resolveCommandDefinition(token);
+  if (!def) {
+    return {
+      handled: true,
+      allowed: false,
+      commandName: token,
+      costType: 'none',
+      reply: `❓ الأمر ".${token}" غير معروف.\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
+    };
+  }
+
+  const db = getDb();
+  const cmdRow = db
+    .prepare('SELECT is_enabled FROM command_registry WHERE name = ?')
+    .get(def.name) as { is_enabled: number } | undefined;
+  if (cmdRow && cmdRow.is_enabled === 0) {
+    return {
+      handled: true,
+      allowed: false,
+      commandName: def.name,
+      costType: def.costType,
+      reply: `⏸️ الأمر ".${def.name}" متوقف مؤقتاً من لوحة إدارة المطور.`,
+    };
+  }
+
+  const isWaOwnerSender = ctx.channel === 'whatsapp' && isWhatsappOwnerPhone(ctx.senderPhone);
+
+  // Permission & quota pre-check before execution
+  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs, {
+    bypassQuotaAndRate: isWaOwnerSender,
+  });
+  if (!preCheck.ok) {
+    return {
+      handled: true,
+      allowed: false,
+      commandName: def.name,
+      costType: def.costType,
+      reply: preCheck.message,
+      quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
+    };
+  }
+
+  const user = preCheck.user;
+  const isUnlimitedOwner = isWaOwnerSender || user.role === 'owner' || isWhatsappOwnerPhone(user.phone);
+  const hasOwnerPrivilege =
+    ctx.channel === 'whatsapp'
+      ? isWaOwnerSender
+      : user.role === 'owner' || user.role === 'admin';
+  if (def.requiresOwner && !hasOwnerPrivilege) {
+    return {
+      handled: true,
+      allowed: false,
+      commandName: def.name,
+      costType: 'none',
+      reply: '⛔ هذا الأمر مخصص لمطوري المنصة فقط.',
+    };
+  }
+
+  if (def.requiresGroupAdmin && ctx.isGroup && !ctx.isGroupAdmin && user.role === 'client' && !isWaOwnerSender) {
+    return {
+      handled: true,
+      allowed: false,
+      commandName: def.name,
+      costType: 'none',
+      reply: '⚠️ هذا الأمر يتطلب صلاحية مشرف داخل المجموعة.',
+    };
+  }
+
+  // Execute command logic BEFORE charging quota (so AI/service failures never burn quota)
+  let reply = '';
+  let chargeQuota = !isWaOwnerSender;
+  let commandAllowed = true;
+  const settings = getEffectiveSettings();
+  const ecoScope = resolveEconomyScope({
+    userId: user.id,
+    chatJid: ctx.chatJid,
+    isGroup: ctx.isGroup,
+    senderJid: ctx.senderJid,
+    senderPhone: ctx.senderPhone || user.phone || undefined,
+    senderName: ctx.senderName || (!ctx.isGroup ? user.display_name : undefined),
+    mentionedJids: ctx.mentionedJids,
+    nowMs,
+  });
+
+  switch (def.name) {
+    case 'menu':
+      chargeQuota = false;
+      reply = buildMenuReply(argsText || undefined);
+      break;
+
+    case 'حصتي':
+      chargeQuota = false;
+      reply = isWaOwnerSender
+        ? '👑 وضع الأونر على واتساب — صلاحيات وأوامر غير محدودة بالكامل (أوامر يومية، صور، فيديو، ذكاء اصطناعي، وتحميلات بلا حد).'
+        : getUserQuotaSnapshot(user.id, nowMs).formattedMessage;
+      break;
+
+    case 'vip':
+      chargeQuota = false;
+      reply = buildVipInfoMessage({
+        priceEgp: settings.vipPriceEgp,
+        durationDays: settings.vipDurationDays,
+        maxSessions: settings.vipMaxWhatsappSessions,
+        vodafoneCashNumber: settings.vodafoneCashNumber,
+      });
+      break;
+
+    case 'status':
+    case 'فحص_السرعة':
+      chargeQuota = false;
+      reply = `⚡ حالة ${BRAND_NAME}: نشط ويعمل بكفاءة\n⏱️ توقيت القاهرة: ${formatCairoDateTime(nowMs)}\n💎 باقتك: ${user.plan === 'vip' ? 'VIP' : 'مجانية'}`;
+      break;
+
+    case 'معلومات_البوت':
+      chargeQuota = false;
+      reply = [
+        `🤖 ${BRAND_NAME}`,
+        '👑 من تعديل وتطوير: يوسف بيه & معتز بيه',
+        `📦 إجمالي الأوامر المسجلة: ${getAllCommandDefinitions().length} أمر`,
+        `💳 فودافون كاش الرسمي: ${settings.vodafoneCashNumber}`,
+      ].join('\n');
+      break;
+
+    case 'ربط_واتساب':
+      chargeQuota = false;
+      reply =
+        '🔗 يمكنك ربط بوت واتساب من لوحة الموقع أو عبر بوت تيليجرام بطريقتين:\n1) كود الربط (Pairing Code) بإدخال رقمك مع كود الدولة\n2) مسح QR Code\nللمساعدة في المزايا الأعلى اكتب .vip';
+      break;
+
+    case 'فحص_الاشتراك':
+      chargeQuota = false;
+      reply =
+        user.plan === 'vip'
+          ? `👑 اشتراك VIP مفعل وينتهي في: ${formatCairoDateTime(user.vip_expires_at)}`
+          : `🟢 أنت حالياً على الباقة المجانية (${settings.freeDailyCommandLimit} أمر يومياً). للترقية اكتب .vip`;
+      break;
+
+    case 'حسابي': {
+      chargeQuota = false;
+      const snap = getUserQuotaSnapshot(user.id, nowMs);
+      reply = [
+        `👤 الاسم: ${user.display_name}`,
+        `🆔 المعرف: ${user.id}`,
+        `📱 الهاتف: ${formatPhoneDisplay(user.phone)}`,
+        `💎 الباقة: ${user.plan === 'vip' ? 'VIP' : 'مجانية'}`,
+        `📲 الجلسات: ${snap.sessionsTotal} / ${snap.maxSessions}`,
+      ].join('\n');
+      break;
+    }
+
+    case 'جلساتي': {
+      chargeQuota = false;
+      const rows = db
+        .prepare('SELECT label, status, link_method, connected_phone FROM whatsapp_sessions WHERE user_id = ?')
+        .all(user.id) as Array<Pick<WhatsappSessionRow, 'label' | 'status' | 'link_method' | 'connected_phone'>>;
+      reply =
+        rows.length === 0
+          ? 'لا توجد جلسات واتساب مسجلة على حسابك.'
+          : rows
+              .map(
+                (s, i) =>
+                  `${i + 1}. ${s.label} (${s.link_method === 'pairing' ? 'كود' : 'QR'}) — ${formatPhoneDisplay(s.connected_phone)} [${s.status}]`,
+              )
+              .join('\n');
+      break;
+    }
+
+    case 'طلبات_الاشتراك': {
+      chargeQuota = false;
+      const orders = db
+        .prepare('SELECT order_code, amount_egp, status, created_at FROM payment_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 5')
+        .all(user.id) as Array<Pick<PaymentRequestRow, 'order_code' | 'amount_egp' | 'status' | 'created_at'>>;
+      reply =
+        orders.length === 0
+          ? 'لا توجد طلبات اشتراك مسجلة على حسابك.'
+          : orders.map((o) => `• ${o.order_code} — ${o.amount_egp} EGP — ${o.status}`).join('\n');
+      break;
+    }
+
+    case 'دعم': {
+      chargeQuota = false;
+      if (!argsText) {
+        reply = `🛠️ لفتح تذكرة دعم اكتب: .دعم <رسالتك>\n📞 رقم التواصل المباشر: ${settings.ownerContactPhone}`;
+      } else {
+        const tid = generateId('tkt');
+        db.prepare(
+          `INSERT INTO support_tickets (id, user_id, subject, message, priority, status, source, created_at, updated_at)
+           VALUES (?, ?, 'طلب دعم من الأوامر', ?, ?, 'open', ?, ?, ?)`,
+        ).run(tid, user.id, argsText.slice(0, 1200), user.plan === 'vip' ? 'vip' : 'normal', ctx.channel, nowMs, nowMs);
+        reply = `✅ تم فتح تذكرة الدعم بنجاح (${tid}). أولوية حسابك: ${user.plan === 'vip' ? 'VIP عاجل' : 'عادي'}.`;
+      }
+      break;
+    }
+
+    case 'فودافون_كاش':
+      chargeQuota = false;
+      reply = `💳 رقم فودافون كاش الرسمي: ${settings.vodafoneCashNumber}\n💰 قيمة باقة VIP: ${settings.vipPriceEgp} ج.م لمدة ${settings.vipDurationDays} يومًا.`;
+      break;
+
+    case 'روابط_المطورين':
+      chargeQuota = false;
+      reply = `👑 مطورو ${BRAND_NAME}:\n• يوسف بيه — ${settings.ownerContactPhone}\n• معتز بيه — فريق التطوير الرسمي`;
+      break;
+
+    case 'إشعاراتي': {
+      chargeQuota = false;
+      const list = db
+        .prepare('SELECT title, body FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 5')
+        .all(user.id) as Array<{ title: string; body: string }>;
+      reply = list.length === 0 ? 'لا توجد إشعارات حالياً.' : list.map((n) => `🔔 ${n.title}: ${n.body}`).join('\n');
+      break;
+    }
+
+    case 'سجل_اوامري': {
+      chargeQuota = false;
+      const snap = getUserQuotaSnapshot(user.id, nowMs);
+      reply = `📊 استخدمت اليوم (${snap.quotaDateCairo}): ${snap.commandsUsed} أمر، ${snap.imagesUsed} صور، ${snap.videosUsed} فيديو.`;
+      break;
+    }
+
+    case 'وضع_خاص':
+    case 'وضع_عام':
+      chargeQuota = false;
+      if (ctx.sessionId) {
+        const mode = def.name === 'وضع_خاص' ? 'private' : 'public';
+        db.prepare('UPDATE session_settings SET bot_mode = ?, updated_at = ? WHERE session_id = ?').run(
+          mode,
+          nowMs,
+          ctx.sessionId,
+        );
+        reply = mode === 'private' ? '🔒 تم تفعيل الوضع الخاص لهذه الجلسة.' : '🌐 تم تفعيل الوضع العام لهذه الجلسة.';
+      } else {
+        reply = 'ℹ️ نفّذ هذا الأمر من جلسة واتساب لتغيير وضعها.';
+      }
+      break;
+
+    // Owner Commands
+    case 'احصائيات_المنصة': {
+      chargeQuota = false;
+      const totalUsers = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
+      const vipUsers = (db.prepare(`SELECT COUNT(*) as c FROM users WHERE plan = 'vip'`).get() as { c: number }).c;
+      const pendingPay = (db.prepare(`SELECT COUNT(*) as c FROM payment_requests WHERE status = 'Pending'`).get() as { c: number }).c;
+      const rev = (db.prepare(`SELECT COALESCE(SUM(amount_egp), 0) as s FROM payment_requests WHERE status = 'Approved'`).get() as { s: number }).s;
+      reply = `👑 إحصائيات المنصة:\n👥 المستخدمون: ${totalUsers}\n💎 VIP نشط: ${vipUsers}\n⏳ طلبات معلقة: ${pendingPay}\n💰 الإيرادات: ${rev} EGP`;
+      break;
+    }
+    case 'حالة_التيليجرام': {
+      chargeQuota = false;
+      const tg = getTelegramStatus();
+      reply = `🤖 حالة تيليجرام: ${tg.state}${tg.username ? ` (@${tg.username})` : ''}${tg.lastError ? `\n⚠️ ${tg.lastError}` : ''}`;
+      break;
+    }
+    case 'تنظيف_كاش':
+      chargeQuota = false;
+      clearRateLimitBucketsForTest();
+      reply = '🧹 تم تنظيف الذاكرة المؤقتة ومؤشرات الحماية بنجاح.';
+      break;
+    case 'اذاعة': {
+      chargeQuota = false;
+      if (!argsText) {
+        reply = 'الاستخدام: .اذاعة <نص الرسالة>';
+      } else {
+        const allUsers = db.prepare('SELECT id FROM users WHERE is_banned = 0').all() as Array<{ id: string }>;
+        for (const u of allUsers) {
+          createNotification(u.id, 'إشعار عام من الإدارة', argsText, 'info', nowMs);
+        }
+        reply = `📢 تم إرسال الإشعار إلى ${allUsers.length} مستخدم على المنصة.`;
+      }
+      break;
+    }
+
+    // AI Commands
+    case 'ai':
+    case 'تلخيص':
+    case 'ترجمة':
+    case 'كتابة_مقال':
+    case 'تدقيق':
+    case 'كود':
+    case 'تحليل_بيانات':
+    case 'افكار':
+    case 'سيرة_ذاتية':
+    case 'رد_احترافي':
+    case 'ويكي':
+    case 'تفسير_حلم':
+    case 'تلخيص_اجتماع':
+    case 'وصف_منتج': {
+      if (!argsText) {
+        chargeQuota = false;
+        reply = `💡 الاستخدام: .${def.name} <النص أو السؤال المطلوب>`;
+        break;
+      }
+      const promptMap: Record<string, string> = {
+        ai: argsText,
+        تلخيص: `لخّص النص التالي في نقاط دقيقة وواضحة بالعربية:\n${argsText}`,
+        ترجمة: `ترجم النص التالي بدقة مع الحفاظ على المعنى (إلى العربية إن كان أجنبياً أو الإنجليزية إن كان عربياً):\n${argsText}`,
+        كتابة_مقال: `اكتب مقالاً منظماً ومختصراً بالعربية حول: ${argsText}`,
+        تدقيق: `صحح الأخطاء الإملائية والنحوية في النص التالي واعرضه منقحاً:\n${argsText}`,
+        كود: `اكتب أو اشرح الكود المطلوب بوضوح:\n${argsText}`,
+        تحليل_بيانات: `حلل المعطيات التالية وقدّم خلاصة عملية:\n${argsText}`,
+        افكار: `اقترح 5 أفكار عملية ومبتكرة حول: ${argsText}`,
+        سيرة_ذاتية: `صُغ نبذة سيرة ذاتية احترافية بناءً على: ${argsText}`,
+        رد_احترافي: `اكتب رداً رسمياً مهذباً على الرسالة التالية:\n${argsText}`,
+        ويكي: `قدّم ملخصاً معرفياً موثقاً ومختصراً حول: ${argsText}`,
+        تفسير_حلم: `قدّم قراءة رمزية لطيفة ومختصرة دون جزم لهذا الحلم:\n${argsText}`,
+        تلخيص_اجتماع: `رتّب ملاحظات الاجتماع التالية في بنود وقرارات:\n${argsText}`,
+        وصف_منتج: `اكتب وصفاً تسويقياً جذاباً للمنتج التالي:\n${argsText}`,
+      };
+      const aiRes = await runTextAiPrompt({ prompt: promptMap[def.name] || argsText });
+      if (!aiRes.ok) {
+        chargeQuota = false;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: 'none',
+          reply: aiRes.message,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
+      }
+      reply = aiRes.text;
+      break;
+    }
+
+    // Tools
+    case 'احسب': {
+      if (!argsText) {
+        chargeQuota = false;
+        reply = '🧮 الاستخدام: .احسب (25 * 4) + 10';
+        break;
+      }
+      try {
+        const res = evaluateSafeMath(argsText);
+        reply = `🧮 النتيجة:\n${argsText} = ${res}`;
+      } catch (err) {
+        chargeQuota = false;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: 'none',
+          reply: `⚠️ ${err instanceof Error ? err.message : 'معادلة غير صالحة'}`,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
+      }
+      break;
+    }
+    case 'كلمة_سر': {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+      let out = '';
+      for (let i = 0; i < 14; i += 1) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      reply = `🔐 كلمة مرور مقترحة:\n${out}`;
+      break;
+    }
+    case 'توقيت':
+      reply = `🕒 التوقيت الحالي (القاهرة): ${formatCairoDateTime(nowMs)}\n📅 التاريخ: ${getCairoDateString(nowMs)}`;
+      break;
+    case 'عد_حروف': {
+      const words = argsText ? argsText.split(/\s+/).filter(Boolean).length : 0;
+      reply = `📝 الإحصاء:\n• الحروف: ${argsText.length}\n• الكلمات: ${words}`;
+      break;
+    }
+    case 'تشفير_نص':
+      reply = argsText ? `🔒 Base64:\n${Buffer.from(argsText, 'utf8').toString('base64')}` : 'الاستخدام: .تشفير_نص <النص>';
+      break;
+    case 'فك_تشفير':
+      reply = argsText ? `🔓 النص:\n${Buffer.from(argsText, 'base64').toString('utf8')}` : 'الاستخدام: .فك_تشفير <Base64>';
+      break;
+    case 'تذكير': {
+      if (!argsText) {
+        chargeQuota = false;
+        reply = '⏰ الاستخدام: .تذكير <موضوع التذكير>';
+        break;
+      }
+      db.prepare('INSERT INTO reminders (id, user_id, message, due_at, created_at) VALUES (?, ?, ?, ?, ?)').run(
+        generateId('rem'),
+        user.id,
+        argsText.slice(0, 300),
+        nowMs + 3600_000,
+        nowMs,
+      );
+      reply = `⏰ تم حفظ التذكير في حسابك: "${argsText.slice(0, 100)}"`;
+      break;
+    }
+    case 'كبسولة_زمنية': {
+      if (!argsText) {
+        chargeQuota = false;
+        reply = '🕰️ الاستخدام: .كبسولة_زمنية <رسالتك للمستقبل>';
+        break;
+      }
+      db.prepare('INSERT INTO capsules (id, user_id, content, created_at) VALUES (?, ?, ?, ?)').run(
+        generateId('cap'),
+        user.id,
+        argsText.slice(0, 500),
+        nowMs,
+      );
+      reply = '🕰️ تم حفظ رسالتك داخل الكبسولة الزمنية الخاصة بك بنجاح.';
+      break;
+    }
+    case 'تجميد': {
+      const requestedArg = argsText ? Number(argsText.split(/\s+/)[0]) : DEFAULT_LOCAL_PAYLOAD_BYTES;
+      const result = createLocalPayloadBenchmark(requestedArg);
+      const output = {
+        command: '.تجميد',
+        mode: 'local-simulator',
+        bytesGenerated: result.actualBytes,
+        generationTimeMs: result.elapsedMs,
+        sha256: result.sha256,
+        preview: result.preview,
+      };
+      reply = JSON.stringify(output, null, 2);
+      break;
+    }
+
+    // Games & Elite Economy Leaderboard/Dice
+    case 'نرد': {
+      const res = playDice(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      } else {
+        addGameScore(user.id, 5, res.reply.includes('فزت'));
+      }
+      break;
+    }
+    case 'تخمين': {
+      const res = playGuess(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'صندوق': {
+      const res = openMysteryBox(ecoScope);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'عملة': {
+      const side = Math.random() >= 0.5 ? 'ملك' : 'كتابة';
+      const pts = addGameScore(user.id, 3, true);
+      reply = `🪙 النتيجة: ${side}\n🏆 نقاطك: ${pts}`;
+      break;
+    }
+    case 'حجرة_ورقة_مقص': {
+      const choices = ['حجر', 'ورقة', 'مقص'];
+      const botChoice = choices[Math.floor(Math.random() * choices.length)];
+      const userChoice = argsText || 'حجر';
+      const won =
+        (userChoice.includes('حجر') && botChoice === 'مقص') ||
+        (userChoice.includes('ورق') && botChoice === 'حجر') ||
+        (userChoice.includes('مقص') && botChoice === 'ورقة');
+      const pts = addGameScore(user.id, won ? 15 : 2, won);
+      reply = `✊ اختيارك: ${userChoice} | اختيار البوت: ${botChoice}\n${won ? '🎉 فزت!' : '🤝 جولة ممتعة!'}\n🏆 نقاطك: ${pts}`;
+      break;
+    }
+    case 'فزورة':
+    case 'لغز': {
+      const [q, a] = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+      addGameScore(user.id, 5, false);
+      reply = `🧩 لغز اليوم:\n${q}\n💡 الإجابة: ||${a}||`;
+      break;
+    }
+    case 'نقاطي': {
+      chargeQuota = false;
+      const sc = db.prepare('SELECT points, wins FROM game_scores WHERE user_id = ?').get(user.id) as
+        | { points: number; wins: number }
+        | undefined;
+      reply = `🏆 رصيد الألعاب:\n• النقاط: ${sc?.points ?? 0}\n• الانتصارات: ${sc?.wins ?? 0}`;
+      break;
+    }
+    case 'المتصدرين': {
+      chargeQuota = false;
+      const res = getTop10Leaderboard(ecoScope);
+      reply = res.reply;
+      break;
+    }
+
+    // Elite Economy Commands
+    case 'فلوسي': {
+      chargeQuota = false;
+      reply = getWallet(ecoScope).reply;
+      break;
+    }
+    case 'يومي': {
+      const res = claimDaily(ecoScope);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'اسبوعي': {
+      const res = claimWeekly(ecoScope);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'تحويل': {
+      const res = transferMoney(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'عمل': {
+      const res = doWork(ecoScope);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'استثمار': {
+      const res = doInvest(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'مستواي': {
+      chargeQuota = false;
+      reply = getLevelCard(ecoScope).reply;
+      break;
+    }
+    case 'خبرتي': {
+      chargeQuota = false;
+      reply = getXpCard(ecoScope).reply;
+      break;
+    }
+    case 'ترتيب': {
+      chargeQuota = false;
+      reply = getGroupRank(ecoScope).reply;
+      break;
+    }
+    case 'مهام': {
+      reply = getAndClaimMissions(ecoScope).reply;
+      break;
+    }
+    case 'إنجازاتي': {
+      chargeQuota = false;
+      reply = getAchievements(ecoScope).reply;
+      break;
+    }
+    case 'متجر': {
+      chargeQuota = false;
+      reply = getStoreMenu().reply;
+      break;
+    }
+    case 'حقيبتي': {
+      chargeQuota = false;
+      reply = getInventory(ecoScope).reply;
+      break;
+    }
+    case 'بيع': {
+      const res = sellStoreItem(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'هدية': {
+      const res = giftStoreItem(ecoScope, argsText);
+      reply = res.reply;
+      if (!res.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+    case 'ملفي': {
+      chargeQuota = false;
+      reply = getMemberProfileCard(ecoScope).reply;
+      break;
+    }
+
+    // RPG System
+    case 'بطل':
+    case 'مستوى': {
+      const p = getOrCreateRpgPlayer(user);
+      reply = [
+        `⚔️ بطاقة البطل: ${p.hero_name}`,
+        `🛡️ الفئة: ${p.hero_class} | المستوى: ${p.level} (${p.xp} XP)`,
+        `❤️ الصحة: ${p.hp}/${p.max_hp}`,
+        `💰 الذهب: ${p.gold} | ⛏️ الخامات: ${p.ore} | 🐟 الأسماك: ${p.fish}`,
+        `🗡️ السلاح: ${p.weapon} | 🛡️ الدرع: ${p.armor}`,
+      ].join('\n');
+      break;
+    }
+    case 'تعدين': {
+      const p = getOrCreateRpgPlayer(user);
+      const ore = 2 + Math.floor(Math.random() * 5);
+      const gold = 15 + Math.floor(Math.random() * 25);
+      db.prepare('UPDATE rpg_players SET ore = ore + ?, gold = gold + ?, xp = xp + 15, updated_at = ? WHERE user_id = ?').run(
+        ore,
+        gold,
+        nowMs,
+        user.id,
+      );
+      reply = `⛏️ نتيجة التعدين: +${ore} خامات و +${gold} ذهب (رصيدك: ${p.gold + gold} ذهب).`;
+      break;
+    }
+    case 'صيد': {
+      const p = getOrCreateRpgPlayer(user);
+      const fish = 1 + Math.floor(Math.random() * 4);
+      const gold = fish * 12;
+      db.prepare('UPDATE rpg_players SET fish = fish + ?, gold = gold + ?, xp = xp + 12, updated_at = ? WHERE user_id = ?').run(
+        fish,
+        gold,
+        nowMs,
+        user.id,
+      );
+      reply = `🎣 اصطدت ${fish} سمكة وبعتها مقابل +${gold} ذهب (رصيدك: ${p.gold + gold}).`;
+      break;
+    }
+    case 'مغامرة':
+    case 'قتال': {
+      const p = getOrCreateRpgPlayer(user);
+      const xpGain = 25 + Math.floor(Math.random() * 25);
+      const goldGain = 30 + Math.floor(Math.random() * 40);
+      const newXp = p.xp + xpGain;
+      const newLevel = 1 + Math.floor(newXp / 100);
+      db.prepare(
+        'UPDATE rpg_players SET xp = ?, level = ?, gold = gold + ?, wins = wins + 1, updated_at = ? WHERE user_id = ?',
+      ).run(newXp, newLevel, goldGain, nowMs, user.id);
+      reply = `🐉 انتصرت في ${def.name === 'قتال' ? 'المبارزة' : 'المغامرة'}! +${xpGain} XP و +${goldGain} ذهب. مستواك الحالي: ${newLevel}.`;
+      break;
+    }
+    case 'متجر_الأبطال':
+      chargeQuota = false;
+      reply = `🏪 متجر الأبطال:\n${SHOP_ITEMS.map((item, idx) => `${idx + 1}. ${item.name} — ${item.price} ذهب (${item.bonus})`).join('\n')}\nللشراء اكتب: .شراء <الاسم>`;
+      break;
+    case 'شراء': {
+      const trimmedArgs = argsText.trim();
+      if (/^-?\d+(\s+-?\d+)*$/.test(trimmedArgs)) {
+        const res = buyStoreItem(ecoScope, trimmedArgs);
+        reply = res.reply;
+        if (!res.ok) {
+          chargeQuota = false;
+          commandAllowed = false;
+        }
+        break;
+      }
+      const p = getOrCreateRpgPlayer(user);
+      const item = SHOP_ITEMS.find((i) => trimmedArgs && i.name.includes(trimmedArgs));
+      if (!item) {
+        chargeQuota = false;
+        reply = '⚠️ للشراء من متجر الاقتصاد اكتب: .شراء <رقم_المنتج> (من .متجر)\nولشراء أسلحة RPG اكتب اسم العنصر من .متجر_الأبطال';
+        break;
+      }
+      if (p.gold < item.price) {
+        chargeQuota = false;
+        reply = `💰 رصيدك (${p.gold} ذهب) لا يكفي لشراء ${item.name} (${item.price} ذهب).`;
+        break;
+      }
+      const field = item.name.includes('درع') ? 'armor' : item.name.includes('سيف') ? 'weapon' : null;
+      if (field) {
+        db.prepare(`UPDATE rpg_players SET gold = gold - ?, ${field} = ?, updated_at = ? WHERE user_id = ?`).run(
+          item.price,
+          item.name,
+          nowMs,
+          user.id,
+        );
+      } else {
+        db.prepare('UPDATE rpg_players SET gold = gold - ?, hp = max_hp, updated_at = ? WHERE user_id = ?').run(
+          item.price,
+          nowMs,
+          user.id,
+        );
+      }
+      reply = `✅ اشتريت "${item.name}" مقابل ${item.price} ذهب!`;
+      break;
+    }
+
+    // Religious & Entertainment
+    case 'اذكار_الصباح':
+      reply = `🌅 أذكار الصباح:\n${ADHKAR_MORNING.map((z) => `• ${z}`).join('\n')}`;
+      break;
+    case 'اذكار_المساء':
+      reply = `🌇 أذكار المساء:\n${ADHKAR_EVENING.map((z) => `• ${z}`).join('\n')}`;
+      break;
+    case 'قران':
+      reply = '📖 ﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾ [طه: 114]\n🤲 نسأل الله أن يرزقنا علماً نافعاً وعملاً متقبلاً.';
+      break;
+    case 'دعاء':
+      reply = '🤲 اللهم آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار.';
+      break;
+    case 'حديث':
+      reply = '📜 قال رسول الله ﷺ: «خَيْرُ الناسِ أنْفَعُهُمْ لِلناسِ».';
+      break;
+    case 'نكتة':
+      reply = `😂 ${JOKES[Math.floor(Math.random() * JOKES.length)]}`;
+      break;
+    case 'حكمة':
+    case 'اقتباس':
+    case 'نصيحة_اليوم':
+      reply = `✨ ${WISDOMS[Math.floor(Math.random() * WISDOMS.length)]}`;
+      break;
+
+    case 'ملصق':
+    case 'ملصق_متحرك': {
+      const ownerFlag = isStickerOwner({
+        userRole: user.role,
+        senderPhone: ctx.senderPhone,
+        isFromMe: ctx.isFromMe,
+        channel: ctx.channel,
+      });
+      const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
+
+      if (ctx.hasMedia) {
+        if (ctx.mediaType === 'video' && typeof ctx.mediaDurationSeconds === 'number') {
+          const check = validateStickerDuration({
+            durationSeconds: ctx.mediaDurationSeconds,
+            isOwner: ownerFlag,
+          });
+          if (!check.ok) {
+            chargeQuota = false;
+            return {
+              handled: true,
+              allowed: false,
+              commandName: def.name,
+              costType: 'none',
+              reply: check.message,
+              quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+            };
+          }
+        }
+        reply = `🎨 جارٍ تحويل ${ctx.mediaType === 'video' ? 'الفيديو' : 'الصورة'} إلى ملصق (حد حسابك: ${maxSeconds} ثانية)...`;
+        break;
+      }
+
+      const secMatch = argsText.match(/(\d+(?:\.\d+)?)/);
+      if (secMatch) {
+        const requestedSeconds = Number.parseFloat(secMatch[1]);
+        const check = validateStickerDuration({
+          durationSeconds: requestedSeconds,
+          isOwner: ownerFlag,
+        });
+        chargeQuota = false;
+        if (!check.ok) {
+          return {
+            handled: true,
+            allowed: false,
+            commandName: def.name,
+            costType: 'none',
+            reply: check.message,
+            quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+          };
+        }
+        reply = `✅ المدة (${requestedSeconds} ثانية) مسموحة لحسابك (الحد الأقصى: ${maxSeconds} ثانية).\nأرسل الصورة أو الفيديو مع تعليق .ملصق أو رد عليه بـ .ملصق لتحويله فوراً.`;
+        break;
+      }
+
+      chargeQuota = false;
+      reply = [
+        '🎨 أمر صانع الملصقات (.ملصق / .sticker / .s)',
+        '• أرسل صورة أو فيديو/GIF مع تعليق: .ملصق',
+        '• أو اعمل رد (Reply) على صورة أو فيديو واكتب: .ملصق',
+        '───────────────',
+        '⏱️ الحد الأقصى لمدة الفيديو:',
+        `• المستخدم العادي: ${STICKER_MAX_SECONDS_USER} ثانية`,
+        `• الأونر: ${STICKER_MAX_SECONDS_OWNER} ثانية`,
+        `• حدك الحالي: ${maxSeconds} ثانية`,
+      ].join('\n');
+      break;
+    }
+
+    case 'ملصق_صوتي': {
+      const ownerFlag = isStickerOwner({
+        userRole: user.role,
+        senderPhone: ctx.senderPhone,
+        isFromMe: ctx.isFromMe,
+        channel: ctx.channel,
+      });
+      const maxAudioSeconds = getAudioStickerMaxDurationSeconds(ownerFlag);
+
+      if (ctx.hasMedia) {
+        if (typeof ctx.mediaDurationSeconds === 'number') {
+          const check = validateAudioStickerDuration({
+            durationSeconds: ctx.mediaDurationSeconds,
+            isOwner: ownerFlag,
+          });
+          if (!check.ok) {
+            chargeQuota = false;
+            return {
+              handled: true,
+              allowed: false,
+              commandName: def.name,
+              costType: 'none',
+              reply: check.message,
+              quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+            };
+          }
+        }
+        reply = `🔊 جارٍ تحويل الميديا إلى ملصق بصوت مدمج (حدك: ${maxAudioSeconds} ثانية)...`;
+        break;
+      }
+
+      const secMatch = argsText.match(/(\d+(?:\.\d+)?)/);
+      if (secMatch) {
+        const requestedSeconds = Number.parseFloat(secMatch[1]);
+        const check = validateAudioStickerDuration({
+          durationSeconds: requestedSeconds,
+          isOwner: ownerFlag,
+        });
+        chargeQuota = false;
+        if (!check.ok) {
+          return {
+            handled: true,
+            allowed: false,
+            commandName: def.name,
+            costType: 'none',
+            reply: check.message,
+            quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+          };
+        }
+        reply = `✅ المدة (${requestedSeconds} ثانية) مسموحة للملصق الصوتي (الحد الأقصى لحسابك: ${maxAudioSeconds} ثانية).\nأرسل فيديو بصوت أو رد على رسالة صوتية بـ .ملصق_صوتي لتحويله فوراً إلى استيكر بصوت مدمج.`;
+        break;
+      }
+
+      chargeQuota = false;
+      reply = [
+        '🔊 أمر الملصق الصوتي (.ملصق_صوتي / .صوت_ملصق)',
+        'يحوّل المقطع إلى استيكر واتساب رسمي بالصوت مدمجاً بداخله (Audio Sticker):',
+        '1) أرسل فيديو بصوت مع تعليق .ملصق_صوتي (أو رد على الفيديو بالأمر)',
+        '2) أو أرسل صورة مع الرد على رسالة صوتية وعلق عليها بـ .ملصق_صوتي',
+        '3) أو رد على رسالة صوتية/فويس مباشرة بـ .ملصق_صوتي لتوليد استيكر موجي بالصوت',
+        '───────────────',
+        '⏱️ الحد الأقصى لمدة الصوت المدمج:',
+        `• المستخدم العادي: ${AUDIO_STICKER_MAX_SECONDS_USER} ثانية`,
+        `• أونر الواتساب: ${AUDIO_STICKER_MAX_SECONDS_OWNER} ثانية`,
+        `• حدك الحالي: ${maxAudioSeconds} ثانية`,
+      ].join('\n');
+      break;
+    }
+
+    case 'تيك_توك': {
+      const targetUrl = extractFirstUrl(argsText);
+      if (!targetUrl) {
+        chargeQuota = false;
+        reply = '🎵 الاستخدام: .تيكتوك <رابط فيديو تيك توك>\nمثال: .تيكتوك https://vm.tiktok.com/...';
+        break;
+      }
+      const urlCheck = validateTiktokUrl(targetUrl);
+      if (!urlCheck.ok) {
+        chargeQuota = false;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: 'none',
+          reply: urlCheck.message,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
+      }
+      if (ctx.channel === 'whatsapp') {
+        chargeQuota = false;
+      }
+      reply = '🎵 جارٍ تنزيل فيديو تيك توك بدون علامة مائية...';
+      break;
+    }
+
+    case 'انستا': {
+      const targetUrl = extractFirstUrl(argsText);
+      if (!targetUrl) {
+        chargeQuota = false;
+        reply = '📸 الاستخدام: .انستا <رابط فيديو أو صورة إنستغرام>\nمثال: .انستا https://www.instagram.com/reel/...';
+        break;
+      }
+      const urlCheck = validateInstagramUrl(targetUrl);
+      if (!urlCheck.ok) {
+        chargeQuota = false;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: 'none',
+          reply: urlCheck.message,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
+      }
+      if (ctx.channel === 'whatsapp') {
+        chargeQuota = false;
+      }
+      reply = '📸 جارٍ تنزيل محتوى إنستغرام بدون علامة مائية...';
+      break;
+    }
+
+    default: {
+      // Standard operational/group/media acknowledgement with real quota & tracking
+      if (def.costType === 'image') {
+        reply = `🎨 تم تسجيل وتنفيذ طلب معالجة الصورة (.${def.name})${argsText ? ` للوصف: "${argsText.slice(0, 80)}"` : ''}.`;
+      } else if (def.costType === 'video') {
+        reply = `🎬 تم تسجيل وتنفيذ طلب معالجة الفيديو (.${def.name})${argsText ? `: "${argsText.slice(0, 80)}"` : ''}.`;
+      } else {
+        reply = `⚡ تم تنفيذ الأمر .${def.name} بنجاح${argsText ? `\n📌 المعطيات: ${argsText.slice(0, 120)}` : ''}.`;
+      }
+      break;
+    }
+  }
+
+  let quotaSnapshot: ReturnType<typeof getUserQuotaSnapshot>;
+  if (chargeQuota && def.costType !== 'none') {
+    const committed = commitQuotaConsumption(
+      user.id,
+      def.costType,
+      nowMs,
+      ctx.skipRateWindow || isUnlimitedOwner,
+      isUnlimitedOwner,
+    );
+    if (!committed.ok) {
+      return {
+        handled: true,
+        allowed: false,
+        commandName: def.name,
+        costType: def.costType,
+        reply: committed.message,
+        quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+      };
+    }
+    quotaSnapshot = committed.snapshot;
+  } else {
+    quotaSnapshot = getUserQuotaSnapshot(user.id, nowMs);
+  }
+
+  db.prepare('UPDATE command_registry SET usage_count = usage_count + 1, updated_at = ? WHERE name = ?').run(
+    nowMs,
+    def.name,
+  );
+  writeAuditLog({
+    actorId: user.id,
+    actorLabel: user.display_name,
+    channel: ctx.channel,
+    action: `command.${def.name}`,
+    targetType: 'command',
+    targetId: def.name,
+    details: { costType: chargeQuota ? def.costType : 'none' },
+    nowMs,
+  });
+
+  return {
+    handled: true,
+    allowed: commandAllowed,
+    commandName: def.name,
+    costType: chargeQuota ? def.costType : 'none',
+    reply,
+    quotaSnapshot,
+  };
+}

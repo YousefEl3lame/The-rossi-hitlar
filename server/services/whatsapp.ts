@@ -1,0 +1,1430 @@
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  downloadMediaMessage,
+  fetchLatestBaileysVersion,
+  jidNormalizedUser,
+  useMultiFileAuthState,
+  type WAMessageKey,
+  type WASocket,
+} from '@whiskeysockets/baileys';
+import fs from 'node:fs';
+import path from 'node:path';
+import pino from 'pino';
+import QRCode from 'qrcode';
+import { BRAND_NAME, getEnvConfig } from '../config.ts';
+import { encryptText, formatPhoneDisplay, generateId, normalizePhone } from '../crypto.ts';
+import {
+  createNotification,
+  getDb,
+  type LinkMethod,
+  type WhatsappSessionRow,
+  writeAuditLog,
+  writeSystemLog,
+} from '../db.ts';
+import { buildWelcomeSuccessMessage } from '../messages.ts';
+import {
+  dispatchUserExternalMessage,
+  notifyOwnerAboutPayment,
+  registerWhatsappSender,
+  sendTelegramDirectText,
+} from './messenger.ts';
+import {
+  convertMediaToAudioSticker,
+  convertMediaToWhatsAppSticker,
+  isStickerOwner,
+} from './sticker.ts';
+import { savePaymentProofBuffer } from './storage.ts';
+import {
+  downloadInstagramNoWatermark,
+  downloadTiktokNoWatermark,
+  extractFirstUrl,
+} from './socialDownloader.ts';
+import {
+  commitQuotaConsumption,
+  createPaymentRequest,
+  getEffectiveSettings,
+  getMaxSessionsForUser,
+  getUserSessionCounts,
+  isWhatsappOwnerPhone,
+  syncUserExpiry,
+} from './subscription.ts';
+
+type CommandExecutor = (ctx: {
+  userId: string;
+  sessionId: string;
+  text: string;
+  senderPhone: string;
+  senderJid?: string;
+  senderName?: string;
+  mentionedJids?: string[];
+  chatJid: string;
+  isGroup: boolean;
+  isGroupAdmin: boolean;
+  isFromMe: boolean;
+  hasMedia?: boolean;
+  mediaType?: 'image' | 'video' | 'audio' | 'sticker';
+  mediaDurationSeconds?: number | null;
+  channel: 'whatsapp' | 'telegram' | 'web';
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; qrDataUrl?: string | null }>;
+
+const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
+const sockets = new Map<string, WASocket>();
+const reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const reconnectAttempts = new Map<string, number>();
+const manuallyDisconnectedSessions = new Set<string>();
+const logger = pino({ level: 'silent' });
+let commandExecutor: CommandExecutor | null = null;
+const awaitingProofUsers = new Map<string, number>();
+
+export function classifyWhatsappDisconnectReason(statusCode: number | undefined): {
+  action: 'reconnect' | 'logout' | 'replaced' | 'pause';
+  delayBaseMs: number;
+  message: string;
+} {
+  if (statusCode === DisconnectReason.loggedOut || statusCode === DisconnectReason.forbidden) {
+    return {
+      action: 'logout',
+      delayBaseMs: 0,
+      message: 'تم تسجيل الخروج من واتساب. يرجى إعادة الربط بالكود أو QR جديد.',
+    };
+  }
+  if (statusCode === DisconnectReason.multideviceMismatch) {
+    return {
+      action: 'logout',
+      delayBaseMs: 0,
+      message: 'حدث تعارض في ربط الأجهزة المتعددة. يرجى إعادة الربط من جديد.',
+    };
+  }
+  if (statusCode === DisconnectReason.connectionReplaced) {
+    return {
+      action: 'replaced',
+      delayBaseMs: 0,
+      message: 'تم استبدال الاتصال بجلسة أخرى تستخدم نفس الرقم.',
+    };
+  }
+  if (statusCode === DisconnectReason.restartRequired) {
+    return {
+      action: 'reconnect',
+      delayBaseMs: 1000,
+      message: 'جارٍ إعادة تشغيل اتصال واتساب تلقائياً...',
+    };
+  }
+  return {
+    action: 'reconnect',
+    delayBaseMs: 3000,
+    message: 'انقطع الاتصال مؤقتاً بخادم واتساب — جارٍ إعادة الاتصال تلقائياً...',
+  };
+}
+
+function clearReconnectTimer(sessionId: string): void {
+  const existing = reconnectTimers.get(sessionId);
+  if (existing) {
+    clearTimeout(existing);
+    reconnectTimers.delete(sessionId);
+  }
+}
+
+function scheduleWhatsappReconnect(sessionId: string, baseDelayMs: number): void {
+  if (manuallyDisconnectedSessions.has(sessionId)) return;
+  if (reconnectTimers.has(sessionId)) return;
+  const attempts = (reconnectAttempts.get(sessionId) ?? 0) + 1;
+  reconnectAttempts.set(sessionId, attempts);
+  // Exponential backoff capped at 30s so transient drops recover quickly without flooding
+  const delayMs = Math.min(30_000, baseDelayMs * Math.pow(1.5, Math.min(attempts - 1, 6)));
+  const timer = setTimeout(() => {
+    reconnectTimers.delete(sessionId);
+    if (manuallyDisconnectedSessions.has(sessionId)) return;
+    void startWhatsappSocket(sessionId).catch(() => {
+      // Retry again on next watchdog tick
+    });
+  }, delayMs);
+  timer.unref();
+  reconnectTimers.set(sessionId, timer);
+}
+
+function hasRegisteredCredsOnDisk(sessionId: string): boolean {
+  try {
+    const authDir = getSessionAuthDir(sessionId);
+    const credsPath = path.join(authDir, 'creds.json');
+    if (!fs.existsSync(credsPath)) return false;
+    const raw = fs.readFileSync(credsPath, 'utf8');
+    const parsed = JSON.parse(raw) as { registered?: boolean; me?: { id?: string } };
+    return Boolean(parsed.registered || parsed.me?.id);
+  } catch {
+    return false;
+  }
+}
+
+export function resolveCommandReactionEmoji(result: {
+  allowed?: boolean;
+  reply?: string | null;
+}): '✅' | '❌' {
+  if (result.allowed === false) return '❌';
+  const trimmed = (result.reply || '').trim();
+  if (/^(❌|⛔|❓|⚠️|⏸️)/.test(trimmed)) return '❌';
+  return '✅';
+}
+
+async function reactToMessage(
+  sock: WASocket,
+  remoteJid: string,
+  key: WAMessageKey,
+  emoji: '⏳' | '✅' | '❌',
+): Promise<void> {
+  try {
+    await sock.sendMessage(remoteJid, {
+      react: {
+        text: emoji,
+        key,
+      },
+    });
+  } catch {
+    // ignore transient reaction failure
+  }
+}
+
+export function registerCommandExecutor(fn: CommandExecutor): void {
+  commandExecutor = fn;
+}
+
+export function markUserAwaitingWhatsappProof(userId: string): void {
+  awaitingProofUsers.set(userId, Date.now() + 15 * 60_000);
+}
+
+function getSessionAuthDir(sessionId: string): string {
+  if (!SAFE_SESSION_ID_RE.test(sessionId)) {
+    throw new Error('معرف الجلسة غير صالح.');
+  }
+  const { waSessionsDir } = getEnvConfig();
+  fs.mkdirSync(waSessionsDir, { recursive: true });
+  const resolved = path.resolve(waSessionsDir, sessionId);
+  if (!resolved.startsWith(waSessionsDir + path.sep)) {
+    throw new Error('مسار الجلسة غير صالح.');
+  }
+  return resolved;
+}
+
+export function extractPhoneFromBaileysJid(jid: string | undefined | null): string {
+  if (!jid) return '';
+  const beforeAt = jid.split('@')[0] || '';
+  const beforeColon = beforeAt.split(':')[0] || '';
+  return normalizePhone(beforeColon);
+}
+
+export function formatPairingCode(raw: string): string {
+  const clean = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (clean.length === 8) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+  return clean;
+}
+
+export function getActiveSocketsCount(): number {
+  return sockets.size;
+}
+
+export function isSocketLive(sessionId: string): boolean {
+  return sockets.has(sessionId);
+}
+
+export async function generateQrDataUrl(qrString: string): Promise<string> {
+  return QRCode.toDataURL(qrString, {
+    width: 320,
+    margin: 2,
+    color: { dark: '#0B0B0E', light: '#FFFFFF' },
+  });
+}
+
+export async function generateQrPngBuffer(qrString: string): Promise<Buffer> {
+  return QRCode.toBuffer(qrString, {
+    width: 360,
+    margin: 2,
+    type: 'png',
+  });
+}
+
+export function createWhatsappSessionRecord(params: {
+  userId: string;
+  label?: string;
+  linkMethod?: LinkMethod;
+  pairingPhone?: string | null;
+  channel?: 'web' | 'telegram';
+  nowMs?: number;
+}):
+  | { ok: true; session: WhatsappSessionRow }
+  | { ok: false; code: 'LIMIT_REACHED' | 'BANNED' | 'NOT_FOUND' | 'INVALID_PHONE'; message: string } {
+  const db = getDb();
+  const nowMs = params.nowMs ?? Date.now();
+  const user = syncUserExpiry(params.userId, nowMs);
+  if (!user) return { ok: false, code: 'NOT_FOUND', message: 'المستخدم غير موجود.' };
+  if (user.is_banned) return { ok: false, code: 'BANNED', message: 'الحساب محظور من إنشاء جلسات جديدة.' };
+
+  const linkMethod: LinkMethod = params.linkMethod === 'pairing' ? 'pairing' : 'qr';
+  let pairingPhoneDigits: string | null = null;
+  if (linkMethod === 'pairing') {
+    const norm = normalizePhone(params.pairingPhone);
+    if (!norm || norm.length < 10 || norm.length > 15) {
+      return {
+        ok: false,
+        code: 'INVALID_PHONE',
+        message: 'يرجى إدخال رقم واتساب صحيح مع كود الدولة (مثال: 01012345678 أو 201012345678) لاستخراج كود الربط.',
+      };
+    }
+    pairingPhoneDigits = norm;
+  }
+
+  const settings = getEffectiveSettings();
+  const maxSessions = getMaxSessionsForUser(user, settings);
+
+  return db.transaction(() => {
+    const counts = getUserSessionCounts(user.id);
+    if (counts.total >= maxSessions) {
+      const msg =
+        user.plan === 'free'
+          ? `وصلت إلى الحد الأقصى للباقة المجانية (${maxSessions} رقم واتساب فقط). يرجى ترقية باقتك إلى VIP لربط حتى ${settings.vipMaxWhatsappSessions} أرقام، أو إزالة الجلسة الحالية أولاً.`
+          : `وصلت إلى الحد الأقصى لباقة VIP (${maxSessions} أرقام واتساب كحد أقصى). يرجى إزالة جلسة قديمة قبل إضافة رقم جديد.`;
+      return { ok: false as const, code: 'LIMIT_REACHED' as const, message: msg };
+    }
+
+    const id = generateId('wa');
+    const cleanLabel = (params.label || `جلسة #${counts.total + 1}`).trim().slice(0, 48);
+    const metaEnc = encryptText(JSON.stringify({ userId: user.id, linkMethod, createdAt: nowMs }));
+
+    db.prepare(
+      `INSERT INTO whatsapp_sessions (
+        id, user_id, label, link_method, pairing_phone, status, welcome_sent,
+        auth_meta_encrypted, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'initializing', 0, ?, ?, ?)`,
+    ).run(id, user.id, cleanLabel, linkMethod, pairingPhoneDigits, metaEnc, nowMs, nowMs);
+
+    db.prepare(
+      `INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)`,
+    ).run(id, nowMs);
+
+    writeAuditLog({
+      actorId: user.id,
+      actorLabel: user.display_name,
+      channel: params.channel ?? 'web',
+      action: 'whatsapp.session_created',
+      targetType: 'whatsapp_session',
+      targetId: id,
+      details: { label: cleanLabel, linkMethod, plan: user.plan, maxSessions },
+      nowMs,
+    });
+
+    const session = db.prepare('SELECT * FROM whatsapp_sessions WHERE id = ?').get(id) as WhatsappSessionRow;
+    return { ok: true as const, session };
+  })();
+}
+
+export function handleConnectionSuccess(params: {
+  sessionId: string;
+  rawJidOrPhone: string;
+  nowMs?: number;
+}): {
+  ok: true;
+  phone: string;
+  displayPhone: string;
+  shouldSendWelcome: boolean;
+  welcomeMessage: string | null;
+} | { ok: false; code: 'NOT_FOUND' | 'DUPLICATE_PHONE' | 'INVALID_PHONE'; message: string } {
+  const db = getDb();
+  const nowMs = params.nowMs ?? Date.now();
+  const phone = extractPhoneFromBaileysJid(params.rawJidOrPhone);
+  if (!phone || phone.length < 7) {
+    return { ok: false, code: 'INVALID_PHONE', message: 'تعذر استخراج رقم واتساب صالح من الجلسة.' };
+  }
+
+  const settings = getEffectiveSettings();
+
+  return db.transaction(() => {
+    const session = db
+      .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
+      .get(params.sessionId) as WhatsappSessionRow | undefined;
+    if (!session) {
+      return { ok: false as const, code: 'NOT_FOUND' as const, message: 'الجلسة غير موجودة.' };
+    }
+
+    if (!settings.allowDuplicatePhoneAcrossAccounts) {
+      const conflict = db
+        .prepare(
+          `SELECT id, user_id FROM whatsapp_sessions
+           WHERE connected_phone = ? AND user_id != ? AND status != 'logged_out' LIMIT 1`,
+        )
+        .get(phone, session.user_id) as { id: string; user_id: string } | undefined;
+      if (conflict) {
+        db.prepare(
+          `UPDATE whatsapp_sessions SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`,
+        ).run('هذا الرقم مرتبط بالفعل بحساب آخر على المنصة.', nowMs, session.id);
+        return {
+          ok: false as const,
+          code: 'DUPLICATE_PHONE' as const,
+          message: 'هذا الرقم مرتبط بالفعل بحساب آخر على المنصة. غير مسموح بتكرار الرقم عبر حسابين.',
+        };
+      }
+    }
+
+    const firstTime = session.welcome_sent === 0;
+    const displayPhone = formatPhoneDisplay(phone);
+
+    db.prepare(
+      `UPDATE whatsapp_sessions
+       SET connected_phone = ?, status = 'connected', welcome_sent = 1,
+           last_qr = NULL, pairing_code = NULL, last_error = NULL, connected_at = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(phone, nowMs, nowMs, session.id);
+
+    db.prepare(
+      `UPDATE users SET phone = COALESCE(NULLIF(phone, ''), ?), updated_at = ? WHERE id = ?`,
+    ).run(phone, nowMs, session.user_id);
+
+    if (firstTime) {
+      createNotification(
+        session.user_id,
+        'تم ربط رقم واتساب بنجاح',
+        `تم توصيل الرقم ${displayPhone} على الجلسة "${session.label}" وهو يعمل الآن.`,
+        'success',
+        nowMs,
+      );
+      writeAuditLog({
+        actorId: session.user_id,
+        actorLabel: displayPhone,
+        channel: 'whatsapp',
+        action: 'whatsapp.connected',
+        targetType: 'whatsapp_session',
+        targetId: session.id,
+        details: { phone, firstTime: true },
+        nowMs,
+      });
+    }
+
+    return {
+      ok: true as const,
+      phone,
+      displayPhone,
+      shouldSendWelcome: firstTime,
+      welcomeMessage: firstTime ? buildWelcomeSuccessMessage(displayPhone) : null,
+    };
+  })();
+}
+
+function unwrapMessageContent(raw: Record<string, unknown> | undefined | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  const eph = raw.ephemeralMessage as { message?: Record<string, unknown> } | undefined;
+  if (eph?.message) return unwrapMessageContent(eph.message);
+  const vo = raw.viewOnceMessage as { message?: Record<string, unknown> } | undefined;
+  if (vo?.message) return unwrapMessageContent(vo.message);
+  const vo2 = raw.viewOnceMessageV2 as { message?: Record<string, unknown> } | undefined;
+  if (vo2?.message) return unwrapMessageContent(vo2.message);
+  return raw;
+}
+
+function extractMessageText(message: Record<string, unknown> | undefined | null): string {
+  const m = unwrapMessageContent(message);
+  if (!m) return '';
+  if (typeof m.conversation === 'string') return m.conversation;
+  const ext = m.extendedTextMessage as { text?: string } | undefined;
+  if (ext?.text) return ext.text;
+  const img = m.imageMessage as { caption?: string } | undefined;
+  if (img?.caption) return img.caption;
+  const vid = m.videoMessage as { caption?: string } | undefined;
+  if (vid?.caption) return vid.caption;
+  return '';
+}
+
+function extractStickerMediaTarget(msg: {
+  key: { id?: string | null; remoteJid?: string | null; fromMe?: boolean | null; participant?: string | null };
+  message?: unknown;
+}): {
+  mediaType: 'image' | 'video';
+  seconds: number | null;
+  downloadTarget: Parameters<typeof downloadMediaMessage>[0];
+} | null {
+  const root = unwrapMessageContent(msg.message as Record<string, unknown> | undefined | null);
+  if (!root) return null;
+
+  const directImg = root.imageMessage as Record<string, unknown> | undefined;
+  if (directImg) {
+    return {
+      mediaType: 'image',
+      seconds: null,
+      downloadTarget: msg as Parameters<typeof downloadMediaMessage>[0],
+    };
+  }
+  const directVid = root.videoMessage as { seconds?: number | null } | undefined;
+  if (directVid) {
+    return {
+      mediaType: 'video',
+      seconds: typeof directVid.seconds === 'number' ? directVid.seconds : null,
+      downloadTarget: msg as Parameters<typeof downloadMediaMessage>[0],
+    };
+  }
+
+  const ext = root.extendedTextMessage as
+    | { contextInfo?: { stanzaId?: string; participant?: string; quotedMessage?: Record<string, unknown> } }
+    | undefined;
+  const quoted = unwrapMessageContent(ext?.contextInfo?.quotedMessage);
+  if (!quoted) return null;
+
+  if (quoted.imageMessage) {
+    return {
+      mediaType: 'image',
+      seconds: null,
+      downloadTarget: {
+        key: {
+          remoteJid: msg.key.remoteJid,
+          id: ext?.contextInfo?.stanzaId || msg.key.id,
+          fromMe: false,
+          participant: ext?.contextInfo?.participant,
+        },
+        message: quoted as Parameters<typeof downloadMediaMessage>[0]['message'],
+      } as Parameters<typeof downloadMediaMessage>[0],
+    };
+  }
+
+  const quotedVid = quoted.videoMessage as { seconds?: number | null } | undefined;
+  if (quotedVid) {
+    return {
+      mediaType: 'video',
+      seconds: typeof quotedVid.seconds === 'number' ? quotedVid.seconds : null,
+      downloadTarget: {
+        key: {
+          remoteJid: msg.key.remoteJid,
+          id: ext?.contextInfo?.stanzaId || msg.key.id,
+          fromMe: false,
+          participant: ext?.contextInfo?.participant,
+        },
+        message: quoted as Parameters<typeof downloadMediaMessage>[0]['message'],
+      } as Parameters<typeof downloadMediaMessage>[0],
+    };
+  }
+
+  return null;
+}
+
+function buildQuotedDownloadTarget(
+  msgKey: { id?: string | null; remoteJid?: string | null },
+  contextInfo: { stanzaId?: string; participant?: string } | undefined,
+  quotedMessage: Record<string, unknown>,
+): Parameters<typeof downloadMediaMessage>[0] {
+  return {
+    key: {
+      remoteJid: msgKey.remoteJid,
+      id: contextInfo?.stanzaId || msgKey.id,
+      fromMe: false,
+      participant: contextInfo?.participant,
+    },
+    message: quotedMessage as Parameters<typeof downloadMediaMessage>[0]['message'],
+  } as Parameters<typeof downloadMediaMessage>[0];
+}
+
+function extractAudioStickerMediaTarget(msg: {
+  key: { id?: string | null; remoteJid?: string | null; fromMe?: boolean | null; participant?: string | null };
+  message?: unknown;
+}): {
+  visualType: 'image' | 'video' | 'none';
+  visualTarget: Parameters<typeof downloadMediaMessage>[0] | null;
+  audioTarget: Parameters<typeof downloadMediaMessage>[0] | null;
+  mediaType: 'video' | 'audio' | 'image';
+  seconds: number | null;
+} | null {
+  const root = unwrapMessageContent(msg.message as Record<string, unknown> | undefined | null);
+  if (!root) return null;
+
+  const directVid = root.videoMessage as { seconds?: number | null } | undefined;
+  if (directVid) {
+    return {
+      visualType: 'video',
+      visualTarget: msg as Parameters<typeof downloadMediaMessage>[0],
+      audioTarget: null,
+      mediaType: 'video',
+      seconds: typeof directVid.seconds === 'number' ? directVid.seconds : null,
+    };
+  }
+
+  const directImg = root.imageMessage as
+    | { contextInfo?: { stanzaId?: string; participant?: string; quotedMessage?: Record<string, unknown> } }
+    | undefined;
+  const imgQuoted = unwrapMessageContent(directImg?.contextInfo?.quotedMessage);
+  if (directImg && imgQuoted) {
+    const qAud = imgQuoted.audioMessage as { seconds?: number | null } | undefined;
+    const qVid = imgQuoted.videoMessage as { seconds?: number | null } | undefined;
+    if (qAud || qVid) {
+      return {
+        visualType: 'image',
+        visualTarget: msg as Parameters<typeof downloadMediaMessage>[0],
+        audioTarget: buildQuotedDownloadTarget(msg.key, directImg.contextInfo, imgQuoted),
+        mediaType: qAud ? 'audio' : 'video',
+        seconds:
+          typeof qAud?.seconds === 'number'
+            ? qAud.seconds
+            : typeof qVid?.seconds === 'number'
+              ? qVid.seconds
+              : null,
+      };
+    }
+  }
+
+  const ext = root.extendedTextMessage as
+    | { contextInfo?: { stanzaId?: string; participant?: string; quotedMessage?: Record<string, unknown> } }
+    | undefined;
+  const quoted = unwrapMessageContent(ext?.contextInfo?.quotedMessage);
+  if (!quoted) return null;
+
+  const qVid = quoted.videoMessage as { seconds?: number | null } | undefined;
+  if (qVid) {
+    return {
+      visualType: 'video',
+      visualTarget: buildQuotedDownloadTarget(msg.key, ext?.contextInfo, quoted),
+      audioTarget: null,
+      mediaType: 'video',
+      seconds: typeof qVid.seconds === 'number' ? qVid.seconds : null,
+    };
+  }
+
+  const qAud = quoted.audioMessage as { seconds?: number | null } | undefined;
+  if (qAud) {
+    return {
+      visualType: 'none',
+      visualTarget: null,
+      audioTarget: buildQuotedDownloadTarget(msg.key, ext?.contextInfo, quoted),
+      mediaType: 'audio',
+      seconds: typeof qAud.seconds === 'number' ? qAud.seconds : null,
+    };
+  }
+
+  return null;
+}
+
+export async function startWhatsappSocket(
+  sessionId: string,
+  override?: { linkMethod?: LinkMethod; pairingPhone?: string | null },
+): Promise<void> {
+  const db = getDb();
+  let row = db
+    .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
+    .get(sessionId) as WhatsappSessionRow | undefined;
+  if (!row) throw new Error('الجلسة غير موجودة.');
+
+  const user = syncUserExpiry(row.user_id);
+  if (!user || user.is_banned) {
+    throw new Error('لا يمكن تشغيل جلسة لحساب محظور.');
+  }
+  if (row.status === 'paused_plan') {
+    throw new Error('هذه الجلسة متوقفة بسبب تجاوز حد الباقة الحالية. يرجى الترقية إلى VIP أو إزالة جلسة أخرى.');
+  }
+
+  if (override?.linkMethod) {
+    const nextMethod: LinkMethod = override.linkMethod === 'pairing' ? 'pairing' : 'qr';
+    let nextPhone = row.pairing_phone;
+    if (nextMethod === 'pairing') {
+      const norm = normalizePhone(override.pairingPhone || row.pairing_phone);
+      if (!norm || norm.length < 10 || norm.length > 15) {
+        throw new Error('يرجى إدخال رقم واتساب صحيح مع كود الدولة لاستخراج كود الربط.');
+      }
+      nextPhone = norm;
+    }
+    db.prepare(
+      `UPDATE whatsapp_sessions SET link_method = ?, pairing_phone = ?, pairing_code = NULL, last_qr = NULL, updated_at = ? WHERE id = ?`,
+    ).run(nextMethod, nextPhone, Date.now(), sessionId);
+    row = db.prepare('SELECT * FROM whatsapp_sessions WHERE id = ?').get(sessionId) as WhatsappSessionRow;
+  }
+
+  manuallyDisconnectedSessions.delete(sessionId);
+  clearReconnectTimer(sessionId);
+
+  const existing = sockets.get(sessionId);
+  if (existing) {
+    sockets.delete(sessionId);
+    try {
+      existing.end(undefined);
+    } catch {
+      // ignore
+    }
+  }
+
+  const authDir = getSessionAuthDir(sessionId);
+  fs.mkdirSync(authDir, { recursive: true });
+
+  db.prepare(
+    `UPDATE whatsapp_sessions SET status = 'initializing', last_error = NULL, pairing_code = NULL, last_qr = NULL, updated_at = ? WHERE id = ?`,
+  ).run(Date.now(), sessionId);
+
+  try {
+    const { state, saveCreds } = await useMultiFileAuthState(authDir);
+    let version: [number, number, number] | undefined;
+    try {
+      const latest = await fetchLatestBaileysVersion();
+      version = latest.version;
+    } catch {
+      // Fall back to bundled Baileys version
+    }
+
+    const sock = makeWASocket({
+      version,
+      auth: state,
+      logger,
+      printQRInTerminal: false,
+      browser: Browsers.ubuntu('Chrome'),
+      syncFullHistory: false,
+      markOnlineOnConnect: false,
+      keepAliveIntervalMs: 25_000,
+      connectTimeoutMs: 60_000,
+      defaultQueryTimeoutMs: 60_000,
+      retryRequestDelayMs: 500,
+    });
+
+    sockets.set(sessionId, sock);
+
+    let pairingRequested = false;
+
+    const triggerPairingCodeIfNeeded = async () => {
+      if (pairingRequested) return;
+      if (row!.link_method !== 'pairing' || !row!.pairing_phone || state.creds.registered) return;
+      pairingRequested = true;
+      try {
+        // Brief pause to allow noise handshake / socket readiness
+        await new Promise((r) => setTimeout(r, 1200));
+        const rawCode = await sock.requestPairingCode(row!.pairing_phone);
+        const formatted = formatPairingCode(rawCode);
+        db.prepare(
+          `UPDATE whatsapp_sessions
+           SET status = 'pairing_ready', pairing_code = ?, pairing_code_at = ?, last_qr = NULL, last_error = NULL, updated_at = ?
+           WHERE id = ?`,
+        ).run(formatted, Date.now(), Date.now(), sessionId);
+        void dispatchUserExternalMessage(
+          row!.user_id,
+          `🔐 كود ربط واتساب الخاص بك هو:\n\n${formatted}\n\n📱 افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف وأدخل الكود.`,
+        );
+      } catch (err) {
+        pairingRequested = false;
+        const msg = err instanceof Error ? err.message : 'تعذر توليد كود الربط.';
+        db.prepare(
+          `UPDATE whatsapp_sessions SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`,
+        ).run(msg.slice(0, 220), Date.now(), sessionId);
+      }
+    };
+
+    sock.ev.on('creds.update', async () => {
+      try {
+        await saveCreds();
+      } catch {
+        // ignore
+      }
+    });
+
+    sock.ev.on('connection.update', async (update) => {
+      // Ignore stale events emitted by an older socket that has already been replaced
+      if (sockets.get(sessionId) !== sock) return;
+
+      if (!db.open) {
+        try {
+          sock.end(undefined);
+        } catch {
+          // ignore
+        }
+        sockets.delete(sessionId);
+        return;
+      }
+      const current = db
+        .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
+        .get(sessionId) as WhatsappSessionRow | undefined;
+      if (!current) {
+        try {
+          sock.end(undefined);
+        } catch {
+          // ignore
+        }
+        sockets.delete(sessionId);
+        return;
+      }
+
+      if (update.qr) {
+        if (current.link_method === 'pairing' && current.pairing_phone && !state.creds.registered) {
+          void triggerPairingCodeIfNeeded();
+        } else {
+          db.prepare(
+            `UPDATE whatsapp_sessions SET status = 'qr_ready', last_qr = ?, last_qr_at = ?, pairing_code = NULL, last_error = NULL, updated_at = ? WHERE id = ?`,
+          ).run(update.qr, Date.now(), Date.now(), sessionId);
+        }
+      }
+
+      if (update.connection === 'connecting' && current.link_method === 'pairing' && !state.creds.registered) {
+        void triggerPairingCodeIfNeeded();
+      }
+
+      if (update.connection === 'open') {
+        reconnectAttempts.delete(sessionId);
+        clearReconnectTimer(sessionId);
+        const rawJid = sock.user?.id || '';
+        const outcome = handleConnectionSuccess({ sessionId, rawJidOrPhone: rawJid });
+        if (!outcome.ok) {
+          try {
+            await sock.logout();
+          } catch {
+            // ignore
+          }
+          if (sockets.get(sessionId) === sock) sockets.delete(sessionId);
+          return;
+        }
+        if (outcome.shouldSendWelcome && outcome.welcomeMessage) {
+          const selfJid = `${outcome.phone}@s.whatsapp.net`;
+          try {
+            await sock.sendMessage(selfJid, { text: outcome.welcomeMessage });
+          } catch (err) {
+            writeSystemLog('warn', 'whatsapp', 'Connected but failed to send welcome message', {
+              sessionId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+
+      if (update.connection === 'close') {
+        sockets.delete(sessionId);
+        const statusCode = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)
+          ?.output?.statusCode;
+        const plan = classifyWhatsappDisconnectReason(statusCode);
+
+        if (current.status === 'paused_plan' || manuallyDisconnectedSessions.has(sessionId)) {
+          return;
+        }
+
+        if (plan.action === 'reconnect') {
+          db.prepare(
+            `UPDATE whatsapp_sessions SET last_error = ?, updated_at = ? WHERE id = ?`,
+          ).run(plan.message, Date.now(), sessionId);
+          writeSystemLog('warn', 'whatsapp', 'WhatsApp disconnected transiently — scheduling auto-reconnect', {
+            sessionId,
+            statusCode: statusCode ?? null,
+            attempt: (reconnectAttempts.get(sessionId) ?? 0) + 1,
+          });
+          scheduleWhatsappReconnect(sessionId, plan.delayBaseMs);
+          return;
+        }
+
+        if (plan.action === 'replaced') {
+          db.prepare(
+            `UPDATE whatsapp_sessions SET status = 'disconnected', last_qr = NULL, pairing_code = NULL, last_error = ?, disconnected_at = ?, updated_at = ? WHERE id = ?`,
+          ).run(plan.message, Date.now(), Date.now(), sessionId);
+          writeSystemLog('warn', 'whatsapp', 'WhatsApp connection replaced by another instance', {
+            sessionId,
+            statusCode: statusCode ?? null,
+          });
+          return;
+        }
+
+        // Genuine logout / forbidden / multidevice mismatch
+        clearReconnectTimer(sessionId);
+        reconnectAttempts.delete(sessionId);
+        db.prepare(
+          `UPDATE whatsapp_sessions SET status = 'logged_out', last_qr = NULL, pairing_code = NULL, last_error = ?, disconnected_at = ?, updated_at = ? WHERE id = ?`,
+        ).run(plan.message, Date.now(), Date.now(), sessionId);
+
+        try {
+          fs.rmSync(authDir, { recursive: true, force: true });
+        } catch {
+          // ignore
+        }
+      }
+    });
+
+    sock.ev.on('call', async (calls) => {
+      const cfgRow = db
+        .prepare('SELECT anti_call FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { anti_call: number } | undefined;
+      if (!cfgRow?.anti_call) return;
+      for (const call of calls) {
+        if (call.status === 'offer') {
+          try {
+            await sock.rejectCall(call.id, call.from);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (type !== 'notify') return;
+      for (const msg of messages) {
+        if (!msg.message) continue;
+        const remoteJid = msg.key.remoteJid;
+        if (!remoteJid || remoteJid === 'status@broadcast') continue;
+
+        const sessionNow = db
+          .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
+          .get(sessionId) as WhatsappSessionRow | undefined;
+        if (!sessionNow || sessionNow.status !== 'connected') continue;
+
+        const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
+        const unwrapped = unwrapMessageContent(msg.message as unknown as Record<string, unknown>);
+        const hasImage = Boolean((unwrapped as { imageMessage?: unknown } | null)?.imageMessage);
+        const isGroup = remoteJid.endsWith('@g.us');
+        const rawSenderJid = msg.key.fromMe
+          ? sock.user?.id || `${sessionNow.connected_phone || ''}@s.whatsapp.net`
+          : isGroup
+            ? msg.key.participant || remoteJid
+            : remoteJid;
+        const senderJid = rawSenderJid ? jidNormalizedUser(rawSenderJid) : rawSenderJid;
+        const extractedFromJid = extractPhoneFromBaileysJid(senderJid);
+        const senderPhone =
+          (msg.key.fromMe && sessionNow.connected_phone)
+            ? sessionNow.connected_phone
+            : extractedFromJid || (msg.key.fromMe ? sessionNow.connected_phone || '' : '');
+
+        const extContextInfo = (
+          unwrapped?.extendedTextMessage as
+            | { contextInfo?: { mentionedJid?: string[]; participant?: string } }
+            | undefined
+        )?.contextInfo ||
+          (
+            unwrapped?.imageMessage as
+              | { contextInfo?: { mentionedJid?: string[]; participant?: string } }
+              | undefined
+          )?.contextInfo ||
+          (
+            unwrapped?.videoMessage as
+              | { contextInfo?: { mentionedJid?: string[]; participant?: string } }
+              | undefined
+          )?.contextInfo;
+        const mentionedJids = Array.isArray(extContextInfo?.mentionedJid) && extContextInfo.mentionedJid.length > 0
+          ? extContextInfo.mentionedJid
+          : extContextInfo?.participant
+            ? [extContextInfo.participant]
+            : [];
+        const isAudioStickerCmdText = /^\.(ملصق_صوتي|صوت_ملصق|audiosticker|s_audio)(\s|$)/i.test(text);
+        const isStickerCmdText =
+          isAudioStickerCmdText || /^\.(ملصق_متحرك|ملصق|sticker|s)(\s|$)/i.test(text);
+        const isTiktokCmdText = /^\.(تيكتوك|تيك_توك|tiktok|tt)(\s|$)/i.test(text);
+        const isInstaCmdText = /^\.(انستا|انستغرام|انستجرام|insta|ig)(\s|$)/i.test(text);
+
+        const awaitingUntil = awaitingProofUsers.get(sessionNow.user_id) ?? 0;
+        const isProofUpload =
+          hasImage &&
+          !isGroup &&
+          !isStickerCmdText &&
+          (text.toLowerCase().startsWith('.vip') || text.includes('إثبات') || Date.now() < awaitingUntil);
+
+        if (isProofUpload) {
+          await reactToMessage(sock, remoteJid, msg.key, '⏳');
+          try {
+            const downloaded = (await downloadMediaMessage(msg, 'buffer', {})) as Buffer;
+            const saved = savePaymentProofBuffer(downloaded);
+            const payment = createPaymentRequest({
+              userId: sessionNow.user_id,
+              proofFilename: saved.filename,
+              proofMime: saved.mime,
+              whatsappNumber: senderPhone || sessionNow.connected_phone,
+              source: 'whatsapp',
+            });
+            awaitingProofUsers.delete(sessionNow.user_id);
+            await notifyOwnerAboutPayment(payment.id);
+            await sock.sendMessage(remoteJid, {
+              text: `✅ تم استلام صورة إثبات الدفع بنجاح!\n🧾 رقم الطلب: ${payment.order_code}\n📌 الحالة: Pending Review (قيد مراجعة المطور)\nسيتم إشعارك فور موافقة المطور.`,
+            });
+            await reactToMessage(sock, remoteJid, msg.key, '✅');
+          } catch (err) {
+            await sock.sendMessage(remoteJid, {
+              text: `❌ تعذر قبول صورة إثبات الدفع: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+            });
+            await reactToMessage(sock, remoteJid, msg.key, '❌');
+          }
+          continue;
+        }
+
+        if (!text.startsWith('.') || !commandExecutor) continue;
+
+        const cfgRow = db
+          .prepare('SELECT bot_mode, auto_typing FROM session_settings WHERE session_id = ?')
+          .get(sessionId) as { bot_mode: string; auto_typing: number } | undefined;
+
+        if (cfgRow?.bot_mode === 'private' && !msg.key.fromMe && !isWhatsappOwnerPhone(senderPhone)) continue;
+
+        await reactToMessage(sock, remoteJid, msg.key, '⏳');
+
+        try {
+          let isGroupAdmin = false;
+          if (isGroup) {
+            try {
+              const meta = await sock.groupMetadata(remoteJid);
+              const participant = meta.participants.find((p) => p.id === senderJid);
+              isGroupAdmin = Boolean(participant?.admin);
+            } catch {
+              isGroupAdmin = false;
+            }
+          }
+
+          if (cfgRow?.auto_typing) {
+            try {
+              await sock.sendPresenceUpdate('composing', remoteJid);
+            } catch {
+              // ignore
+            }
+          }
+
+          const audioStickerTarget = isAudioStickerCmdText ? extractAudioStickerMediaTarget(msg) : null;
+          const mediaTarget = !isAudioStickerCmdText && isStickerCmdText ? extractStickerMediaTarget(msg) : null;
+
+          const result = await commandExecutor({
+            userId: sessionNow.user_id,
+            sessionId: sessionNow.id,
+            text,
+            senderPhone,
+            senderJid,
+            senderName: msg.pushName || undefined,
+            mentionedJids,
+            chatJid: remoteJid,
+            isGroup,
+            isGroupAdmin,
+            isFromMe: Boolean(msg.key.fromMe),
+            hasMedia: Boolean(audioStickerTarget || mediaTarget),
+            mediaType: audioStickerTarget ? audioStickerTarget.mediaType : mediaTarget?.mediaType,
+            mediaDurationSeconds: audioStickerTarget
+              ? audioStickerTarget.seconds
+              : (mediaTarget?.seconds ?? null),
+            channel: 'whatsapp',
+          });
+
+          if (text.trim().toLowerCase() === '.vip' && !isGroup) {
+            markUserAwaitingWhatsappProof(sessionNow.user_id);
+          }
+
+          if (audioStickerTarget && result.allowed && result.commandName === 'ملصق_صوتي') {
+            const ownerUser = syncUserExpiry(sessionNow.user_id);
+            const ownerFlag = isStickerOwner({
+              userRole: ownerUser?.role ?? 'client',
+              senderPhone,
+              isFromMe: Boolean(msg.key.fromMe),
+              channel: 'whatsapp',
+            });
+            try {
+              const [visualBuf, audioBuf] = await Promise.all([
+                audioStickerTarget.visualTarget
+                  ? (downloadMediaMessage(audioStickerTarget.visualTarget, 'buffer', {}) as Promise<Buffer>)
+                  : Promise.resolve(null),
+                audioStickerTarget.audioTarget
+                  ? (downloadMediaMessage(audioStickerTarget.audioTarget, 'buffer', {}) as Promise<Buffer>)
+                  : Promise.resolve(null),
+              ]);
+              const conv = await convertMediaToAudioSticker({
+                visualBuffer: visualBuf,
+                visualType: audioStickerTarget.visualType,
+                audioBuffer: audioBuf,
+                isOwner: ownerFlag,
+                hintedDurationSeconds: audioStickerTarget.seconds,
+              });
+              if (!conv.ok) {
+                await sock.sendMessage(remoteJid, { text: conv.message }, { quoted: msg });
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+              } else {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    sticker: conv.webpBuffer,
+                    isAnimated: conv.isAnimated,
+                    sound: conv.soundBuffer,
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
+              }
+            } catch (err) {
+              await sock.sendMessage(
+                remoteJid,
+                {
+                  text: `❌ تعذر إنشاء الملصق الصوتي: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+                },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (
+            mediaTarget &&
+            result.allowed &&
+            (result.commandName === 'ملصق' || result.commandName === 'ملصق_متحرك')
+          ) {
+            const ownerUser = syncUserExpiry(sessionNow.user_id);
+            const ownerFlag = isStickerOwner({
+              userRole: ownerUser?.role ?? 'client',
+              senderPhone,
+              isFromMe: Boolean(msg.key.fromMe),
+              channel: 'whatsapp',
+            });
+            try {
+              const downloaded = (await downloadMediaMessage(mediaTarget.downloadTarget, 'buffer', {})) as Buffer;
+              const conv = await convertMediaToWhatsAppSticker({
+                buffer: downloaded,
+                mediaType: mediaTarget.mediaType,
+                isOwner: ownerFlag,
+                hintedDurationSeconds: mediaTarget.seconds,
+              });
+              if (!conv.ok) {
+                await sock.sendMessage(remoteJid, { text: conv.message }, { quoted: msg });
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+              } else {
+                await sock.sendMessage(remoteJid, { sticker: conv.webpBuffer }, { quoted: msg });
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
+              }
+            } catch (err) {
+              await sock.sendMessage(
+                remoteJid,
+                {
+                  text: `❌ تعذر تحويل الميديا إلى ملصق: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+                },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (
+            result.allowed &&
+            ((isTiktokCmdText && result.commandName === 'تيك_توك') ||
+              (isInstaCmdText && result.commandName === 'انستا'))
+          ) {
+            const mediaUrl = extractFirstUrl(text);
+            if (mediaUrl) {
+              try {
+                const dl =
+                  result.commandName === 'تيك_توك'
+                    ? await downloadTiktokNoWatermark(mediaUrl)
+                    : await downloadInstagramNoWatermark(mediaUrl);
+                if (!dl.ok) {
+                  await sock.sendMessage(remoteJid, { text: dl.message }, { quoted: msg });
+                  await reactToMessage(sock, remoteJid, msg.key, '❌');
+                } else {
+                  for (let i = 0; i < dl.items.length; i += 1) {
+                    const item = dl.items[i];
+                    const itemCaption = i === 0 ? dl.caption : undefined;
+                    if (item.kind === 'video') {
+                      await sock.sendMessage(
+                        remoteJid,
+                        {
+                          video: item.buffer,
+                          mimetype: item.mime || 'video/mp4',
+                          caption: itemCaption,
+                        },
+                        { quoted: msg },
+                      );
+                    } else {
+                      await sock.sendMessage(
+                        remoteJid,
+                        {
+                          image: item.buffer,
+                          mimetype: item.mime || 'image/jpeg',
+                          caption: itemCaption,
+                        },
+                        { quoted: msg },
+                      );
+                    }
+                  }
+                  if (!isWhatsappOwnerPhone(senderPhone)) {
+                    commitQuotaConsumption(
+                      sessionNow.user_id,
+                      result.commandName === 'تيك_توك' ? 'video' : 'command',
+                    );
+                  }
+                  await reactToMessage(sock, remoteJid, msg.key, '✅');
+                }
+              } catch (err) {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: `❌ تعذر تنزيل الميديا: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+              }
+              continue;
+            }
+          }
+
+          if (result.reply) {
+            await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+          }
+          await reactToMessage(sock, remoteJid, msg.key, resolveCommandReactionEmoji(result));
+        } catch (err) {
+          await reactToMessage(sock, remoteJid, msg.key, '❌');
+          try {
+            await sock.sendMessage(
+              remoteJid,
+              {
+                text: `❌ تعذر تنفيذ الطلب: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+              },
+              { quoted: msg },
+            );
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+  } catch (err) {
+    sockets.delete(sessionId);
+    const errMsg = err instanceof Error ? err.message : 'تعذر بدء اتصال واتساب.';
+    db.prepare(
+      `UPDATE whatsapp_sessions SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`,
+    ).run(errMsg.slice(0, 240), Date.now(), sessionId);
+    writeSystemLog('error', 'whatsapp', 'Failed to initialize Baileys socket', {
+      sessionId,
+      error: errMsg,
+    });
+  }
+}
+
+export async function disconnectWhatsappSession(sessionId: string): Promise<void> {
+  manuallyDisconnectedSessions.add(sessionId);
+  clearReconnectTimer(sessionId);
+  reconnectAttempts.delete(sessionId);
+
+  const sock = sockets.get(sessionId);
+  if (sock) {
+    sockets.delete(sessionId);
+    try {
+      sock.end(undefined);
+    } catch {
+      // ignore
+    }
+  }
+  const db = getDb();
+  db.prepare(
+    `UPDATE whatsapp_sessions SET status = 'disconnected', last_qr = NULL, pairing_code = NULL, disconnected_at = ?, updated_at = ? WHERE id = ?`,
+  ).run(Date.now(), Date.now(), sessionId);
+}
+
+export async function deleteWhatsappSession(sessionId: string): Promise<void> {
+  manuallyDisconnectedSessions.add(sessionId);
+  clearReconnectTimer(sessionId);
+  reconnectAttempts.delete(sessionId);
+
+  const sock = sockets.get(sessionId);
+  if (sock) {
+    sockets.delete(sessionId);
+    try {
+      await sock.logout();
+    } catch {
+      try {
+        sock.end(undefined);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  try {
+    const authDir = getSessionAuthDir(sessionId);
+    fs.rmSync(authDir, { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
+
+  const db = getDb();
+  db.prepare('DELETE FROM whatsapp_sessions WHERE id = ?').run(sessionId);
+}
+
+export async function sendTextToUserWhatsapp(userId: string, text: string): Promise<void> {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT id, connected_phone FROM whatsapp_sessions
+       WHERE user_id = ? AND status = 'connected' AND connected_phone IS NOT NULL
+       ORDER BY connected_at DESC LIMIT 1`,
+    )
+    .get(userId) as { id: string; connected_phone: string } | undefined;
+  if (!row) return;
+  const sock = sockets.get(row.id);
+  if (!sock) return;
+  try {
+    await sock.sendMessage(`${row.connected_phone}@s.whatsapp.net`, { text });
+  } catch {
+    // ignore
+  }
+}
+
+let customOtpTransport: ((phone: string, text: string) => Promise<void>) | null = null;
+
+export function registerOtpTransportOverride(fn: ((phone: string, text: string) => Promise<void>) | null): void {
+  customOtpTransport = fn;
+}
+
+export async function sendOtpViaActiveWhatsapp(
+  targetPhone: string,
+  otpCode: string,
+): Promise<{ sent: boolean; viaPhone?: string; channel?: 'whatsapp' | 'telegram' | 'both'; reason?: string }> {
+  const normTarget = normalizePhone(targetPhone);
+  if (!normTarget || normTarget.length < 10 || normTarget.length > 15) {
+    return { sent: false, reason: 'INVALID_PHONE' };
+  }
+
+  const text = [
+    `🔐 *كود التحقق — منصة ${BRAND_NAME}*`,
+    '',
+    `كود التسجيل الخاص بك هو: *${otpCode}*`,
+    '⏳ صالح لمدة 5 دقائق فقط.',
+    '⚠️ لا تشارك هذا الكود مع أي شخص.',
+  ].join('\n');
+
+  if (customOtpTransport) {
+    await customOtpTransport(normTarget, text);
+    return { sent: true, viaPhone: 'test_transport', channel: 'whatsapp' };
+  }
+
+  // Wait briefly if saved sockets are still completing their initial handshake right after server boot
+  if (sockets.size > 0) {
+    const waitDeadline = Date.now() + 3500;
+    while (Date.now() < waitDeadline) {
+      let hasReady = false;
+      for (const s of sockets.values()) {
+        if (s.user?.id) {
+          hasReady = true;
+          break;
+        }
+      }
+      if (hasReady) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT ws.id, ws.connected_phone, u.role
+       FROM whatsapp_sessions ws
+       JOIN users u ON u.id = ws.user_id
+       WHERE ws.status = 'connected'
+       ORDER BY CASE WHEN u.role IN ('owner', 'admin') THEN 0 ELSE 1 END, ws.connected_at DESC`,
+    )
+    .all() as Array<{ id: string; connected_phone: string | null; role: string }>;
+
+  let waSent = false;
+  let viaPhone: string | undefined;
+
+  const trySendOnSocket = async (sock: WASocket, sessionId: string, connectedPhone?: string | null) => {
+    if (!sock.user?.id) return false;
+    const selfPhone = connectedPhone || extractPhoneFromBaileysJid(sock.user.id);
+    let targetJid = `${normTarget}@s.whatsapp.net`;
+    if (selfPhone && selfPhone === normTarget) {
+      targetJid = jidNormalizedUser(sock.user.id);
+    } else {
+      try {
+        const waCheck = await sock.onWhatsApp(`${normTarget}@s.whatsapp.net`);
+        if (Array.isArray(waCheck) && waCheck[0]?.jid) {
+          targetJid = waCheck[0].jid;
+        }
+      } catch {
+        // Fallback to standard PN JID
+      }
+    }
+    await sock.sendMessage(targetJid, { text });
+    viaPhone = selfPhone || sessionId;
+    writeSystemLog('info', 'whatsapp_otp', 'OTP sent to WhatsApp chat', {
+      sessionId,
+      targetPhone: normTarget,
+      targetJid,
+    });
+    return true;
+  };
+
+  for (const row of rows) {
+    const sock = sockets.get(row.id);
+    if (!sock || !sock.user?.id) continue;
+    try {
+      if (await trySendOnSocket(sock, row.id, row.connected_phone)) {
+        waSent = true;
+        break;
+      }
+    } catch (err) {
+      writeSystemLog('warn', 'whatsapp_otp', 'Failed sending OTP on candidate session', {
+        sessionId: row.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (!waSent) {
+    for (const [sessionId, sock] of sockets.entries()) {
+      if (!sock.user?.id) continue;
+      try {
+        if (await trySendOnSocket(sock, sessionId)) {
+          waSent = true;
+          break;
+        }
+      } catch {
+        // try next socket
+      }
+    }
+  }
+
+  // Mirror to matching verified Telegram user (or platform Telegram owner if owner phone matches)
+  let tgSent = false;
+  const tgMatch = db
+    .prepare(`SELECT telegram_id FROM users WHERE phone = ? AND telegram_id IS NOT NULL LIMIT 1`)
+    .get(normTarget) as { telegram_id: string } | undefined;
+  const settings = getEffectiveSettings();
+  const cfg = getEnvConfig();
+  const ownerPhonesList = settings.telegramOwnerPhones.map((p) => normalizePhone(p));
+  const ownerPhoneIdx = ownerPhonesList.indexOf(normTarget);
+  const ownerPhones = new Set([
+    ...ownerPhonesList,
+    normalizePhone(settings.ownerContactPhone),
+    normalizePhone(settings.vodafoneCashNumber),
+  ]);
+  const telegramTargetId =
+    tgMatch?.telegram_id ||
+    (ownerPhoneIdx >= 0 && settings.telegramOwnerIds[ownerPhoneIdx]
+      ? settings.telegramOwnerIds[ownerPhoneIdx]
+      : ownerPhones.has(normTarget)
+        ? cfg.telegramOwnerId || settings.telegramOwnerIds[0] || ''
+        : '');
+  if (telegramTargetId) {
+    tgSent = await sendTelegramDirectText(
+      telegramTargetId,
+      `🔐 كود التحقق الخاص بك في منصة ${BRAND_NAME}:\n\n${otpCode}\n\n⏳ صالح لمدة 5 دقائق فقط.`,
+    );
+  }
+
+  if (waSent || tgSent) {
+    return {
+      sent: true,
+      viaPhone: viaPhone || (tgSent ? 'telegram' : undefined),
+      channel: waSent && tgSent ? 'both' : waSent ? 'whatsapp' : 'telegram',
+    };
+  }
+
+  return { sent: false, reason: 'NO_ACTIVE_WHATSAPP_SOCKET' };
+}
+
+export async function restoreSavedWhatsappSessions(): Promise<void> {
+  try {
+    const db = getDb();
+    const rows = db
+      .prepare(
+        `SELECT id, status FROM whatsapp_sessions
+         WHERE status IN ('connected', 'initializing', 'disconnected')
+         ORDER BY connected_at DESC`,
+      )
+      .all() as Array<{ id: string; status: string }>;
+
+    for (const row of rows) {
+      try {
+        if (manuallyDisconnectedSessions.has(row.id)) continue;
+        if (sockets.has(row.id) || reconnectTimers.has(row.id)) continue;
+        if (!hasRegisteredCredsOnDisk(row.id)) continue;
+        void startWhatsappSocket(row.id);
+      } catch {
+        // ignore invalid/missing auth state
+      }
+    }
+  } catch {
+    // ignore startup restore errors
+  }
+}
+
+export function initWhatsappBridge(): void {
+  registerWhatsappSender(sendTextToUserWhatsapp);
+}
