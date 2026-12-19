@@ -1909,7 +1909,7 @@ export async function startWhatsappSocket(
           }
 
           if (result.reply) {
-            const commandToken = (text.split(/\\s+/, 1)[0] || '').replace(/^\\./, '').toLowerCase();
+            const commandToken = (text.split(/\s+/, 1)[0] || '').replace(/^\./, '').toLowerCase();
             const mediaOnlyCommands = new Set([
               'ملصق', 'ملصق_متحرك', 'ملصق_صوتي', 'صوت_ملصق', 'audiosticker', 'sticker',
               'صورة', 'صورة_ذكاء', 'تصميم', 'فيديو', 'يوتيوب_فيديو', 'تيك_توك', 'تيكتوك',
