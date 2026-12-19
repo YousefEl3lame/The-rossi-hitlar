@@ -442,6 +442,235 @@ CREATE TABLE IF NOT EXISTS economy_achievements (
   unlocked_at INTEGER NOT NULL,
   PRIMARY KEY (group_jid, member_id, achievement_key)
 );
+
+CREATE TABLE IF NOT EXISTS group_activity (
+  group_jid TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT 'عضو',
+  date_key TEXT NOT NULL,
+  hour_of_day INTEGER NOT NULL CHECK (hour_of_day >= 0 AND hour_of_day <= 23),
+  message_count INTEGER NOT NULL DEFAULT 0,
+  media_count INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, member_id, date_key, hour_of_day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_group_activity_date
+  ON group_activity (group_jid, date_key, message_count DESC);
+
+CREATE TABLE IF NOT EXISTS group_activity_seen (
+  group_jid TEXT NOT NULL,
+  msg_id TEXT NOT NULL,
+  seen_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, msg_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+  group_jid TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT 'عضو',
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  total_messages INTEGER NOT NULL DEFAULT 0,
+  total_media INTEGER NOT NULL DEFAULT 0,
+  games_played INTEGER NOT NULL DEFAULT 0,
+  games_won INTEGER NOT NULL DEFAULT 0,
+  battles_won INTEGER NOT NULL DEFAULT 0,
+  battles_lost INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_xp (
+  group_jid TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT 'عضو',
+  xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),
+  level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1),
+  rank_title TEXT NOT NULL DEFAULT 'مبتدئ',
+  last_xp_msg_id TEXT,
+  last_xp_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, member_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_xp_group_rank
+  ON user_xp (group_jid, xp DESC, level DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_xp_global
+  ON user_xp (member_id, xp DESC);
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+  group_jid TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  achievement_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  unlocked_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, member_id, achievement_key)
+);
+
+CREATE TABLE IF NOT EXISTS battle_matches (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  challenger_id TEXT NOT NULL,
+  challenger_name TEXT NOT NULL,
+  opponent_id TEXT NOT NULL,
+  opponent_name TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'active', 'completed', 'rejected', 'expired')),
+  challenger_hp INTEGER NOT NULL DEFAULT 100,
+  opponent_hp INTEGER NOT NULL DEFAULT 100,
+  turn_number INTEGER NOT NULL DEFAULT 0,
+  log_json TEXT NOT NULL DEFAULT '[]',
+  winner_id TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_battle_matches_group
+  ON battle_matches (group_jid, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS battle_history (
+  id TEXT PRIMARY KEY,
+  match_id TEXT NOT NULL,
+  group_jid TEXT NOT NULL,
+  winner_id TEXT NOT NULL,
+  loser_id TEXT NOT NULL,
+  winner_name TEXT NOT NULL,
+  loser_name TEXT NOT NULL,
+  rounds INTEGER NOT NULL,
+  xp_awarded INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mafia_games (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  host_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('lobby', 'night', 'day', 'finished')),
+  round INTEGER NOT NULL DEFAULT 0,
+  phase_ends_at INTEGER,
+  night_target TEXT,
+  doctor_save TEXT,
+  investigate_target TEXT,
+  votes_json TEXT NOT NULL DEFAULT '{}',
+  log_json TEXT NOT NULL DEFAULT '[]',
+  winner_team TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_mafia_games_group
+  ON mafia_games (group_jid, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS mafia_players (
+  game_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  role TEXT CHECK (role IN ('mafia', 'citizen', 'doctor', 'detective')),
+  is_alive INTEGER NOT NULL DEFAULT 1,
+  dm_sent INTEGER NOT NULL DEFAULT 0,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (game_id, member_id),
+  FOREIGN KEY (game_id) REFERENCES mafia_games(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS treasure_games (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  host_id TEXT NOT NULL,
+  difficulty TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
+  status TEXT NOT NULL CHECK (status IN ('active', 'finished')),
+  stage INTEGER NOT NULL DEFAULT 1,
+  riddle_json TEXT NOT NULL,
+  hints_shown INTEGER NOT NULL DEFAULT 0,
+  reward_xp INTEGER NOT NULL DEFAULT 100,
+  reward_coins INTEGER NOT NULL DEFAULT 300,
+  winner_id TEXT,
+  winner_name TEXT,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_treasure_games_group
+  ON treasure_games (group_jid, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS treasure_progress (
+  game_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  solved INTEGER NOT NULL DEFAULT 0,
+  points INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (game_id, member_id),
+  FOREIGN KEY (game_id) REFERENCES treasure_games(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS personality_results (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  archetype_key TEXT NOT NULL,
+  archetype_title TEXT NOT NULL,
+  scores_json TEXT NOT NULL,
+  traits_json TEXT NOT NULL,
+  shared_in_group INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_personality_member
+  ON personality_results (group_jid, member_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS auction_rooms (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  creator_id TEXT NOT NULL,
+  creator_name TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  starting_price INTEGER NOT NULL CHECK (starting_price > 0),
+  current_price INTEGER NOT NULL CHECK (current_price > 0),
+  highest_bidder_id TEXT,
+  highest_bidder_name TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active', 'finished', 'cancelled')),
+  ends_at INTEGER NOT NULL,
+  settled_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auction_rooms_group
+  ON auction_rooms (group_jid, status, ends_at ASC);
+
+CREATE TABLE IF NOT EXISTS auction_bids (
+  id TEXT PRIMARY KEY,
+  auction_id TEXT NOT NULL,
+  group_jid TEXT NOT NULL,
+  bidder_id TEXT NOT NULL,
+  bidder_name TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (auction_id) REFERENCES auction_rooms(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_auction_bids_auction
+  ON auction_bids (auction_id, amount DESC, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS scenario_history (
+  id TEXT PRIMARY KEY,
+  group_jid TEXT NOT NULL,
+  creator_id TEXT NOT NULL,
+  genre TEXT NOT NULL,
+  participants_json TEXT NOT NULL,
+  story_text TEXT NOT NULL,
+  used_ai INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_scenario_group
+  ON scenario_history (group_jid, created_at DESC);
 `;
 
 function ensureWhatsappSessionColumns(db: Database.Database): void {

@@ -13,6 +13,15 @@ import {
 import { buildVipInfoMessage } from '../messages.ts';
 import { runTextAiPrompt } from '../services/ai.ts';
 import {
+  askAiChatWithMemory,
+  buildAiChatErrorMessage,
+  buildAiChatHelpMessage,
+  buildAiChatResetMessage,
+  buildAiChatSuccessMessage,
+  buildAiChatUsageMessage,
+  resetAiChatSession,
+} from '../services/aiChat.ts';
+import {
   buyStoreItem,
   claimDaily,
   claimWeekly,
@@ -36,12 +45,31 @@ import {
   sellStoreItem,
   transferMoney,
 } from '../services/economy.ts';
+import {
+  buildWantedPosterData,
+  ELITE_BRAND,
+  getGroupRadarReport,
+  getLegendsLeaderboard,
+  getMemberProfileData,
+  handleAuctionCommand,
+  handleBattleCommand,
+  handleMafiaCommand,
+  handlePersonalityCommand,
+  handleScenarioCommand,
+  handleTreasureCommand,
+} from '../services/groupElite.ts';
 import { clearRateLimitBucketsForTest } from '../services/rateLimit.ts';
 import {
   extractFirstUrl,
   validateInstagramUrl,
   validateTiktokUrl,
 } from '../services/socialDownloader.ts';
+import {
+  buildSpotifyTextFallback,
+  extractSpotifyTrackUrl,
+  searchSpotifyApi,
+  SPOTIFY_BRAND_NAME,
+} from '../services/spotify.ts';
 import {
   commitQuotaConsumption,
   getEffectiveSettings,
@@ -61,6 +89,7 @@ import {
   validateStickerDuration,
 } from '../services/sticker.ts';
 import { getTelegramStatus } from '../services/telegram.ts';
+import { buildViewOnceNoReplyMessage } from '../services/viewOnce.ts';
 import { formatCairoDateTime, getCairoDateString } from '../time.ts';
 import { getAllCommandDefinitions, resolveCommandDefinition, syncCommandsToDatabase } from './catalog.ts';
 import { evaluateSafeMath } from './math.ts';
@@ -1063,6 +1092,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const maxAudioSeconds = getAudioStickerMaxDurationSeconds(ownerFlag);
 
       if (ctx.hasMedia) {
+        if (ctx.channel === 'whatsapp' && (ctx.mediaType === 'video' || ctx.mediaType === 'sticker' || ctx.mediaType === 'audio')) {
+          // True Audio Sticker handler in whatsapp.ts trims videos/audio > 30s, handles silent videos, and pairs stickers with audio
+          chargeQuota = false;
+          reply = '🔊 *𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹*\nجارٍ تجهيز الاستيكر الصوتي الحقيقي...';
+          break;
+        }
         if (typeof ctx.mediaDurationSeconds === 'number') {
           const check = validateAudioStickerDuration({
             durationSeconds: ctx.mediaDurationSeconds,
@@ -1080,7 +1115,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
             };
           }
         }
-        reply = `🔊 جارٍ تحويل الميديا إلى ملصق بصوت مدمج (حدك: ${maxAudioSeconds} ثانية)...`;
+        reply = `🔊 *𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹*\nجارٍ تحويل الميديا إلى ملصق بصوت مدمج (حدك: ${maxAudioSeconds} ثانية)...`;
         break;
       }
 
@@ -1102,22 +1137,22 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
             quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
           };
         }
-        reply = `✅ المدة (${requestedSeconds} ثانية) مسموحة للملصق الصوتي (الحد الأقصى لحسابك: ${maxAudioSeconds} ثانية).\nأرسل فيديو بصوت أو رد على رسالة صوتية بـ .ملصق_صوتي لتحويله فوراً إلى استيكر بصوت مدمج.`;
+        reply = `✅ *𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹*\nالمدة (${requestedSeconds} ثانية) مسموحة للملصق الصوتي (الحد الأقصى لحسابك: ${maxAudioSeconds} ثانية).\nأرسل فيديو بصوت أو رد على استيكر/صوت بـ .asticker لتحويله إلى استيكر بصوت مدمج.`;
         break;
       }
 
       chargeQuota = false;
       reply = [
-        '🔊 أمر الملصق الصوتي (.ملصق_صوتي / .صوت_ملصق)',
-        'يحوّل المقطع إلى استيكر واتساب رسمي بالصوت مدمجاً بداخله (Audio Sticker):',
-        '1) أرسل فيديو بصوت مع تعليق .ملصق_صوتي (أو رد على الفيديو بالأمر)',
-        '2) أو أرسل صورة مع الرد على رسالة صوتية وعلق عليها بـ .ملصق_صوتي',
-        '3) أو رد على رسالة صوتية/فويس مباشرة بـ .ملصق_صوتي لتوليد استيكر موجي بالصوت',
+        '🔊 *𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 — الملصق الصوتي الحقيقي*',
+        'الأوامر: `.asticker` | `.صوت_استيكر` | `.صوت_ستيك` | `.ملصق_صوتي`',
         '───────────────',
-        '⏱️ الحد الأقصى لمدة الصوت المدمج:',
-        `• المستخدم العادي: ${AUDIO_STICKER_MAX_SECONDS_USER} ثانية`,
-        `• أونر الواتساب: ${AUDIO_STICKER_MAX_SECONDS_OWNER} ثانية`,
-        `• حدك الحالي: ${maxAudioSeconds} ثانية`,
+        'يدمج الصوت **داخل الاستيكر نفسه** عبر بروتوكول واتساب الرسمي (`audioStickerMessage`):',
+        '1) رد على **فيديو** بـ `.asticker` → استيكر متحرك بصوته الأصلي (يُقص أول 30 ثانية تلقائياً إن كان أطول، والصامت يتحول لاستيكر متحرك عادي).',
+        '2) رد على **استيكر عادي** بـ `.asticker` ثم رد على **صوت/فويس** بـ `.asticker` → يحتفظ بالاستيكر الأصلي ويدمج الصوت بداخله (مهلة 3 دقائق).',
+        '3) أرسل **صورة** مع الرد على صوت/فيديو وعلق بـ `.asticker`.',
+        '4) رد على **صوت/فويس** مباشرة بـ `.ملصق_صوتي` → استيكر موجي بالصوت المدمج.',
+        '───────────────',
+        `⏱️ الحد الأقصى للبروتوكول: 30 ثانية | الحجم الأقصى للصوت: 1MB`,
       ].join('\n');
       break;
     }
@@ -1171,6 +1206,328 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         chargeQuota = false;
       }
       reply = '📸 جارٍ تنزيل محتوى إنستغرام بدون علامة مائية...';
+      break;
+    }
+
+    case 'سبوتيفاي': {
+      const query = argsText.trim();
+      if (!query) {
+        chargeQuota = false;
+        reply = [
+          `🌹 *${SPOTIFY_BRAND_NAME}*`,
+          '',
+          '⚠️ اكتب اسم الأغنية أو رابط Spotify.',
+          '',
+          'مثال:',
+          '.سبورتيفاي Storm',
+        ].join('\n');
+        break;
+      }
+      const directTrackUrl = extractSpotifyTrackUrl(query);
+      if (ctx.channel === 'whatsapp') {
+        chargeQuota = false;
+        reply = directTrackUrl
+          ? '🎧 جارٍ تحميل الأغنية من Spotify بصيغة MP3...'
+          : '🎧 جارٍ البحث في Spotify...';
+        break;
+      }
+      if (directTrackUrl) {
+        reply = `🎧 رابط الأغنية جاهز للتحميل من واتساب:\n${directTrackUrl}\nأرسله في واتساب مع .سبورتيفاي ليصلك ملف MP3 مباشرة.`;
+        break;
+      }
+      try {
+        const result = await searchSpotifyApi(query);
+        reply = buildSpotifyTextFallback(result.main, result.tracks, `.${token}`);
+      } catch (err) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = `❌ *${SPOTIFY_BRAND_NAME}*\n\nحدث خطأ أثناء المعالجة:\n${err instanceof Error ? err.message : 'خطأ غير معروف'}`;
+      }
+      break;
+    }
+
+    case 'شات': {
+      const input = argsText.trim();
+      const usedCmd = `.${token}`;
+      const senderKey = `${ctx.channel}:${ctx.sessionId || 'default'}:${ctx.senderJid || ctx.senderPhone || user.id}`;
+
+      if (!input) {
+        chargeQuota = false;
+        reply = buildAiChatUsageMessage(usedCmd);
+        break;
+      }
+
+      if (/^(reset|تصفير|مسح|clear)$/i.test(input)) {
+        chargeQuota = false;
+        resetAiChatSession(senderKey);
+        reply = buildAiChatResetMessage();
+        break;
+      }
+
+      if (/^(help|مساعدة)$/i.test(input)) {
+        chargeQuota = false;
+        reply = buildAiChatHelpMessage(usedCmd);
+        break;
+      }
+
+      if (ctx.channel === 'whatsapp') {
+        chargeQuota = false;
+        reply = '🧠 جارٍ التفكير...';
+        break;
+      }
+
+      try {
+        const res = await askAiChatWithMemory({
+          senderKey,
+          question: input,
+          nowMs,
+        });
+        reply = buildAiChatSuccessMessage(input, res.answer, usedCmd);
+      } catch (err) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = buildAiChatErrorMessage(
+          err instanceof Error ? err.message : 'خطأ غير معروف',
+          usedCmd,
+        );
+      }
+      break;
+    }
+
+    case 'مراقبة': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n⚠️ أمر *.مراقبة* مخصص للجروبات فقط.`;
+        break;
+      }
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const radar = getGroupRadarReport(gScope, argsText.trim() || 'الجروب', nowMs);
+      reply = radar.textReport;
+      break;
+    }
+
+    case 'مطلوب': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n⚠️ أمر *.مطلوب* مخصص للجروبات فقط.`;
+        break;
+      }
+      const targetId = ctx.mentionedJids?.[0] || ctx.senderJid || ctx.senderPhone || user.id;
+      const targetName = argsText.replace(/@\S+/g, '').trim() || ctx.senderName || 'عضو مميز';
+      reply = buildWantedPosterData({ targetName, targetId }).caption;
+      if (ctx.channel === 'whatsapp') chargeQuota = false;
+      break;
+    }
+
+    case 'مبارزة': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n⚠️ أمر *.مبارزة* مخصص للجروبات فقط.`;
+        break;
+      }
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const bRes = handleBattleCommand({
+        groupJid: gScope,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name,
+        argsText,
+        mentionedId: ctx.mentionedJids?.[0] ?? null,
+        nowMs,
+      });
+      reply = bRes.reply;
+      if (!bRes.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+
+    case 'مافيا': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n⚠️ أمر *.مافيا* مخصص للجروبات فقط.`;
+        break;
+      }
+      if (ctx.channel === 'whatsapp') {
+        // WhatsApp handles private DM role delivery directly
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n🕵️ جارٍ تنفيذ أمر المافيا...`;
+        break;
+      }
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const mRes = handleMafiaCommand({
+        groupJid: gScope,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name,
+        argsText,
+        mentionedId: ctx.mentionedJids?.[0] ?? null,
+        nowMs,
+      });
+      reply = mRes.reply;
+      if (!mRes.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+
+    case 'كنز': {
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const tRes = handleTreasureCommand({
+        groupJid: gScope,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name,
+        argsText,
+        nowMs,
+      });
+      reply = tRes.reply;
+      if (!tRes.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+
+    case 'شخصيتك': {
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const pRes = handlePersonalityCommand({
+        groupJid: gScope,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name,
+        argsText,
+        nowMs,
+      });
+      reply = pRes.reply;
+      if (!pRes.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+
+    case 'ملف': {
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const targetId = ctx.mentionedJids?.[0] || ctx.senderJid || ctx.senderPhone || user.id;
+      const targetName = ctx.mentionedJids?.[0]
+        ? argsText.replace(/@\S+/g, '').trim() || `عضو ${targetId.split('@')[0].slice(-4)}`
+        : ctx.senderName || user.display_name;
+      reply = getMemberProfileData({
+        groupJid: gScope,
+        memberId: targetId,
+        memberName: targetName,
+        nowMs,
+      }).caption;
+      break;
+    }
+
+    case 'الأساطير': {
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const scope = /عام|global|world/i.test(argsText) ? 'global' : 'group';
+      reply = getLegendsLeaderboard({ groupJid: gScope, scope });
+      break;
+    }
+
+    case 'مزاد': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n⚠️ أمر *.مزاد* مخصص للجروبات فقط.`;
+        break;
+      }
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const aRes = handleAuctionCommand({
+        groupJid: gScope,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name,
+        argsText,
+        nowMs,
+      });
+      reply = aRes.reply;
+      if (!aRes.ok) {
+        chargeQuota = false;
+        commandAllowed = false;
+      }
+      break;
+    }
+
+    case 'سيناريو': {
+      if (ctx.channel === 'whatsapp') {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\n🎬 جارٍ كتابة السيناريو...`;
+        break;
+      }
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+        senderJid: ctx.senderJid,
+        senderPhone: ctx.senderPhone,
+      }).groupJid;
+      const sRes = await handleScenarioCommand({
+        groupJid: gScope,
+        creatorId: ctx.senderJid || ctx.senderPhone || user.id,
+        genreInput: argsText,
+        participants: [ctx.senderName || user.display_name],
+        nowMs,
+      });
+      reply = sRes.reply;
+      break;
+    }
+
+    case 'vv': {
+      chargeQuota = false;
+      if (ctx.channel === 'whatsapp') {
+        reply = '⏳ جارٍ استرجاع الميديا...';
+      } else {
+        reply = buildViewOnceNoReplyMessage();
+      }
       break;
     }
 

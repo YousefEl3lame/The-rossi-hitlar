@@ -19,6 +19,16 @@ import {
   validateTiktokUrl,
 } from '../server/services/socialDownloader.ts';
 import {
+  downloadSpotifyTrack,
+  extractSpotifyTrackUrl,
+  fetchSpotifyCoverBuffer,
+  isPrivateOrUnsafeHost,
+  registerSpotifyFetchOverride,
+  sanitizeAudioFilename,
+  searchSpotifyApi,
+  stripAudioMetadata,
+} from '../server/services/spotify.ts';
+import {
   approvePaymentRequest,
   cancelSubscriptionOrPayment,
   createPaymentRequest,
@@ -39,6 +49,17 @@ import {
   isTelegramOwner,
   saveTelegramRuntimeSettings,
 } from '../server/services/telegram.ts';
+import {
+  buildViewOnceErrorMessage,
+  buildViewOnceNoReplyMessage,
+  cleanupExpiredWAMessages,
+  clearStoredWAMessagesForTest,
+  extractReplyContext,
+  getStoredWAMessage,
+  getStoredWAMessageCount,
+  storeWAMessage,
+  unwrapViewOnce,
+} from '../server/services/viewOnce.ts';
 import {
   classifyWhatsappDisconnectReason,
   createWhatsappSessionRecord,
@@ -686,7 +707,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         isOwner: false,
       });
       assert.equal(avConv.ok, true);
-      if (avConv.ok) {
+      if (avConv.ok && avConv.soundBuffer) {
         assert.equal(avConv.webpBuffer.subarray(0, 4).toString('ascii'), 'RIFF');
         assert.equal(avConv.soundBuffer.subarray(0, 4).toString('ascii'), 'OggS');
         const parsedSound = await readStickerSound(avConv.soundBuffer, {});
@@ -712,7 +733,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         isOwner: false,
       });
       assert.equal(voiceConv.ok, true);
-      if (voiceConv.ok) {
+      if (voiceConv.ok && voiceConv.soundBuffer) {
         assert.equal(voiceConv.isAnimated, false);
         assert.equal(voiceConv.webpBuffer.subarray(0, 4).toString('ascii'), 'RIFF');
         assert.equal(voiceConv.soundBuffer.subarray(0, 4).toString('ascii'), 'OggS');
@@ -1561,6 +1582,760 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(classifyTelegramError(new Error('ECONNRESET socket hang up')).kind, 'transient');
       assert.equal(classifyTelegramError(new Error('502 Bad Gateway')).kind, 'transient');
       assert.equal(classifyTelegramError(new Error('401: Unauthorized')).kind, 'unauthorized');
+    },
+  ],
+  [
+    '27. .سبورتيفاي resolves aliases, blocks SSRF, falls back across search endpoints, downloads MP3, and strips metadata safely',
+    async () => {
+      syncCommandsToDatabase();
+      // 1. Aliases all resolve to canonical command
+      for (const alias of ['سبورتيفاي', 'سبوتيفاي', 'سبوتفي', 'spotify']) {
+        assert.equal(resolveCommandDefinition(alias)?.name, 'سبوتيفاي', `Alias failed: ${alias}`);
+      }
+
+      // 2. Track URL extraction (standard + intl + invalid)
+      assert.equal(
+        extractSpotifyTrackUrl('https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp?si=abc'),
+        'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp',
+      );
+      assert.equal(
+        extractSpotifyTrackUrl('استمع إلى https://open.spotify.com/intl-ar/track/4uLU6hMCjMI75M1A2tKUQC'),
+        'https://open.spotify.com/intl-ar/track/4uLU6hMCjMI75M1A2tKUQC',
+      );
+      assert.equal(extractSpotifyTrackUrl('https://example.com/track/abc'), null);
+      assert.equal(extractSpotifyTrackUrl('just a song name'), null);
+
+      // 3. Anti-SSRF host checks & filename sanitization
+      assert.equal(isPrivateOrUnsafeHost('127.0.0.1'), true);
+      assert.equal(isPrivateOrUnsafeHost('localhost'), true);
+      assert.equal(isPrivateOrUnsafeHost('169.254.169.254'), true);
+      assert.equal(isPrivateOrUnsafeHost('10.0.0.5'), true);
+      assert.equal(isPrivateOrUnsafeHost('192.168.1.1'), true);
+      assert.equal(isPrivateOrUnsafeHost('172.16.0.1'), true);
+      assert.equal(isPrivateOrUnsafeHost('i.scdn.co'), false);
+      assert.equal(sanitizeAudioFilename('My:Song/Title?*"<>|'), 'My_Song_Title_.mp3');
+
+      await assert.rejects(() => fetchSpotifyCoverBuffer('http://127.0.0.1/cover.jpg'));
+      await assert.rejects(() => fetchSpotifyCoverBuffer('ftp://i.scdn.co/cover.jpg'));
+
+      const fakeCover = Buffer.alloc(512, 0x31);
+      const fakeAudio = Buffer.alloc(1024, 0x32);
+      const seenUrls: string[] = [];
+
+      registerSpotifyFetchOverride(async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        seenUrls.push(url);
+
+        // First search endpoint fails -> must fall back to second
+        if (url.includes('/api/search/spotify-saerch')) {
+          return new Response('Upstream error', { status: 502 });
+        }
+        if (url.includes('/api/search/spotify-search')) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              tracks: [
+                {
+                  id: '3n3Ppam7vgaVa1iaRUc9Lp',
+                  name: 'Storm Track',
+                  artists: [{ name: 'Rossi' }, { name: 'Hitlar' }],
+                  album: {
+                    name: 'Elite',
+                    release_date: '2026-01-01',
+                    cover: 'https://i.scdn.co/image/cover123',
+                  },
+                  popularity: 88,
+                  duration: '03:20',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url === 'https://i.scdn.co/image/cover123') {
+          return new Response(fakeCover, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+        }
+        if (url.includes('/api/download/spotify-dl')) {
+          if (url.includes('SSRFTrack123')) {
+            return new Response(
+              JSON.stringify({
+                success: true,
+                download: { download_url: 'http://169.254.169.254/latest/meta-data' },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              success: true,
+              download: { download_url: 'https://cdn.spotifydl.example/audio.mp3' },
+              track: {
+                title: 'Storm: Live?',
+                artist: 'Rossi',
+                duration_formatted: '03:20',
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url === 'https://cdn.spotifydl.example/audio.mp3') {
+          return new Response(fakeAudio, { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      try {
+        const searchRes = await searchSpotifyApi('Storm');
+        assert.equal(searchRes.main.title, 'Storm Track');
+        assert.equal(searchRes.main.artist, 'Rossi, Hitlar');
+        assert.equal(searchRes.main.url, 'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp');
+        assert.ok(seenUrls.some((u) => u.includes('spotify-saerch')));
+        assert.ok(seenUrls.some((u) => u.includes('spotify-search')));
+
+        const coverBuf = await fetchSpotifyCoverBuffer(searchRes.main.thumbnail);
+        assert.equal(coverBuf.length, fakeCover.length);
+
+        const dlRes = await downloadSpotifyTrack(searchRes.main.url);
+        assert.equal(dlRes.buffer.length, fakeAudio.length);
+        assert.equal(dlRes.title, 'Storm: Live?');
+        assert.equal(dlRes.fileName, 'Storm_ Live_.mp3');
+
+        // SSRF download target from API response is blocked
+        await assert.rejects(() =>
+          downloadSpotifyTrack('https://open.spotify.com/track/SSRFTrack123'),
+        );
+
+        // stripAudioMetadata never crashes even on synthetic non-MP3 bytes
+        const stripped = await stripAudioMetadata(fakeAudio);
+        assert.ok(Buffer.isBuffer(stripped) && stripped.length > 0);
+
+        // Command engine: empty usage prompt
+        const emptyRes = await executeBotCommand({
+          userId: 'own_1',
+          text: '.سبورتيفاي',
+          channel: 'web',
+          skipRateWindow: true,
+        });
+        assert.ok(emptyRes.reply.includes('اكتب اسم الأغنية'));
+        assert.equal(emptyRes.costType, 'none');
+
+        // Command engine: web channel returns formatted track info & link
+        const webRes = await executeBotCommand({
+          userId: 'own_1',
+          text: '.سبورتيفاي Storm',
+          channel: 'web',
+          skipRateWindow: true,
+        });
+        assert.equal(webRes.allowed, true);
+        assert.ok(webRes.reply.includes('Storm Track'));
+        assert.ok(webRes.reply.includes('https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp'));
+
+        // Command engine: whatsapp channel defers to interactive handler
+        const waRes = await executeBotCommand({
+          userId: 'own_1',
+          text: '.سبورتيفاي Storm',
+          channel: 'whatsapp',
+          skipRateWindow: true,
+        });
+        assert.equal(waRes.allowed, true);
+      } finally {
+        registerSpotifyFetchOverride(null);
+      }
+    },
+  ],
+  [
+    '28. True Audio Sticker (.asticker): Baileys v7 protocol support, 30s auto-trim, silent fallback, sticker preservation, and TTL queue',
+    async () => {
+      const { execFile } = await import('node:child_process');
+      const { promisify } = await import('node:util');
+      const {
+        AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+        PENDING_AUDIO_STICKER_TTL_MS,
+        buildPendingAudioStickerKey,
+        cleanupExpiredPendingAudioStickers,
+        clearPendingAudioSticker,
+        convertMediaToAudioSticker,
+        detectAnimatedWebp,
+        getPendingAudioSticker,
+        setPendingAudioSticker,
+        verifySoundStickerProtocolSupport,
+      } = await import('../server/services/sticker.ts');
+      const { canCarryStickerSound, readStickerSound, wrapSoundSticker } = await import(
+        '@whiskeysockets/baileys/lib/Utils/sticker-sound.js'
+      );
+      const execFileAsync = promisify(execFile);
+
+      // 1. All aliases resolve to canonical command ملصق_صوتي
+      syncCommandsToDatabase();
+      for (const alias of ['asticker', 'صوت_استيكر', 'صوت_ستيك', 'ملصق_صوتي', 'صوت_ملصق', 'audiosticker', 's_audio']) {
+        assert.equal(resolveCommandDefinition(alias)?.name, 'ملصق_صوتي', `Alias failed: ${alias}`);
+      }
+
+      // 2. Native Baileys v7 protocol verification
+      const protoSupport = await verifySoundStickerProtocolSupport();
+      assert.equal(protoSupport.supported, true);
+      assert.equal(protoSupport.maxSeconds, 30);
+      assert.equal(canCarryStickerSound('201140554100@s.whatsapp.net'), true);
+      assert.equal(canCarryStickerSound('120363000111@g.us'), true);
+      assert.equal(canCarryStickerSound('120363000111@newsletter'), false);
+      assert.equal(canCarryStickerSound('status@broadcast'), false);
+
+      // wrapSoundSticker produces official audioStickerMessage wrapper
+      const wrapped = wrapSoundSticker({
+        stickerMessage: {
+          mimetype: 'image/webp',
+          audioMessage: { mimetype: 'audio/ogg; codecs=opus', seconds: 3 },
+        },
+      } as unknown as Parameters<typeof wrapSoundSticker>[0]);
+      assert.ok((wrapped as { audioStickerMessage?: { message?: { stickerMessage?: unknown } } }).audioStickerMessage?.message?.stickerMessage);
+
+      // 3. Long video (34s) with audio -> auto-trimmed to first 30 seconds only
+      const longVidPath = path.join(tmpDir, 'long_av_34s.mp4');
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=96x96:rate=10:duration=34',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=34',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'ultrafast',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-shortest',
+        longVidPath,
+      ]);
+      const longConv = await convertMediaToAudioSticker({
+        visualBuffer: fs.readFileSync(longVidPath),
+        visualType: 'video',
+        isOwner: false,
+        allowSilentVideoFallback: true,
+        trimToMaxSeconds: true,
+        maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+      });
+      assert.equal(longConv.ok, true);
+      if (longConv.ok) {
+        assert.equal(longConv.trimmed, true);
+        assert.equal(longConv.hasEmbeddedSound, true);
+        assert.ok(longConv.soundBuffer);
+        assert.equal(longConv.isAnimated, true);
+        assert.equal(detectAnimatedWebp(longConv.webpBuffer), true);
+        const parsedLong = await readStickerSound(longConv.soundBuffer, {});
+        assert.equal(parsedLong.mimetype, 'audio/ogg; codecs=opus');
+        assert.ok(parsedLong.seconds >= 29 && parsedLong.seconds <= 30);
+      }
+
+      // 4. Silent video fallback -> normal WebP sticker without sound
+      const silentVid = fs.readFileSync(path.join(tmpDir, 'sample18.mp4'));
+      const silentFallback = await convertMediaToAudioSticker({
+        visualBuffer: silentVid,
+        visualType: 'video',
+        isOwner: false,
+        allowSilentVideoFallback: true,
+        trimToMaxSeconds: true,
+        maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+      });
+      assert.equal(silentFallback.ok, true);
+      if (silentFallback.ok) {
+        assert.equal(silentFallback.hasEmbeddedSound, false);
+        assert.equal(silentFallback.soundBuffer, null);
+        assert.equal(silentFallback.webpBuffer.subarray(0, 4).toString('ascii'), 'RIFF');
+        assert.equal(silentFallback.webpBuffer.subarray(8, 12).toString('ascii'), 'WEBP');
+      }
+
+      // 5. Regular sticker + audio -> preserves exact original WebP bytes untouched
+      const imgStkPath = path.join(tmpDir, 'orig_sticker.webp');
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=gold:s=512x512:d=1',
+        '-frames:v',
+        '1',
+        '-c:v',
+        'libwebp',
+        imgStkPath,
+      ]);
+      const originalStickerBytes = fs.readFileSync(imgStkPath);
+      const voiceBytes = fs.readFileSync(path.join(tmpDir, 'voice.ogg'));
+      const mergedStk = await convertMediaToAudioSticker({
+        visualBuffer: originalStickerBytes,
+        visualType: 'sticker',
+        audioBuffer: voiceBytes,
+        isOwner: false,
+        trimToMaxSeconds: true,
+        maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+      });
+      assert.equal(mergedStk.ok, true);
+      if (mergedStk.ok) {
+        assert.equal(mergedStk.hasEmbeddedSound, true);
+        assert.ok(mergedStk.soundBuffer);
+        assert.equal(Buffer.compare(mergedStk.webpBuffer, originalStickerBytes), 0);
+        const parsedMerged = await readStickerSound(mergedStk.soundBuffer, {});
+        assert.equal(parsedMerged.mimetype, 'audio/ogg; codecs=opus');
+      }
+
+      // 6. Pending sticker/audio TTL queue lifecycle & expiry cleanup
+      const key = buildPendingAudioStickerKey('sess_1', 'grp@g.us', 'usr@s.whatsapp.net');
+      const now = 1_000_000;
+      setPendingAudioSticker(key, { visualBuffer: originalStickerBytes, visualType: 'sticker' }, now);
+      assert.ok(getPendingAudioSticker(key, now + 1000)?.visualBuffer);
+      assert.equal(getPendingAudioSticker(key, now + PENDING_AUDIO_STICKER_TTL_MS + 1), null);
+
+      setPendingAudioSticker(key, { audioBuffer: voiceBytes }, now);
+      assert.equal(cleanupExpiredPendingAudioStickers(now + PENDING_AUDIO_STICKER_TTL_MS + 1), 1);
+
+      setPendingAudioSticker(key, { audioBuffer: voiceBytes }, now);
+      clearPendingAudioSticker(key);
+      assert.equal(getPendingAudioSticker(key, now), null);
+    },
+  ],
+  [
+    '29. .شات AI Chat with Memory: aliases, session history_token, reset/help, TTL expiry, newsletter context, and error handling',
+    async () => {
+      const {
+        AI_CHAT_SESSION_TTL_MS,
+        buildAiChatChannelContext,
+        cleanupExpiredAiChatSessions,
+        getAiChatSession,
+        registerAiChatFetchOverride,
+        resetAiChatSession,
+      } = await import('../server/services/aiChat.ts');
+
+      syncCommandsToDatabase();
+      // 1. All aliases resolve to شات
+      for (const alias of ['شات', 'gpt', 'ai-chat', 'chatgpt']) {
+        assert.equal(resolveCommandDefinition(alias)?.name, 'شات', `Alias failed: ${alias}`);
+      }
+
+      // 2. Newsletter channel context matches user spec
+      const chCtx = buildAiChatChannelContext();
+      assert.equal(chCtx.forwardingScore, 999);
+      assert.equal(chCtx.isForwarded, true);
+      assert.equal(chCtx.forwardedNewsletterMessageInfo.newsletterJid, '0029Vb8M3oT77qVWtXnURr2d@newsletter');
+
+      // 3. Usage / Help / Reset subcommands
+      const usageRes = await executeBotCommand({
+        userId: 'own_1',
+        text: '.شات',
+        channel: 'web',
+        skipRateWindow: true,
+      });
+      assert.equal(usageRes.costType, 'none');
+      assert.ok(usageRes.reply.includes('شات الذكاء الاصطناعي'));
+
+      const helpRes = await executeBotCommand({
+        userId: 'own_1',
+        text: '.شات help',
+        channel: 'web',
+        skipRateWindow: true,
+      });
+      assert.equal(helpRes.costType, 'none');
+      assert.ok(helpRes.reply.includes('reset'));
+
+      const capturedParams: Array<{ q: string; session_id: string; history_token: string }> = [];
+      let callCount = 0;
+
+      registerAiChatFetchOverride(async (input) => {
+        const u = new URL(typeof input === 'string' ? input : input.toString());
+        capturedParams.push({
+          q: u.searchParams.get('q') || '',
+          session_id: u.searchParams.get('session_id') || '',
+          history_token: u.searchParams.get('history_token') || '',
+        });
+        callCount += 1;
+        if (u.searchParams.get('q') === 'trigger_500') {
+          return new Response('boom', { status: 500 });
+        }
+        return new Response(
+          JSON.stringify({
+            answer: callCount === 1 ? 'القاهرة هي عاصمة مصر.' : 'كما ذكرت سابقاً، القاهرة!',
+            history_token: `tok_v${callCount}`,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      });
+
+      const senderKey = 'web:default:own_1';
+      resetAiChatSession(senderKey);
+
+      try {
+        const t0 = 2_000_000;
+        const r1 = await executeBotCommand({
+          userId: 'own_1',
+          text: '.شات ايه هي عاصمة مصر؟',
+          channel: 'web',
+          nowMs: t0,
+          skipRateWindow: true,
+        });
+        assert.equal(r1.allowed, true);
+        assert.ok(r1.reply.includes('القاهرة هي عاصمة مصر.'));
+        assert.ok(r1.reply.includes('ROSSI & HITLAR'));
+
+        const r2 = await executeBotCommand({
+          userId: 'own_1',
+          text: '.gpt فكرني بالإجابة',
+          channel: 'web',
+          nowMs: t0 + 1000,
+          skipRateWindow: true,
+        });
+        assert.equal(r2.allowed, true);
+        assert.ok(r2.reply.includes('كما ذكرت سابقاً'));
+        assert.equal(capturedParams[0].history_token, '');
+        assert.equal(capturedParams[1].session_id, capturedParams[0].session_id);
+        assert.equal(capturedParams[1].history_token, 'tok_v1');
+
+        // Reset wipes session memory
+        const resetRes = await executeBotCommand({
+          userId: 'own_1',
+          text: '.شات reset',
+          channel: 'web',
+          nowMs: t0 + 2000,
+          skipRateWindow: true,
+        });
+        assert.ok(resetRes.reply.includes('تم تصفير ذاكرة المحادثة'));
+        assert.equal(getAiChatSession(senderKey), null);
+
+        // Next call after reset starts fresh with empty history_token
+        await executeBotCommand({
+          userId: 'own_1',
+          text: '.chatgpt مرحبا',
+          channel: 'web',
+          nowMs: t0 + 3000,
+          skipRateWindow: true,
+        });
+        assert.equal(capturedParams[2].history_token, '');
+
+        // TTL expiry cleanup removes sessions older than 30 minutes
+        assert.equal(cleanupExpiredAiChatSessions(t0 + 3000 + AI_CHAT_SESSION_TTL_MS + 1) >= 1, true);
+        assert.equal(getAiChatSession(senderKey), null);
+
+        // HTTP error handled cleanly without crashing
+        const errRes = await executeBotCommand({
+          userId: 'own_1',
+          text: '.شات trigger_500',
+          channel: 'web',
+          nowMs: t0 + 4000,
+          skipRateWindow: true,
+        });
+        assert.equal(errRes.allowed, false);
+        assert.ok(errRes.reply.includes('HTTP 500'));
+      } finally {
+        registerAiChatFetchOverride(null);
+        resetAiChatSession(senderKey);
+      }
+    },
+  ],
+  [
+    '30. Ultimate Group Commands (10 systems): radar, wanted, battle, mafia, treasure, personality, profile, legends, auction, scenario + real PNG cards',
+    async () => {
+      const {
+        renderBattleCardPng,
+        renderPersonalityCardPng,
+        renderProfileCardPng,
+        renderRadarPosterPng,
+        renderWantedPosterPng,
+      } = await import('../server/services/cardRenderer.ts');
+      const {
+        buildWantedPosterData,
+        getGroupRadarReport,
+        getLegendsLeaderboard,
+        getMemberProfileData,
+        handleAuctionCommand,
+        handleBattleCommand,
+        handleMafiaCommand,
+        handlePersonalityCommand,
+        handleScenarioCommand,
+        handleTreasureCommand,
+        recordGroupMessageActivity,
+        settleExpiredAuctions,
+      } = await import('../server/services/groupElite.ts');
+
+      syncCommandsToDatabase();
+      for (const cmd of ['مراقبة', 'مطلوب', 'مبارزة', 'مافيا', 'كنز', 'شخصيتك', 'ملف', 'الأساطير', 'مزاد', 'سيناريو']) {
+        assert.ok(resolveCommandDefinition(cmd), `Missing command: ${cmd}`);
+      }
+
+      const grp = '120363999000@g.us';
+      const now = Date.UTC(2026, 11, 19, 14, 0, 0);
+
+      // 1. Group Radar + dedupe (no duplicate count on same msgId)
+      assert.equal(recordGroupMessageActivity({ groupJid: grp, msgId: 'm_1', memberId: '1001@s.whatsapp.net', displayName: 'أحمد', isMedia: false, nowMs: now }), true);
+      assert.equal(recordGroupMessageActivity({ groupJid: grp, msgId: 'm_1', memberId: '1001@s.whatsapp.net', displayName: 'أحمد', isMedia: false, nowMs: now }), false);
+      assert.equal(recordGroupMessageActivity({ groupJid: grp, msgId: 'm_2', memberId: '1002@s.whatsapp.net', displayName: 'كريم', isMedia: true, nowMs: now }), true);
+      const radar = getGroupRadarReport(grp, 'نخبة روسي', now);
+      assert.equal(radar.totalMessages, 2);
+      assert.equal(radar.mediaMessages, 1);
+      const radarPng = await renderRadarPosterPng({ groupLabel: 'نخبة روسي', ...radar });
+      assert.equal(radarPng.subarray(0, 4).toString('hex'), '89504e47');
+
+      // 2. Wanted Poster PNG
+      const wData = buildWantedPosterData({ targetName: 'كريم', targetId: '1002@s.whatsapp.net' });
+      assert.ok(wData.caseNumber.startsWith('RH-'));
+      const wantedPng = await renderWantedPosterPng(wData);
+      assert.equal(wantedPng.subarray(0, 4).toString('hex'), '89504e47');
+
+      // 3. Battle System (self/bot blocked, valid invite -> accept -> completed + XP + PNG card)
+      assert.equal(handleBattleCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: '', mentionedId: '1001', nowMs: now }).ok, false);
+      assert.equal(handleBattleCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: '', mentionedId: '9999', botId: '9999', nowMs: now }).ok, false);
+      assert.equal(handleBattleCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: '', mentionedId: '1002', mentionedName: 'كريم', nowMs: now }).ok, true);
+      const bAccept = handleBattleCommand({ groupJid: grp, senderId: '1002', senderName: 'كريم', argsText: 'قبول', nowMs: now + 1000 });
+      assert.equal(bAccept.ok, true);
+      assert.ok(bAccept.finishedMatch);
+      const battlePng = await renderBattleCardPng(bAccept.finishedMatch);
+      assert.equal(battlePng.subarray(0, 4).toString('hex'), '89504e47');
+
+      // 4. Mafia Game Engine (create -> 4 join -> start w/ private DMs -> end cleanly)
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2001', senderName: 'لاعب1', argsText: 'انشاء', nowMs: now }).ok, true);
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2002', senderName: 'لاعب2', argsText: 'انضمام', nowMs: now }).ok, true);
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2003', senderName: 'لاعب3', argsText: 'انضمام', nowMs: now }).ok, true);
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2001', senderName: 'لاعب1', argsText: 'بدء', nowMs: now }).ok, false); // <4 players
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2004', senderName: 'لاعب4', argsText: 'انضمام', nowMs: now }).ok, true);
+      const mafiaStart = handleMafiaCommand({ groupJid: grp, senderId: '2001', senderName: 'لاعب1', argsText: 'بدء', nowMs: now });
+      assert.equal(mafiaStart.ok, true);
+      assert.equal(mafiaStart.privateMessages?.length, 4);
+      assert.equal(handleMafiaCommand({ groupJid: grp, senderId: '2001', senderName: 'لاعب1', argsText: 'انهاء', nowMs: now }).ok, true);
+
+      // 5. Treasure Hunt (start -> hint -> solve with dynamic riddle!)
+      const trStart = handleTreasureCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: 'بدء سهل', nowMs: now });
+      assert.equal(trStart.ok, true);
+      assert.equal(handleTreasureCommand({ groupJid: grp, senderId: '1002', senderName: 'كريم', argsText: 'تلميح', nowMs: now }).ok, true);
+      const trRow = getDb().prepare(`SELECT riddle_json FROM treasure_games WHERE group_jid = ? AND status = 'active'`).get(grp) as { riddle_json: string };
+      const rightAnswer = (JSON.parse(trRow.riddle_json) as { answers: string[] }).answers[0];
+      assert.equal(handleTreasureCommand({ groupJid: grp, senderId: '1002', senderName: 'كريم', argsText: `حل ${rightAnswer}`, nowMs: now }).ok, true);
+
+      // 6. Personality Test (4 answers -> result + PNG card + share)
+      assert.equal(handlePersonalityCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: '', nowMs: now }).ok, true);
+      handlePersonalityCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: 'أ', nowMs: now });
+      handlePersonalityCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: 'أ', nowMs: now });
+      handlePersonalityCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: 'ب', nowMs: now });
+      const pDone = handlePersonalityCommand({ groupJid: grp, senderId: '1001', senderName: 'أحمد', argsText: 'أ', nowMs: now });
+      assert.equal(pDone.ok, true);
+      assert.ok(pDone.resultCard);
+      const pPng = await renderPersonalityCardPng(pDone.resultCard);
+      assert.equal(pPng.subarray(0, 4).toString('hex'), '89504e47');
+
+      // 7. Full Member Profile + PNG card
+      const prof = getMemberProfileData({ groupJid: grp, memberId: '1001', memberName: 'أحمد', nowMs: now });
+      assert.ok(prof.messages >= 1);
+      const profPng = await renderProfileCardPng(prof);
+      assert.equal(profPng.subarray(0, 4).toString('hex'), '89504e47');
+
+      // 8. Legends Leaderboard (group + global)
+      assert.ok(getLegendsLeaderboard({ groupJid: grp, scope: 'group' }).includes('أساطير الجروب'));
+      assert.ok(getLegendsLeaderboard({ groupJid: grp, scope: 'global' }).includes('الترتيب العالمي'));
+
+      // 9. Virtual Auction (atomic hold + refund + self-bid guard + settlement)
+      getDb().prepare(`INSERT INTO economy_accounts (group_jid, member_id, display_name, balance, xp, level, created_at, updated_at) VALUES (?, '3001', 'بائع', 500, 0, 1, ?, ?) ON CONFLICT(group_jid, member_id) DO UPDATE SET balance = 500`).run(grp, now, now);
+      getDb().prepare(`INSERT INTO economy_accounts (group_jid, member_id, display_name, balance, xp, level, created_at, updated_at) VALUES (?, '3002', 'مزايد1', 500, 0, 1, ?, ?) ON CONFLICT(group_jid, member_id) DO UPDATE SET balance = 500`).run(grp, now, now);
+      getDb().prepare(`INSERT INTO economy_accounts (group_jid, member_id, display_name, balance, xp, level, created_at, updated_at) VALUES (?, '3003', 'مزايد2', 600, 0, 1, ?, ?) ON CONFLICT(group_jid, member_id) DO UPDATE SET balance = 600`).run(grp, now, now);
+      assert.equal(handleAuctionCommand({ groupJid: grp, senderId: '3001', senderName: 'بائع', argsText: 'انشاء تاج ملكي | 100 | 5', nowMs: now }).ok, true);
+      assert.equal(handleAuctionCommand({ groupJid: grp, senderId: '3001', senderName: 'بائع', argsText: 'عرض 150', nowMs: now }).ok, false); // self-bid blocked
+      assert.equal(handleAuctionCommand({ groupJid: grp, senderId: '3002', senderName: 'مزايد1', argsText: 'عرض 150', nowMs: now }).ok, true);
+      assert.equal(handleAuctionCommand({ groupJid: grp, senderId: '3003', senderName: 'مزايد2', argsText: 'عرض 250', nowMs: now }).ok, true);
+      // مزايد1 must be refunded back to 500!
+      const b1Bal = (getDb().prepare('SELECT balance FROM economy_accounts WHERE group_jid = ? AND member_id = ?').get(grp, '3002') as { balance: number }).balance;
+      assert.equal(b1Bal, 500);
+      assert.equal(settleExpiredAuctions(now + 10 * 60 * 1000), 1);
+      const sellerBal = (getDb().prepare('SELECT balance FROM economy_accounts WHERE group_jid = ? AND member_id = ?').get(grp, '3001') as { balance: number }).balance;
+      assert.equal(sellerBal, 750);
+
+      // 10. Scenario Engine (dynamic story saved in scenario_history)
+      const scn = await handleScenarioCommand({ groupJid: grp, creatorId: '1001', genreInput: 'مضحك', participants: ['أحمد', 'كريم', 'سيف'], nowMs: now });
+      assert.equal(scn.ok, true);
+      assert.ok(scn.reply.includes('سيناريو'));
+      assert.ok((getDb().prepare('SELECT COUNT(*) AS c FROM scenario_history WHERE group_jid = ?').get(grp) as { c: number }).c >= 1);
+    },
+  ],
+  [
+    '31. .vv View-Once recovery: aliases, nested unwrapping, bounded cache, remoteJidAlt, TTL cleanup, and no upfront quota charge',
+    async () => {
+      syncCommandsToDatabase();
+      // 1. All aliases resolve cleanly to 'vv'
+      for (const alias of ['vv', 'vo', 'viewonce', 'viewmedia', 'rvo']) {
+        const def = resolveCommandDefinition(alias);
+        assert.ok(def, `Missing alias: ${alias}`);
+        assert.equal(def.name, 'vv');
+        assert.equal(def.costType, 'command');
+      }
+
+      // 2. Nested unwrapping for image, video, and audio (ptt)
+      const imgVo = unwrapViewOnce({
+        ephemeralMessage: {
+          message: {
+            viewOnceMessageV2: {
+              message: {
+                imageMessage: { mimetype: 'image/jpeg', caption: 'صورة سرية' },
+              },
+            },
+          },
+        },
+      });
+      assert.equal(imgVo.viewOnce, true);
+      assert.equal(imgVo.type, 'image');
+      assert.equal(imgVo.media?.caption, 'صورة سرية');
+
+      const vidVo = unwrapViewOnce({
+        viewOnceMessageV2Extension: {
+          message: {
+            documentWithCaptionMessage: {
+              message: {
+                videoMessage: { mimetype: 'video/mp4', caption: 'فيديو سري' },
+              },
+            },
+          },
+        },
+      });
+      assert.equal(vidVo.viewOnce, true);
+      assert.equal(vidVo.type, 'video');
+      assert.equal(vidVo.media?.caption, 'فيديو سري');
+
+      const audioVo = unwrapViewOnce({
+        audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, viewOnce: true },
+      });
+      assert.equal(audioVo.viewOnce, true);
+      assert.equal(audioVo.type, 'audio');
+      assert.equal(audioVo.media?.ptt, true);
+
+      const nonMedia = unwrapViewOnce({ conversation: 'hello' });
+      assert.equal(nonMedia.type, null);
+      assert.equal(nonMedia.viewOnce, false);
+
+      // 3. Bounded cache, remoteJidAlt fallback, and TTL expiry
+      clearStoredWAMessagesForTest();
+      const t0 = Date.UTC(2026, 6, 1, 12, 0, 0);
+      const fakeMsg = {
+        viewOnceMessageV2: {
+          message: { imageMessage: { mimetype: 'image/jpeg', caption: 'cached' } },
+        },
+      };
+      assert.equal(
+        storeWAMessage(
+          'wa_0123456789abcdef',
+          { remoteJid: '12345@lid', remoteJidAlt: '201001112233@s.whatsapp.net', id: 'MSG_VO_1' },
+          fakeMsg,
+          t0,
+        ),
+        true,
+      );
+      assert.ok(
+        getStoredWAMessage(
+          'wa_0123456789abcdef',
+          { remoteJid: '12345@lid', id: 'MSG_VO_1' },
+          t0 + 1000,
+        ),
+      );
+      assert.ok(
+        getStoredWAMessage(
+          'wa_0123456789abcdef',
+          { remoteJid: 'other@g.us', remoteJidAlt: '201001112233@s.whatsapp.net', id: 'MSG_VO_1' },
+          t0 + 1000,
+        ),
+      );
+      // Session isolation
+      assert.equal(
+        getStoredWAMessage(
+          'wa_ffffffffffffffff',
+          { remoteJid: '12345@lid', id: 'MSG_VO_1' },
+          t0 + 1000,
+        ),
+        null,
+      );
+      // Expired entry returns null & gets cleaned up
+      assert.equal(
+        getStoredWAMessage(
+          'wa_0123456789abcdef',
+          { remoteJid: '12345@lid', id: 'MSG_VO_1' },
+          t0 + 25 * 60 * 60 * 1000,
+        ),
+        null,
+      );
+      storeWAMessage(
+        'wa_0123456789abcdef',
+        { remoteJid: '12345@s.whatsapp.net', id: 'MSG_VO_EXP' },
+        fakeMsg,
+        t0,
+      );
+      assert.equal(cleanupExpiredWAMessages(t0 + 25 * 60 * 60 * 1000), 1);
+
+      // Bounded size <= 2000
+      for (let i = 0; i < 2050; i += 1) {
+        storeWAMessage(
+          'wa_0123456789abcdef',
+          { remoteJid: '12345@s.whatsapp.net', id: `CAP_${i}` },
+          { conversation: `m${i}` },
+          t0 + i,
+        );
+      }
+      assert.equal(getStoredWAMessageCount(), 2000);
+      assert.equal(
+        getStoredWAMessage('wa_0123456789abcdef', { remoteJid: '12345@s.whatsapp.net', id: 'CAP_0' }, t0 + 5000),
+        null,
+      );
+      assert.ok(
+        getStoredWAMessage('wa_0123456789abcdef', { remoteJid: '12345@s.whatsapp.net', id: 'CAP_2049' }, t0 + 5000),
+      );
+      clearStoredWAMessagesForTest();
+
+      // 4. Reply context extraction
+      const replyCtx = extractReplyContext({
+        ephemeralMessage: {
+          message: {
+            extendedTextMessage: {
+              text: '.vv',
+              contextInfo: {
+                stanzaId: 'STANZA_123',
+                participant: '201001112233@s.whatsapp.net',
+                quotedMessage: fakeMsg,
+              },
+            },
+          },
+        },
+      });
+      assert.ok(replyCtx);
+      assert.equal(replyCtx.stanzaId, 'STANZA_123');
+      assert.equal(replyCtx.participant, '201001112233@s.whatsapp.net');
+      assert.ok(replyCtx.quotedMessage);
+      assert.equal(extractReplyContext({ conversation: '.vv' }), null);
+
+      // 5. Error & usage message format
+      assert.ok(buildViewOnceNoReplyMessage().includes('.vv'));
+      const errMsg = buildViewOnceErrorMessage('410 Gone', ['original copy: failed']);
+      assert.ok(errMsg.includes('410 Gone'));
+      assert.ok(errMsg.includes('قبل ما تفتحها على موبايلك'));
+
+      // 6. executeBotCommand defers cleanly on whatsapp and gives usage on web without charging quota
+      const qBefore = getUserQuotaSnapshot('own_1');
+      const webRes = await executeBotCommand({
+        userId: 'own_1',
+        text: '.vv',
+        channel: 'web',
+        skipRateWindow: true,
+      });
+      assert.equal(webRes.handled, true);
+      assert.equal(webRes.allowed, true);
+      assert.equal(webRes.commandName, 'vv');
+      assert.ok(webRes.reply.includes('.vv'));
+
+      const waRes = await executeBotCommand({
+        userId: 'own_1',
+        text: '.vo',
+        channel: 'whatsapp',
+        skipRateWindow: true,
+      });
+      assert.equal(waRes.handled, true);
+      assert.equal(waRes.allowed, true);
+      assert.equal(waRes.commandName, 'vv');
+      const qAfter = getUserQuotaSnapshot('own_1');
+      assert.equal(qAfter.commandsUsed, qBefore.commandsUsed);
     },
   ],
 ];

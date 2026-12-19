@@ -1,10 +1,16 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  downloadContentFromMessage,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  generateWAMessageFromContent,
   jidNormalizedUser,
+  normalizeMessageContent,
+  prepareWAMessageMedia,
+  proto,
   useMultiFileAuthState,
+  type DownloadableMessage,
   type WAMessageKey,
   type WASocket,
 } from '@whiskeysockets/baileys';
@@ -14,6 +20,25 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import { BRAND_NAME, getEnvConfig } from '../config.ts';
 import { encryptText, formatPhoneDisplay, generateId, normalizePhone } from '../crypto.ts';
+import {
+  askAiChatWithMemory,
+  buildAiChatChannelContext,
+  buildAiChatErrorMessage,
+  buildAiChatSuccessMessage,
+} from './aiChat.ts';
+import {
+  renderProfileCardPng,
+  renderRadarPosterPng,
+  renderWantedPosterPng,
+} from './cardRenderer.ts';
+import {
+  buildWantedPosterData,
+  getGroupRadarReport,
+  getMemberProfileData,
+  handleMafiaCommand,
+  handleScenarioCommand,
+  recordGroupMessageActivity,
+} from './groupElite.ts';
 import {
   createNotification,
   getDb,
@@ -29,10 +54,18 @@ import {
   registerWhatsappSender,
   sendTelegramDirectText,
 } from './messenger.ts';
+import { canCarryStickerSound } from '@whiskeysockets/baileys/lib/Utils/sticker-sound.js';
 import {
+  AUDIO_STICKER_BRAND,
+  AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+  buildPendingAudioStickerKey,
+  clearPendingAudioSticker,
   convertMediaToAudioSticker,
   convertMediaToWhatsAppSticker,
+  detectAnimatedWebp,
+  getPendingAudioSticker,
   isStickerOwner,
+  setPendingAudioSticker,
 } from './sticker.ts';
 import { savePaymentProofBuffer } from './storage.ts';
 import {
@@ -40,6 +73,25 @@ import {
   downloadTiktokNoWatermark,
   extractFirstUrl,
 } from './socialDownloader.ts';
+import {
+  buildSpotifyCaption,
+  buildSpotifyTextFallback,
+  downloadSpotifyTrack,
+  extractSpotifyTrackUrl,
+  fetchSpotifyCoverBuffer,
+  searchSpotifyApi,
+  SPOTIFY_BRAND_NAME,
+  SPOTIFY_FOOTER,
+  stripAudioMetadata,
+} from './spotify.ts';
+import {
+  buildViewOnceErrorMessage,
+  buildViewOnceNoReplyMessage,
+  extractReplyContext,
+  getStoredWAMessage,
+  storeWAMessage,
+  unwrapViewOnce,
+} from './viewOnce.ts';
 import {
   commitQuotaConsumption,
   createPaymentRequest,
@@ -415,6 +467,8 @@ function unwrapMessageContent(raw: Record<string, unknown> | undefined | null): 
   if (vo?.message) return unwrapMessageContent(vo.message);
   const vo2 = raw.viewOnceMessageV2 as { message?: Record<string, unknown> } | undefined;
   if (vo2?.message) return unwrapMessageContent(vo2.message);
+  const astk = raw.audioStickerMessage as { message?: Record<string, unknown> } | undefined;
+  if (astk?.message) return unwrapMessageContent(astk.message);
   return raw;
 }
 
@@ -428,6 +482,20 @@ function extractMessageText(message: Record<string, unknown> | undefined | null)
   if (img?.caption) return img.caption;
   const vid = m.videoMessage as { caption?: string } | undefined;
   if (vid?.caption) return vid.caption;
+  const listReply = m.listResponseMessage as { singleSelectReply?: { selectedRowId?: string } } | undefined;
+  if (listReply?.singleSelectReply?.selectedRowId) return listReply.singleSelectReply.selectedRowId;
+  const interactiveReply = m.interactiveResponseMessage as
+    | { nativeFlowResponseMessage?: { paramsJson?: string } }
+    | undefined;
+  const paramsJson = interactiveReply?.nativeFlowResponseMessage?.paramsJson;
+  if (typeof paramsJson === 'string') {
+    try {
+      const parsed = JSON.parse(paramsJson) as { id?: string };
+      if (typeof parsed.id === 'string' && parsed.id.trim()) return parsed.id.trim();
+    } catch {
+      // ignore invalid JSON
+    }
+  }
   return '';
 }
 
@@ -521,10 +589,10 @@ function extractAudioStickerMediaTarget(msg: {
   key: { id?: string | null; remoteJid?: string | null; fromMe?: boolean | null; participant?: string | null };
   message?: unknown;
 }): {
-  visualType: 'image' | 'video' | 'none';
+  visualType: 'image' | 'video' | 'sticker' | 'none';
   visualTarget: Parameters<typeof downloadMediaMessage>[0] | null;
   audioTarget: Parameters<typeof downloadMediaMessage>[0] | null;
-  mediaType: 'video' | 'audio' | 'image';
+  mediaType: 'video' | 'audio' | 'image' | 'sticker';
   seconds: number | null;
 } | null {
   const root = unwrapMessageContent(msg.message as Record<string, unknown> | undefined | null);
@@ -569,6 +637,17 @@ function extractAudioStickerMediaTarget(msg: {
     | undefined;
   const quoted = unwrapMessageContent(ext?.contextInfo?.quotedMessage);
   if (!quoted) return null;
+
+  const qSticker = quoted.stickerMessage as { isAnimated?: boolean } | undefined;
+  if (qSticker) {
+    return {
+      visualType: 'sticker',
+      visualTarget: buildQuotedDownloadTarget(msg.key, ext?.contextInfo, quoted),
+      audioTarget: null,
+      mediaType: 'sticker',
+      seconds: null,
+    };
+  }
 
   const qVid = quoted.videoMessage as { seconds?: number | null } | undefined;
   if (qVid) {
@@ -851,6 +930,9 @@ export async function startWhatsappSocket(
         const remoteJid = msg.key.remoteJid;
         if (!remoteJid || remoteJid === 'status@broadcast') continue;
 
+        // Preserve original incoming message (incl. view-once mediaKey/directPath) for .vv recovery
+        storeWAMessage(sessionId, msg.key, msg.message);
+
         const sessionNow = db
           .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
           .get(sessionId) as WhatsappSessionRow | undefined;
@@ -892,11 +974,34 @@ export async function startWhatsappSocket(
           : extContextInfo?.participant
             ? [extContextInfo.participant]
             : [];
-        const isAudioStickerCmdText = /^\.(ملصق_صوتي|صوت_ملصق|audiosticker|s_audio)(\s|$)/i.test(text);
+        const isAstickerQueueAlias = /^\.(asticker|صوت_استيكر|صوت_ستيك)(\s|$)/i.test(text);
+        const isAudioStickerCmdText =
+          isAstickerQueueAlias || /^\.(ملصق_صوتي|صوت_ملصق|audiosticker|s_audio)(\s|$)/i.test(text);
         const isStickerCmdText =
           isAudioStickerCmdText || /^\.(ملصق_متحرك|ملصق|sticker|s)(\s|$)/i.test(text);
         const isTiktokCmdText = /^\.(تيكتوك|تيك_توك|tiktok|tt)(\s|$)/i.test(text);
         const isInstaCmdText = /^\.(انستا|انستغرام|انستجرام|insta|ig)(\s|$)/i.test(text);
+        const isSpotifyCmdText = /^\.(سبورتيفاي|سبوتيفاي|سبوتفي|spotify)(\s|$)/i.test(text);
+        const isAiChatCmdText = /^\.(شات|gpt|ai-chat|chatgpt)(\s|$)/i.test(text);
+        const isViewOnceCmdText = /^\.(vv|vo|viewonce|viewmedia|rvo)(\s|$)/i.test(text);
+
+        // Passive, privacy-safe group activity tracking (counters only — zero message content stored)
+        if (isGroup && msg.key.id) {
+          try {
+            const isAnyMedia = Boolean(
+              hasImage || unwrapped?.videoMessage || unwrapped?.audioMessage || unwrapped?.stickerMessage || unwrapped?.documentMessage,
+            );
+            recordGroupMessageActivity({
+              groupJid: remoteJid,
+              msgId: msg.key.id,
+              memberId: senderJid || senderPhone || 'unknown',
+              displayName: msg.pushName || '',
+              isMedia: isAnyMedia,
+            });
+          } catch {
+            // never disrupt message flow
+          }
+        }
 
         const awaitingUntil = awaitingProofUsers.get(sessionNow.user_id) ?? 0;
         const isProofUpload =
@@ -989,7 +1094,179 @@ export async function startWhatsappSocket(
             markUserAwaitingWhatsappProof(sessionNow.user_id);
           }
 
+          if (result.allowed && isViewOnceCmdText && result.commandName === 'vv') {
+            const notes: string[] = [];
+            try {
+              const ctx = extractReplyContext(msg.message);
+              if (!ctx?.stanzaId) {
+                await sock.sendMessage(
+                  remoteJid,
+                  { text: buildViewOnceNoReplyMessage() },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+                continue;
+              }
+
+              const msgKeyExt = msg.key as WAMessageKey & { remoteJidAlt?: string };
+              const targetKey: WAMessageKey & { remoteJidAlt?: string } = {
+                remoteJid,
+                id: ctx.stanzaId,
+                ...(ctx.participant ? { participant: ctx.participant } : {}),
+                ...(msgKeyExt.remoteJidAlt ? { remoteJidAlt: msgKeyExt.remoteJidAlt } : {}),
+              };
+
+              const storedOriginal = getStoredWAMessage(sessionId, targetKey);
+              const quotedCopy = ctx.quotedMessage || null;
+              const sources: Array<[string, proto.IMessage]> = [];
+              if (storedOriginal) sources.push(['original copy', storedOriginal]);
+              if (quotedCopy) sources.push(['quoted copy', quotedCopy]);
+
+              if (sources.length === 0) {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: '❌ مفيش نسخة من الرسالة دي في ذاكرة البوت (غالباً اتبعتت قبل ما البوت يشتغل).',
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+                continue;
+              }
+
+              let recovered: {
+                buffer: Buffer;
+                type: 'image' | 'video' | 'audio';
+                media: Record<string, any>;
+              } | null = null;
+              let lastErr = '';
+
+              for (const [label, sourceMsg] of sources) {
+                const unwrappedVo = unwrapViewOnce(sourceMsg);
+                if (!unwrappedVo.type || !unwrappedVo.media || !unwrappedVo.cur) {
+                  notes.push(`${label}: لا توجد ميديا (صورة/فيديو/صوت)`);
+                  continue;
+                }
+
+                // Attempt 1: downloadMediaMessage with reuploadRequest
+                try {
+                  const buf = (await downloadMediaMessage(
+                    { key: targetKey, message: unwrappedVo.cur as proto.IMessage },
+                    'buffer',
+                    {},
+                    {
+                      logger,
+                      reuploadRequest: (m) => sock.updateMediaMessage(m),
+                    },
+                  )) as Buffer;
+                  if (buf && buf.length > 0) {
+                    recovered = { buffer: buf, type: unwrappedVo.type, media: unwrappedVo.media };
+                    break;
+                  }
+                  notes.push(`${label} (downloadMediaMessage): ملف فارغ`);
+                } catch (err) {
+                  lastErr = err instanceof Error ? err.message : String(err);
+                  notes.push(`${label} (downloadMediaMessage): ${lastErr}`);
+                }
+
+                // Attempt 2: fallback downloadContentFromMessage
+                try {
+                  const stream = await downloadContentFromMessage(
+                    unwrappedVo.media as DownloadableMessage,
+                    unwrappedVo.type,
+                  );
+                  const chunks: Buffer[] = [];
+                  for await (const chunk of stream) {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                  }
+                  const buf = Buffer.concat(chunks);
+                  if (buf.length > 0) {
+                    recovered = { buffer: buf, type: unwrappedVo.type, media: unwrappedVo.media };
+                    break;
+                  }
+                  notes.push(`${label} (downloadContentFromMessage): ملف فارغ`);
+                } catch (err) {
+                  lastErr = err instanceof Error ? err.message : String(err);
+                  notes.push(`${label} (downloadContentFromMessage): ${lastErr}`);
+                }
+              }
+
+              if (!recovered) {
+                await sock.sendMessage(
+                  remoteJid,
+                  { text: buildViewOnceErrorMessage(lastErr || 'تعذر استخراج الميديا', notes) },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+                continue;
+              }
+
+              const captionText =
+                typeof recovered.media.caption === 'string' && recovered.media.caption.trim()
+                  ? recovered.media.caption
+                  : undefined;
+
+              if (recovered.type === 'image') {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    image: recovered.buffer,
+                    mimetype: recovered.media.mimetype || 'image/jpeg',
+                    caption: captionText,
+                  },
+                  { quoted: msg },
+                );
+              } else if (recovered.type === 'video') {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    video: recovered.buffer,
+                    mimetype: recovered.media.mimetype || 'video/mp4',
+                    caption: captionText,
+                  },
+                  { quoted: msg },
+                );
+              } else {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    audio: recovered.buffer,
+                    mimetype: recovered.media.mimetype || 'audio/ogg; codecs=opus',
+                    ptt: Boolean(recovered.media.ptt),
+                  },
+                  { quoted: msg },
+                );
+              }
+
+              if (!isWhatsappOwnerPhone(senderPhone)) {
+                commitQuotaConsumption(sessionNow.user_id, 'command');
+              }
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const errMsg = err instanceof Error ? err.message : 'خطأ غير متوقع';
+              await sock.sendMessage(
+                remoteJid,
+                { text: buildViewOnceErrorMessage(errMsg, notes) },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (audioStickerTarget && result.allowed && result.commandName === 'ملصق_صوتي') {
+            if (!canCarryStickerSound(remoteJid)) {
+              await sock.sendMessage(
+                remoteJid,
+                {
+                  text: `⚠️ *${AUDIO_STICKER_BRAND}*\nواتساب لا يدعم إرسال الملصقات الصوتية داخل القنوات أو الحالات أو دردشات البوتات.`,
+                },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+              continue;
+            }
+
             const ownerUser = syncUserExpiry(sessionNow.user_id);
             const ownerFlag = isStickerOwner({
               userRole: ownerUser?.role ?? 'client',
@@ -997,8 +1274,10 @@ export async function startWhatsappSocket(
               isFromMe: Boolean(msg.key.fromMe),
               channel: 'whatsapp',
             });
+            const pendingKey = buildPendingAudioStickerKey(sessionId, remoteJid, senderJid);
+
             try {
-              const [visualBuf, audioBuf] = await Promise.all([
+              const [downloadedVisual, downloadedAudio] = await Promise.all([
                 audioStickerTarget.visualTarget
                   ? (downloadMediaMessage(audioStickerTarget.visualTarget, 'buffer', {}) as Promise<Buffer>)
                   : Promise.resolve(null),
@@ -1006,17 +1285,55 @@ export async function startWhatsappSocket(
                   ? (downloadMediaMessage(audioStickerTarget.audioTarget, 'buffer', {}) as Promise<Buffer>)
                   : Promise.resolve(null),
               ]);
-              const conv = await convertMediaToAudioSticker({
-                visualBuffer: visualBuf,
-                visualType: audioStickerTarget.visualType,
-                audioBuffer: audioBuf,
-                isOwner: ownerFlag,
-                hintedDurationSeconds: audioStickerTarget.seconds,
-              });
-              if (!conv.ok) {
-                await sock.sendMessage(remoteJid, { text: conv.message }, { quoted: msg });
-                await reactToMessage(sock, remoteJid, msg.key, '❌');
-              } else {
+
+              // Case A: User replied to a regular sticker
+              if (audioStickerTarget.visualType === 'sticker' && downloadedVisual) {
+                const pending = getPendingAudioSticker(pendingKey);
+                if (!pending?.audioBuffer) {
+                  setPendingAudioSticker(pendingKey, {
+                    visualBuffer: downloadedVisual,
+                    visualType: 'sticker',
+                    isAnimated: detectAnimatedWebp(downloadedVisual),
+                  });
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      text: [
+                        `✅ *${AUDIO_STICKER_BRAND}*`,
+                        'تم حفظ الاستيكر الأصلي بنجاح.',
+                        '🎵 الآن رد على رسالة صوتية/فويس أو فيديو بـ *.asticker* خلال 3 دقائق لدمج الصوت داخل هذا الاستيكر.',
+                      ].join('\n'),
+                    },
+                    { quoted: msg },
+                  );
+                  await reactToMessage(sock, remoteJid, msg.key, '⏳');
+                  continue;
+                }
+
+                const conv = await convertMediaToAudioSticker({
+                  visualBuffer: downloadedVisual,
+                  visualType: 'sticker',
+                  audioBuffer: pending.audioBuffer,
+                  isOwner: ownerFlag,
+                  hintedDurationSeconds: pending.audioDurationSeconds ?? null,
+                  trimToMaxSeconds: true,
+                  maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+                });
+                clearPendingAudioSticker(pendingKey);
+                if (!conv.ok || !conv.soundBuffer) {
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      text: !conv.ok
+                        ? conv.message
+                        : `❌ *${AUDIO_STICKER_BRAND}*\nتعذر دمج الصوت داخل الاستيكر.`,
+                    },
+                    { quoted: msg },
+                  );
+                  await reactToMessage(sock, remoteJid, msg.key, '❌');
+                  continue;
+                }
+
                 await sock.sendMessage(
                   remoteJid,
                   {
@@ -1027,12 +1344,152 @@ export async function startWhatsappSocket(
                   { quoted: msg },
                 );
                 await reactToMessage(sock, remoteJid, msg.key, '✅');
+                if (conv.trimmed) {
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      text: `ℹ️ *${AUDIO_STICKER_BRAND}*\nتم دمج أول 30 ثانية من الصوت داخل الاستيكر حسب قيود واتساب.`,
+                    },
+                    { quoted: msg },
+                  );
+                }
+                continue;
+              }
+
+              // Case B: User replied to an audio/voice note without a direct visual attached
+              if (audioStickerTarget.visualType === 'none' && downloadedAudio) {
+                const pending = getPendingAudioSticker(pendingKey);
+                if (pending?.visualBuffer && (pending.visualType === 'sticker' || pending.visualType === 'image')) {
+                  const conv = await convertMediaToAudioSticker({
+                    visualBuffer: pending.visualBuffer,
+                    visualType: pending.visualType,
+                    audioBuffer: downloadedAudio,
+                    isOwner: ownerFlag,
+                    hintedDurationSeconds: audioStickerTarget.seconds,
+                    trimToMaxSeconds: true,
+                    maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+                  });
+                  clearPendingAudioSticker(pendingKey);
+                  if (!conv.ok || !conv.soundBuffer) {
+                    await sock.sendMessage(
+                      remoteJid,
+                      {
+                        text: !conv.ok
+                          ? conv.message
+                          : `❌ *${AUDIO_STICKER_BRAND}*\nتعذر دمج الصوت داخل الاستيكر.`,
+                      },
+                      { quoted: msg },
+                    );
+                    await reactToMessage(sock, remoteJid, msg.key, '❌');
+                    continue;
+                  }
+
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      sticker: conv.webpBuffer,
+                      isAnimated: conv.isAnimated,
+                      sound: conv.soundBuffer,
+                    },
+                    { quoted: msg },
+                  );
+                  await reactToMessage(sock, remoteJid, msg.key, '✅');
+                  if (conv.trimmed) {
+                    await sock.sendMessage(
+                      remoteJid,
+                      {
+                        text: `ℹ️ *${AUDIO_STICKER_BRAND}*\nتم دمج أول 30 ثانية من الصوت داخل الاستيكر حسب قيود واتساب.`,
+                      },
+                      { quoted: msg },
+                    );
+                  }
+                  continue;
+                }
+
+                if (isAstickerQueueAlias) {
+                  setPendingAudioSticker(pendingKey, {
+                    audioBuffer: downloadedAudio,
+                    audioDurationSeconds: audioStickerTarget.seconds,
+                  });
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      text: [
+                        `✅ *${AUDIO_STICKER_BRAND}*`,
+                        'تم حفظ الصوت بنجاح.',
+                        '🧩 الآن رد على الاستيكر المطلوب بـ *.asticker* خلال 3 دقائق لدمج الصوت داخله (أو استخدم *.ملصق_صوتي* لإنشاء استيكر موجي فوراً).',
+                      ].join('\n'),
+                    },
+                    { quoted: msg },
+                  );
+                  await reactToMessage(sock, remoteJid, msg.key, '⏳');
+                  continue;
+                }
+              }
+
+              // Case C: Direct video (captioned/replied), image+audio, or direct .ملصق_صوتي waveform
+              const conv = await convertMediaToAudioSticker({
+                visualBuffer: downloadedVisual,
+                visualType: audioStickerTarget.visualType,
+                audioBuffer: downloadedAudio,
+                isOwner: ownerFlag,
+                hintedDurationSeconds: audioStickerTarget.seconds,
+                allowSilentVideoFallback: true,
+                trimToMaxSeconds: true,
+                maxDurationOverrideSeconds: AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
+              });
+              if (!conv.ok) {
+                await sock.sendMessage(remoteJid, { text: conv.message }, { quoted: msg });
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+                continue;
+              }
+
+              if (conv.hasEmbeddedSound) {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    sticker: conv.webpBuffer,
+                    isAnimated: conv.isAnimated,
+                    sound: conv.soundBuffer,
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
+                if (conv.trimmed) {
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      text: `ℹ️ *${AUDIO_STICKER_BRAND}*\nالمقطع أطول من 30 ثانية — تم استخدام أول 30 ثانية فقط ودمج الصوت داخل الاستيكر بنجاح.`,
+                    },
+                    { quoted: msg },
+                  );
+                }
+              } else {
+                // Silent video fallback: animated sticker without audio (never claim audio was merged)
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    sticker: conv.webpBuffer,
+                    isAnimated: conv.isAnimated,
+                  },
+                  { quoted: msg },
+                );
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: conv.trimmed
+                      ? `ℹ️ *${AUDIO_STICKER_BRAND}*\nالفيديو لا يحتوي على صوت — تم إنشاء استيكر متحرك عادي من أول 30 ثانية دون صوت.`
+                      : `ℹ️ *${AUDIO_STICKER_BRAND}*\nالفيديو لا يحتوي على صوت — تم إنشاء استيكر متحرك عادي دون صوت.`,
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
               }
             } catch (err) {
               await sock.sendMessage(
                 remoteJid,
                 {
-                  text: `❌ تعذر إنشاء الملصق الصوتي: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+                  text: `❌ *${AUDIO_STICKER_BRAND}*\nتعذر إنشاء الملصق الصوتي: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
                 },
                 { quoted: msg },
               );
@@ -1135,6 +1592,312 @@ export async function startWhatsappSocket(
                   remoteJid,
                   {
                     text: `❌ تعذر تنزيل الميديا: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+              }
+              continue;
+            }
+          }
+
+          if (result.allowed && isGroup && result.commandName === 'مراقبة') {
+            try {
+              const meta = await sock.groupMetadata(remoteJid).catch(() => null);
+              const groupLabel = meta?.subject || 'الجروب';
+              const radar = getGroupRadarReport(remoteJid, groupLabel);
+              const poster = await renderRadarPosterPng({
+                groupLabel,
+                todayMessages: radar.todayMessages,
+                yesterdayMessages: radar.yesterdayMessages,
+                weekMessages: radar.weekMessages,
+                prevWeekMessages: radar.prevWeekMessages,
+                mediaMessages: radar.mediaMessages,
+                peakHourLabel: radar.peakHourLabel,
+                topMembers: radar.topMembers,
+              });
+              await sock.sendMessage(remoteJid, { image: poster, caption: radar.textReport }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch {
+              await sock.sendMessage(remoteJid, { text: result.reply || 'تعذر إنشاء صورة التقرير.' }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            }
+            continue;
+          }
+
+          if (result.allowed && isGroup && result.commandName === 'مطلوب') {
+            try {
+              let targetJid = mentionedJids[0] || '';
+              let targetName = text.replace(/^\S+\s*/, '').replace(/@\S+/g, '').trim();
+              if (!targetJid) {
+                const meta = await sock.groupMetadata(remoteJid).catch(() => null);
+                const botJidNorm = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
+                const senderNorm = jidNormalizedUser(senderJid || '');
+                const pool = (meta?.participants || []).filter((p) => {
+                  const pNorm = jidNormalizedUser(p.id);
+                  return pNorm !== botJidNorm && pNorm !== senderNorm;
+                });
+                if (pool.length > 0) {
+                  const pick = pool[Math.floor(Math.random() * pool.length)];
+                  targetJid = pick.id;
+                  targetName = targetName || pick.id.split('@')[0];
+                } else {
+                  targetJid = senderJid;
+                  targetName = targetName || msg.pushName || senderJid.split('@')[0];
+                }
+              } else {
+                targetName = targetName || targetJid.split('@')[0];
+              }
+              const avatarUrl = await sock.profilePictureUrl(targetJid, 'image').catch(() => null);
+              const data = buildWantedPosterData({ targetName, targetId: targetJid });
+              const png = await renderWantedPosterPng({
+                memberName: data.memberName,
+                caseNumber: data.caseNumber,
+                bountyLabel: data.bountyLabel,
+                chargeLabel: data.chargeLabel,
+                avatarUrl,
+              });
+              await sock.sendMessage(remoteJid, { image: png, caption: data.caption, mentions: [targetJid] }, { quoted: msg });
+              if (!isWhatsappOwnerPhone(senderPhone)) commitQuotaConsumption(sessionNow.user_id, 'command');
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              await sock.sendMessage(remoteJid, { text: `❌ تعذر تصميم البوستر: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}` }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (result.allowed && isGroup && result.commandName === 'مافيا') {
+            const mSpace = text.search(/\s/);
+            const mArgs = mSpace === -1 ? '' : text.slice(mSpace + 1).trim();
+            const mRes = handleMafiaCommand({
+              groupJid: remoteJid,
+              senderId: senderJid,
+              senderName: msg.pushName || senderJid.split('@')[0],
+              argsText: mArgs,
+              mentionedId: mentionedJids[0] ?? null,
+            });
+            if (mRes.privateMessages?.length) {
+              for (const pm of mRes.privateMessages) {
+                try {
+                  await sock.sendMessage(`${pm.memberId}@s.whatsapp.net`, { text: pm.text });
+                } catch {
+                  // ignore DM delivery failure if user privacy blocks bot
+                }
+              }
+            }
+            await sock.sendMessage(remoteJid, { text: mRes.reply }, { quoted: msg });
+            if (mRes.ok && !isWhatsappOwnerPhone(senderPhone)) commitQuotaConsumption(sessionNow.user_id, 'command');
+            await reactToMessage(sock, remoteJid, msg.key, mRes.ok ? '✅' : '❌');
+            continue;
+          }
+
+          if (result.allowed && result.commandName === 'ملف') {
+            try {
+              const targetJid = mentionedJids[0] || senderJid || '';
+              const targetName = mentionedJids[0]
+                ? text.replace(/^\S+\s*/, '').replace(/@\S+/g, '').trim() || targetJid.split('@')[0]
+                : msg.pushName || targetJid.split('@')[0];
+              const avatarUrl = await sock.profilePictureUrl(targetJid, 'image').catch(() => null);
+              const prof = getMemberProfileData({
+                groupJid: isGroup ? remoteJid : `dm:${sessionNow.user_id}`,
+                memberId: targetJid,
+                memberName: targetName,
+              });
+              const png = await renderProfileCardPng({ ...prof, avatarUrl });
+              await sock.sendMessage(remoteJid, { image: png, caption: prof.caption, mentions: [targetJid] }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch {
+              await sock.sendMessage(remoteJid, { text: result.reply || 'تعذر إنشاء بطاقة الملف الشخصي.' }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            }
+            continue;
+          }
+
+          if (result.allowed && result.commandName === 'سيناريو') {
+            try {
+              const sSpace = text.search(/\s/);
+              const genreInput = sSpace === -1 ? '' : text.slice(sSpace + 1).trim();
+              let participants = [msg.pushName || senderJid.split('@')[0]];
+              if (isGroup) {
+                const meta = await sock.groupMetadata(remoteJid).catch(() => null);
+                const botNorm = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
+                const others = (meta?.participants || [])
+                  .filter((p) => jidNormalizedUser(p.id) !== botNorm)
+                  .map((p) => p.id.split('@')[0])
+                  .slice(0, 3);
+                if (others.length > 0) participants = [...participants, ...others];
+              }
+              const sRes = await handleScenarioCommand({
+                groupJid: isGroup ? remoteJid : `dm:${sessionNow.user_id}`,
+                creatorId: senderJid,
+                genreInput,
+                participants: [...new Set(participants)].slice(0, 4),
+              });
+              await sock.sendMessage(remoteJid, { text: sRes.reply }, { quoted: msg });
+              if (!isWhatsappOwnerPhone(senderPhone)) commitQuotaConsumption(sessionNow.user_id, 'command');
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              await sock.sendMessage(remoteJid, { text: `❌ تعذر إنشاء السيناريو: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}` }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (result.allowed && isAiChatCmdText && result.commandName === 'شات') {
+            const spSpace = text.search(/\s/);
+            const usedCmdToken = spSpace === -1 ? text : text.slice(0, spSpace);
+            const chatInput = spSpace === -1 ? '' : text.slice(spSpace + 1).trim();
+            if (
+              chatInput &&
+              !/^(reset|تصفير|مسح|clear|help|مساعدة)$/i.test(chatInput)
+            ) {
+              const senderKey = `whatsapp:${sessionNow.id}:${senderJid || senderPhone || sessionNow.user_id}`;
+              try {
+                const aiRes = await askAiChatWithMemory({
+                  senderKey,
+                  question: chatInput,
+                });
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: buildAiChatSuccessMessage(chatInput, aiRes.answer, usedCmdToken),
+                    contextInfo: buildAiChatChannelContext(),
+                  },
+                  { quoted: msg },
+                );
+                if (!isWhatsappOwnerPhone(senderPhone)) {
+                  commitQuotaConsumption(sessionNow.user_id, 'command');
+                }
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
+              } catch (err) {
+                const errMsg = err instanceof Error ? err.message : 'خطأ غير معروف';
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: buildAiChatErrorMessage(errMsg, usedCmdToken),
+                  },
+                  { quoted: msg },
+                );
+                await reactToMessage(sock, remoteJid, msg.key, '❌');
+              }
+              continue;
+            }
+          }
+
+          if (result.allowed && isSpotifyCmdText && result.commandName === 'سبوتيفاي') {
+            const spSpace = text.search(/\s/);
+            const usedCmdToken = spSpace === -1 ? text : text.slice(0, spSpace);
+            const spQuery = spSpace === -1 ? '' : text.slice(spSpace + 1).trim();
+            if (spQuery) {
+              try {
+                const directTrackUrl = extractSpotifyTrackUrl(spQuery);
+                if (directTrackUrl) {
+                  const audioData = await downloadSpotifyTrack(directTrackUrl);
+                  const cleanBuffer = await stripAudioMetadata(audioData.buffer);
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      audio: cleanBuffer,
+                      mimetype: 'audio/mpeg',
+                      fileName: audioData.fileName,
+                      ptt: false,
+                    },
+                    { quoted: msg },
+                  );
+                } else {
+                  const { main, tracks } = await searchSpotifyApi(spQuery);
+                  let sentInteractive = false;
+                  let coverBuffer: Buffer | null = null;
+                  if (main.thumbnail) {
+                    try {
+                      coverBuffer = await fetchSpotifyCoverBuffer(main.thumbnail);
+                    } catch {
+                      coverBuffer = null;
+                    }
+                  }
+
+                  if (coverBuffer) {
+                    try {
+                      const media = await prepareWAMessageMedia(
+                        { image: coverBuffer },
+                        { upload: sock.waUploadToServer },
+                      );
+                      const sections = [
+                        {
+                          title: '🎧 تحميل الأغاني MP3',
+                          rows: tracks.map((t) => ({
+                            title: t.title.slice(0, 50),
+                            description: `⏱ ${t.duration} | 🎤 ${t.artist.slice(0, 40)}`,
+                            id: `${usedCmdToken} ${t.url}`,
+                          })),
+                        },
+                      ];
+                      const caption = buildSpotifyCaption(main);
+                      const interactiveMsg = generateWAMessageFromContent(
+                        remoteJid,
+                        {
+                          viewOnceMessage: {
+                            message: {
+                              interactiveMessage: proto.Message.InteractiveMessage.fromObject({
+                                body: proto.Message.InteractiveMessage.Body.fromObject({ text: caption }),
+                                footer: proto.Message.InteractiveMessage.Footer.fromObject({ text: SPOTIFY_FOOTER }),
+                                header: proto.Message.InteractiveMessage.Header.fromObject({
+                                  title: SPOTIFY_BRAND_NAME,
+                                  hasMediaAttachment: true,
+                                  imageMessage: media.imageMessage,
+                                }),
+                                nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
+                                  buttons: [
+                                    {
+                                      name: 'single_select',
+                                      buttonParamsJson: JSON.stringify({
+                                        title: '📥 اختر أغنية للتحميل',
+                                        sections,
+                                      }),
+                                    },
+                                  ],
+                                }),
+                              }),
+                            },
+                          },
+                        },
+                        { userJid: sock.user?.id || remoteJid, quoted: msg },
+                      );
+                      if (interactiveMsg.message) {
+                        await sock.relayMessage(remoteJid, interactiveMsg.message, {
+                          messageId: interactiveMsg.key.id!,
+                        });
+                        sentInteractive = true;
+                      }
+                    } catch {
+                      sentInteractive = false;
+                    }
+                  }
+
+                  if (!sentInteractive) {
+                    const fallbackText = buildSpotifyTextFallback(main, tracks, usedCmdToken);
+                    if (coverBuffer) {
+                      await sock.sendMessage(
+                        remoteJid,
+                        { image: coverBuffer, caption: fallbackText },
+                        { quoted: msg },
+                      );
+                    } else {
+                      await sock.sendMessage(remoteJid, { text: fallbackText }, { quoted: msg });
+                    }
+                  }
+                }
+
+                if (!isWhatsappOwnerPhone(senderPhone)) {
+                  commitQuotaConsumption(sessionNow.user_id, 'command');
+                }
+                await reactToMessage(sock, remoteJid, msg.key, '✅');
+              } catch (err) {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: `❌ *${SPOTIFY_BRAND_NAME}*\n\nحدث خطأ أثناء المعالجة:\n${err instanceof Error ? err.message : 'خطأ غير معروف'}`,
                   },
                   { quoted: msg },
                 );

@@ -78,8 +78,8 @@ export function classifyTelegramError(err: unknown): {
 
 function scheduleTelegramRetry(launchGen: number, kind: 'conflict' | 'transient'): void {
   consecutiveRetryCount = Math.min(consecutiveRetryCount + 1, 6);
-  const baseMs = kind === 'conflict' ? 12_000 : 5_000;
-  const delayMs = Math.min(60_000, baseMs * consecutiveRetryCount);
+  const baseMs = kind === 'conflict' ? 8_000 : 3_000;
+  const delayMs = Math.min(30_000, baseMs * consecutiveRetryCount);
   if (pollingRetryTimer) clearTimeout(pollingRetryTimer);
   pollingRetryTimer = setTimeout(() => {
     pollingRetryTimer = null;

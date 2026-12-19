@@ -8,6 +8,7 @@ import { executeBotCommand } from './server/commands/engine.ts';
 import { getEnvConfig } from './server/config.ts';
 import { checkpointDatabase, initDatabase, writeSystemLog } from './server/db.ts';
 import { createApiRouter } from './server/routes/api.ts';
+import { settleExpiredAuctions } from './server/services/groupElite.ts';
 import { expireStaleSubscriptions } from './server/services/subscription.ts';
 import { ensureTelegramBotHealthy, startTelegramBot, stopTelegramBot } from './server/services/telegram.ts';
 import {
@@ -59,10 +60,11 @@ async function bootstrap() {
     app.use(vite.middlewares);
   }
 
-  // Periodic VIP expiry & bot connection watchdog (every 60s)
+  // Periodic VIP expiry, auction settlement & bot connection watchdog (every 30s)
   const maintenanceTimer = setInterval(() => {
     try {
       expireStaleSubscriptions();
+      settleExpiredAuctions();
     } catch {
       // ignore background timer failure
     }
@@ -72,7 +74,7 @@ async function bootstrap() {
     } catch {
       // ignore watchdog failure
     }
-  }, 60_000);
+  }, 30_000);
   maintenanceTimer.unref();
 
   await startTelegramBot();
