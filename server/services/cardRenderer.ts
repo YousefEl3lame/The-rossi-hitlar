@@ -415,8 +415,8 @@ export async function renderCommandReplyCardPng(params: {
   commandName: string;
   reply: string;
 }): Promise<Buffer> {
-  const command = escXml(params.commandName.replace(/^\\./, ''), 28) || 'COMMAND';
-  const rawLines = String(params.reply || '').replace(/\\r/g, '').split('\\n');
+  const command = escXml(params.commandName.replace(/^\./, ''), 28) || 'COMMAND';
+  const rawLines = String(params.reply || '').replace(/\r/g, '').split('\n');
   const lines: string[] = [];
   for (const raw of rawLines) {
     const clean = raw.trim();
