@@ -409,3 +409,41 @@ export async function renderPersonalityCardPng(params: {
 
   return renderSvgToPng(svg);
 }
+
+
+export async function renderCommandReplyCardPng(params: {
+  commandName: string;
+  reply: string;
+}): Promise<Buffer> {
+  const command = escXml(params.commandName.replace(/^\\./, ''), 28) || 'COMMAND';
+  const rawLines = String(params.reply || '').replace(/\\r/g, '').split('\\n');
+  const lines: string[] = [];
+  for (const raw of rawLines) {
+    const clean = raw.trim();
+    if (!clean) {
+      if (lines.length && lines[lines.length - 1] !== '') lines.push('');
+      continue;
+    }
+    for (let i = 0; i < clean.length; i += 58) lines.push(clean.slice(i, i + 58));
+  }
+  const visible = lines.slice(0, 13);
+  if (lines.length > visible.length) visible[visible.length - 1] = visible[visible.length - 1].slice(0, 52) + '…';
+  const lineSvg = visible.map((line, index) =>
+    '<text x="450" y="' + (250 + index * 25) + '" fill="#E2E8F0" font-size="19" text-anchor="middle" font-family="Noto Kufi Arabic, DejaVu Sans">' + escXml(line, 62) + '</text>'
+  ).join('');
+  const svg = `
+  <svg xmlns="http://www.w3.org/2000/svg" width="900" height="650" viewBox="0 0 900 650">
+    ${commonDefs()}
+    <rect width="900" height="650" fill="url(#bgGrad)"/>
+    <rect width="900" height="650" fill="url(#redGlow)"/>
+    <rect x="20" y="20" width="860" height="610" rx="26" fill="none" stroke="url(#silverGrad)" stroke-width="2.5"/>
+    <text x="450" y="76" fill="#CBD5E1" font-size="19" font-weight="bold" text-anchor="middle" font-family="DejaVu Sans">${BRAND_LABEL}</text>
+    <text x="450" y="142" fill="#DC2626" font-size="22" font-weight="bold" text-anchor="middle" font-family="DejaVu Sans">COMMAND RESULT</text>
+    <rect x="120" y="165" width="660" height="58" rx="18" fill="#1A090E" stroke="#DC2626" stroke-width="1.5"/>
+    <text x="450" y="203" fill="#F8FAFC" font-size="29" font-weight="bold" text-anchor="middle" font-family="Noto Kufi Arabic, DejaVu Sans">.${command}</text>
+    <rect x="65" y="238" width="770" height="340" rx="18" fill="url(#panelBg)" stroke="#475569" stroke-width="1.2"/>
+    ${lineSvg}
+    <text x="450" y="605" fill="#94A3B8" font-size="15" text-anchor="middle" font-family="DejaVu Sans">ROSSI &amp; HITLAR • OFFICIAL BOT RESPONSE</text>
+  </svg>`;
+  return renderSvgToPng(svg);
+}
