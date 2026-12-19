@@ -1735,7 +1735,12 @@ export async function startWhatsappSocket(
                 genreInput,
                 participants: [...new Set(participants)].slice(0, 4),
               });
-              await sock.sendMessage(remoteJid, { text: sRes.reply }, { quoted: msg });
+              try {
+                const card = await renderCommandReplyCardPng({ commandName: 'سيناريو', reply: sRes.reply });
+                await sock.sendMessage(remoteJid, { image: card, caption: sRes.reply }, { quoted: msg });
+              } catch {
+                await sock.sendMessage(remoteJid, { text: sRes.reply }, { quoted: msg });
+              }
               if (!isWhatsappOwnerPhone(senderPhone)) commitQuotaConsumption(sessionNow.user_id, 'command');
               await reactToMessage(sock, remoteJid, msg.key, '✅');
             } catch (err) {
@@ -1759,27 +1764,34 @@ export async function startWhatsappSocket(
                   senderKey,
                   question: chatInput,
                 });
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    text: buildAiChatSuccessMessage(chatInput, aiRes.answer, usedCmdToken),
-                    contextInfo: buildAiChatChannelContext(),
-                  },
-                  { quoted: msg },
-                );
+                const aiReply = buildAiChatSuccessMessage(chatInput, aiRes.answer, usedCmdToken);
+                try {
+                  const card = await renderCommandReplyCardPng({ commandName: 'شات', reply: aiReply });
+                  await sock.sendMessage(
+                    remoteJid,
+                    { image: card, caption: aiReply, contextInfo: buildAiChatChannelContext() },
+                    { quoted: msg },
+                  );
+                } catch {
+                  await sock.sendMessage(
+                    remoteJid,
+                    { text: aiReply, contextInfo: buildAiChatChannelContext() },
+                    { quoted: msg },
+                  );
+                }
                 if (!isWhatsappOwnerPhone(senderPhone)) {
                   commitQuotaConsumption(sessionNow.user_id, 'command');
                 }
                 await reactToMessage(sock, remoteJid, msg.key, '✅');
               } catch (err) {
                 const errMsg = err instanceof Error ? err.message : 'خطأ غير معروف';
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    text: buildAiChatErrorMessage(errMsg, usedCmdToken),
-                  },
-                  { quoted: msg },
-                );
+                const aiErrorReply = buildAiChatErrorMessage(errMsg, usedCmdToken);
+                try {
+                  const card = await renderCommandReplyCardPng({ commandName: 'شات', reply: aiErrorReply });
+                  await sock.sendMessage(remoteJid, { image: card, caption: aiErrorReply }, { quoted: msg });
+                } catch {
+                  await sock.sendMessage(remoteJid, { text: aiErrorReply }, { quoted: msg });
+                }
                 await reactToMessage(sock, remoteJid, msg.key, '❌');
               }
               continue;
