@@ -27,6 +27,7 @@ import {
   buildAiChatSuccessMessage,
 } from './aiChat.ts';
 import {
+  renderCommandReplyCardPng,
   renderProfileCardPng,
   renderRadarPosterPng,
   renderWantedPosterPng,
@@ -1908,7 +1909,27 @@ export async function startWhatsappSocket(
           }
 
           if (result.reply) {
-            await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+            const commandToken = (text.split(/\\s+/, 1)[0] || '').replace(/^\\./, '').toLowerCase();
+            const mediaOnlyCommands = new Set([
+              'ملصق', 'ملصق_متحرك', 'ملصق_صوتي', 'صوت_ملصق', 'audiosticker', 'sticker',
+              'صورة', 'صورة_ذكاء', 'تصميم', 'فيديو', 'يوتيوب_فيديو', 'تيك_توك', 'تيكتوك',
+              'انستا', 'انستغرام', 'انستجرام', 'سبوتيفاي', 'سبورتيفاي', 'spotify',
+              'صوت', 'يوتيوب_صوت', 'تحسين_صورة', 'ازالة_الخلفية', 'ضغط_فيديو', 'قص_صوت',
+              'باركود', 'قراءة_باركود', 'vv', 'vo', 'viewonce', 'viewmedia', 'rvo',
+            ]);
+            if (mediaOnlyCommands.has(commandToken)) {
+              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+            } else {
+              try {
+                const card = await renderCommandReplyCardPng({
+                  commandName: result.commandName || commandToken || 'أمر',
+                  reply: result.reply,
+                });
+                await sock.sendMessage(remoteJid, { image: card, caption: result.reply }, { quoted: msg });
+              } catch {
+                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+              }
+            }
           }
           await reactToMessage(sock, remoteJid, msg.key, resolveCommandReactionEmoji(result));
         } catch (err) {
