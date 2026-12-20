@@ -103,6 +103,7 @@ export interface CommandContext {
   senderJid?: string;
   senderName?: string;
   mentionedJids?: string[];
+  groupParticipants?: string[];
   chatJid?: string;
   isGroup?: boolean;
   isGroupAdmin?: boolean;
@@ -121,6 +122,7 @@ export interface CommandResult {
   commandName: string | null;
   costType: 'none' | 'command' | 'image' | 'video';
   reply: string;
+  mentionedJids?: string[];
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
 
@@ -1330,6 +1332,39 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           usedCmd,
         );
       }
+      break;
+    }
+
+    case 'بيحبني':
+    case 'بيكراش':
+    case 'بيكرهني':
+    case 'زوجني': {
+      if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
+        chargeQuota = false;
+        reply = `${ELITE_BRAND}\\n⚠️ الأوامر العاطفية مخصصة للجروبات فقط.`;
+        break;
+      }
+      const sender = ctx.senderJid || ctx.senderPhone || '';
+      const candidates = [...new Set((ctx.groupParticipants || []).filter((jid) =>
+        typeof jid === 'string' && jid.includes('@') && jid !== sender
+      ))];
+      if (candidates.length === 0) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = `${ELITE_BRAND}\\n⚠️ مش لاقي أعضاء متاحين للاختيار. لازم يكون في عضو تاني غيرك والبوت.`;
+        break;
+      }
+      const target = candidates[Math.floor(Math.random() * candidates.length)];
+      const tag = `@${target.split('@')[0].split(':')[0]}`;
+      const percentage = Math.floor(Math.random() * 100) + 1;
+      const messages: Record<string, string> = {
+        بيحبني: `❤️ تقرير ROSSI & HITLAR\\n\\n${tag} طلع بيحبك بنسبة *${percentage}%*\\nواضح إن في مشاعر مستخبية! 💗`,
+        بيكراش: `💘 تقرير الكراش\\n\\n${tag} هو الكراش العشوائي بتاعك بنسبة *${percentage}%*\\nخد بالك، ممكن تكون بداية حكاية! 😍`,
+        بيكرهني: `💔 تقرير الكراهية\\n\\n${tag} طلع بيكرهك بنسبة *${percentage}%*\\nمتاخدهاش جد، دي نتيجة عشوائية للهزار 😂`,
+        زوجني: `💍 قسمة ونصيب ROSSI & HITLAR\\n\\nتم اختيار ${tag} شريك زواجك العشوائي!\\n💞 نسبة التوافق بينكم: *${percentage}%*\\nدي لعبة للتسلية مش أكتر 😂`,
+      };
+      reply = messages[def.name];
+      if (ctx.channel === 'whatsapp') chargeQuota = false;
       break;
     }
 
