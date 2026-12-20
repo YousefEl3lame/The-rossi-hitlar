@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { generateId } from '../crypto.ts';
-import { isTelegramOwnerPhone, isWhatsappOwnerPhone } from './subscription.ts';
+import { isWhatsappOwnerPhone } from './subscription.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -140,8 +140,7 @@ export function isStickerOwner(params: {
 }): boolean {
   return (
     params.userRole === 'owner' ||
-    isWhatsappOwnerPhone(params.senderPhone) ||
-    isTelegramOwnerPhone(params.senderPhone)
+    isWhatsappOwnerPhone(params.senderPhone)
   );
 }
 
