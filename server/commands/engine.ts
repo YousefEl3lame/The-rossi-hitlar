@@ -108,6 +108,7 @@ export interface CommandContext {
   senderName?: string;
   mentionedJids?: string[];
   groupParticipants?: string[];
+  groupAdminJids?: string[];
   chatJid?: string;
   isGroup?: boolean;
   isGroupAdmin?: boolean;
@@ -2119,6 +2120,40 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           usedCmd,
         );
       }
+      break;
+    }
+
+    case "تست": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = "🔍 أمر .تست مخصص لجروبات واتساب فقط.";
+        break;
+      }
+      const senderJid = (ctx.senderJid || "").replace(/:\\d+(?=@)/, "");
+      const adminJids = (ctx.groupAdminJids || []).map((jid) => jid.replace(/:\\d+(?=@)/, ""));
+      const participantCount = (ctx.groupParticipants || []).length;
+      const adminMentions = adminJids.length
+        ? adminJids.map((jid) => `│   👑 @${jid.split("@")[0]} `).join("\\n")
+        : "│   لا يوجد مشرفون ظاهرون.";
+      const ownerFlag = isWhatsappOwnerPhone(ctx.senderPhone);
+      replyMentions = senderJid ? [senderJid, ...adminJids] : adminJids;
+      reply = [
+        "╭─── 🔍 *تست المشرفين* ───",
+        "│",
+        `│ 👤 *أنت:* @${senderJid ? senderJid.split("@")[0] : (ctx.senderName || "غير معروف")}`,
+        "│",
+        `│ 🛡️ *مشرف في الجروب:* ${ctx.isGroupAdmin ? "✅ نعم" : "❌ لا"}`,
+        `│ 🤖 *البوت مشرف:* ${ctx.isBotGroupAdmin ? "✅ نعم" : "❌ لا"}`,
+        `│ 👑 *مالك البوت:* ${ownerFlag ? "✅ نعم" : "❌ لا"}`,
+        "│",
+        `│ 👥 *عدد المشاركين:* ${participantCount}`,
+        "│",
+        "│ 📋 *المشرفين في الجروب:*",
+        adminMentions,
+        "│",
+        "╰─────────────────────",
+      ].join("\\n");
       break;
     }
 
