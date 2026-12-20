@@ -30,6 +30,9 @@ async function bootstrap() {
       allowed: res.allowed,
       commandName: res.commandName,
       mentionedJids: res.mentionedJids,
+      profilePhotoTargetJid: res.profilePhotoTargetJid,
+      kickTargetJid: res.kickTargetJid,
+      groupAdminAction: res.groupAdminAction,
     };
   });
 
