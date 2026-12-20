@@ -2221,12 +2221,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "⚠️ لازم ترفع البوت مشرفًا أولًا حتى يقدر ينفذ الطرد التلقائي.";
         break;
       }
-      const textMention = argsText.match(/@?(\\d{5,20})(?:@s\\.whatsapp\\.net)?/);
+      const textMention = argsText.match(/@?(\d{5,20})(?:@s\.whatsapp\.net)?/);
       const rawTarget =
         ctx.mentionedJids?.[0] ||
         (textMention ? `${textMention[1]}@s.whatsapp.net` : undefined);
-      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, "") : undefined;
-      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ""));
+      const target = rawTarget ? rawTarget.replace(/:\d+(?=@)/, "") : undefined;
+      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
       if (
         !target ||
         ((def.name === "حذر" || def.name === "انذار") && !participants.includes(target)) ||
