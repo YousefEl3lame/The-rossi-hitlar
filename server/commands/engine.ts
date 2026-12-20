@@ -125,6 +125,7 @@ export interface CommandResult {
   reply: string;
   mentionedJids?: string[];
   kickTargetJid?: string;
+  groupAdminAction?: 'promote' | 'demote' | 'demote_all';
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
 
@@ -377,6 +378,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let reply = '';
   let replyMentions: string[] | undefined;
   let kickTargetJid: string | undefined;
+  let groupAdminAction: 'promote' | 'demote' | 'demote_all' | undefined;
   let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
@@ -1475,6 +1477,83 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case 'المتحذرين': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ أمر .المتحذرين يعمل داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لعرض قائمة التحذيرات.';
+        break;
+      }
+      const rows = db.prepare(
+        'SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC, updated_at DESC',
+      ).all(ctx.chatJid || '') as Array<{ member_jid: string; count: number }>;
+      if (!rows.length) {
+        reply = '✅ مفيش أي أعضاء عليهم تحذيرات في الجروب حاليًا.';
+        break;
+      }
+      replyMentions = rows.map((row) => row.member_jid);
+      reply = '⚠️ *قائمة الأعضاء المتحذرين في الجروب*\\n\\n' +
+        rows.map((row, index) => `${index + 1}. @${row.member_jid.split('@')[0].split(':')[0]} — *${row.count}/3*`).join('\\n') +
+        `\\n\\n📊 إجمالي الأعضاء: ${rows.length}`;
+      break;
+    }
+
+    case 'رفع-مشرف':
+    case 'نزل-مشرف':
+    case 'نزلهم': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ أوامر الإشراف تعمل داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر الإشراف.';
+        break;
+      }
+      if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = '⚠️ لازم يكون البوت مشرفًا أولًا لتنفيذ تغيير الإشراف.';
+        break;
+      }
+      if (def.name === 'نزلهم') {
+        groupAdminAction = 'demote_all';
+        reply = '⏳ جاري إزالة الإشراف عن المشرفين في الجروب، مع استثناء البوت ومنفذ الأمر...';
+        break;
+      }
+      const rawTarget = ctx.mentionedJids?.[0];
+      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
+      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ''));
+      if (!target || !participants.includes(target)) {
+        commandAllowed = false;
+        reply = `⚠️ منشن العضو أو رد على رسالته. مثال: .${def.name} @العضو`;
+        break;
+      }
+      if (target === (ctx.senderJid || '').replace(/:\\d+(?=@)/, '')) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكنك تغيير رتبتك بنفسك بهذا الأمر.';
+        break;
+      }
+      const botJid = (ctx.groupParticipants || []).find((jid) => jid.includes('@s.whatsapp.net') && jid === (ctx.senderJid || '')) || '';
+      if (target === botJid) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكن تغيير رتبة البوت.';
+        break;
+      }
+      replyMentions = [target];
+      groupAdminAction = def.name === 'رفع-مشرف' ? 'promote' : 'demote';
+      reply = def.name === 'رفع-مشرف'
+        ? `⬆️ جاري ترقية @${target.split('@')[0].split(':')[0]} إلى مشرف...`
+        : `⬇️ جاري إزالة الإشراف عن @${target.split('@')[0].split(':')[0]}...`;
+      break;
+    }
+
     case 'كتم':
     case 'فك_كتم': {
       chargeQuota = false;
@@ -1821,6 +1900,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     reply,
     mentionedJids: replyMentions,
     kickTargetJid,
+    groupAdminAction,
     quotaSnapshot,
   };
 }
