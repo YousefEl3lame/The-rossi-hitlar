@@ -1130,6 +1130,12 @@ export async function startWhatsappSocket(
               await reactToMessage(sock, remoteJid, msg.key, '❌');
               continue;
             }
+            const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id).replace(/:\\d+(?=@)/, '') : '';
+            if (targetJid === botJid) {
+              await sock.sendMessage(remoteJid, { text: '⚠️ لا يمكن طرد البوت من المجموعة.' }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+              continue;
+            }
             try {
               await sock.groupParticipantsUpdate(remoteJid, [targetJid], 'remove');
               const targetTag = `@${targetJid.split('@')[0].split(':')[0]}`;
