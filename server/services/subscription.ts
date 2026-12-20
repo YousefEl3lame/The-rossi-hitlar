@@ -526,7 +526,7 @@ export function preCheckQuotaAndAbuse(
   userId: string,
   costType: QuotaCostType,
   nowMs: number = Date.now(),
-  options?: { bypassQuotaAndRate?: boolean },
+  options?: { bypassQuotaAndRate?: boolean; isOwner?: boolean },
 ): { ok: true; user: UserRow } | { ok: false; code: 'banned' | 'quota_exhausted' | 'rate_limited'; message: string } {
   const user = syncUserExpiry(userId, nowMs);
   if (!user) {
@@ -544,6 +544,7 @@ export function preCheckQuotaAndAbuse(
   }
 
   const isOwner =
+    options?.isOwner === true ||
     user.role === 'owner' ||
     isWhatsappOwnerPhone(user.phone) ||
     isTelegramOwnerPhone(user.phone);
