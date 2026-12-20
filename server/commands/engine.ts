@@ -1315,7 +1315,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         `🗡️ السلاح: ${p.weapon} | 🛡️ الدرع: ${p.armor}`,
         `🐾 المرافق: ${p.companion || 'لا يوجد'}`,
         `📦 عناصر إضافية: ${items.length ? items.join('، ') : 'لا توجد'}`,
-      ].join('\\n');
+      ].join('\n');
       break;
     }
     case 'ترتيب_الأبطال': {
@@ -1324,15 +1324,15 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         'SELECT u.display_name, p.hero_name, p.level, p.xp, p.gold FROM rpg_players p JOIN users u ON u.id = p.user_id ORDER BY p.level DESC, p.xp DESC, p.gold DESC LIMIT 10',
       ).all() as Array<{ display_name: string; hero_name: string; level: number; xp: number; gold: number }>;
       reply = rows.length
-        ? '🏆 *ترتيب أبطال ROSSI & HITLAR*\\n' + rows.map((r, i) =>
+        ? '🏆 *ترتيب أبطال ROSSI & HITLAR*\n' + rows.map((r, i) =>
             `${i + 1}. ${r.hero_name} (${r.display_name}) — Lv.${r.level} | ${r.xp} XP | ${r.gold} ذهب`,
-          ).join('\\n')
+          ).join('\n')
         : 'لا يوجد أبطال مسجلون حتى الآن.';
       break;
     }
     case 'قائمة_الوحوش': {
       chargeQuota = false;
-      reply = '🐉 *دليل الوحوش*\\n1. ذئب الظلال — سهل — 30 XP\\n2. غول الكهف — متوسط — 60 XP\\n3. تنين الرماد — صعب — 120 XP\\n4. ملك العواصف — زعيم — 250 XP\\nاكتب .مغامرة لخوض مغامرة وكسب الخبرة والذهب.';
+      reply = '🐉 *دليل الوحوش*\n1. ذئب الظلال — سهل — 30 XP\n2. غول الكهف — متوسط — 60 XP\n3. تنين الرماد — صعب — 120 XP\n4. ملك العواصف — زعيم — 250 XP\nاكتب .مغامرة لخوض مغامرة وكسب الخبرة والذهب.';
       break;
     }
     case 'علاج': {
@@ -1380,7 +1380,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const choices = ['ذئب', 'صقر', 'تنين'];
       if (!argsText.trim()) {
         chargeQuota = false;
-        reply = `🐾 المرافق الحالي: ${p.companion || 'لا يوجد'}\\nالمتاح: ${choices.join('، ')}\\nللاختيار: .مرافق ذئب`;
+        reply = `🐾 المرافق الحالي: ${p.companion || 'لا يوجد'}\nالمتاح: ${choices.join('، ')}\nللاختيار: .مرافق ذئب`;
         break;
       }
       const companion = choices.find((x) => x === argsText.trim());
