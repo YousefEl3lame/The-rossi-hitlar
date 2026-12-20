@@ -33,6 +33,7 @@ async function bootstrap() {
       profilePhotoTargetJid: res.profilePhotoTargetJid,
       kickTargetJid: res.kickTargetJid,
       groupAdminAction: res.groupAdminAction,
+      whatsappAction: res.whatsappAction,
     };
   });
 
