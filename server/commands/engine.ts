@@ -501,6 +501,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = `👑 مطورو ${BRAND_NAME}:\n• يوسف بيه — ${settings.ownerContactPhone}\n• معتز بيه — فريق التطوير الرسمي`;
       break;
 
+    case 'تسجيل':
+      chargeQuota = false;
+      reply = [
+        '╔══════════════════════════╗',
+        '   ⚡ *تـــــســــجــيــــــل دخــــــووول* ⚡',
+        '╚══════════════════════════╝',
+        '',
+        '            ✦ ━━━━━━ 👑 ━━━━━━ ✦',
+        '',
+        '          *آلمطورين  بيسسلمــــــــــــــو عليكوا*',
+        '',
+        '              ✦ ━━━━━━━━━━━━ ✦',
+        '',
+        '🔥   يوسسف𝒀𝑶𝑼𝑺𝑬𝑭 𝗘𝗟 𝗥𝗢𝗦𝗦𝗜 メـ ءآلَ روًُسًــــــــي 🔥',
+        '🔥         𝑯𝑰𝑻𝑨𝑳𝑹         🔥',
+      ].join('\\n');
+      break;
+
     case 'المطور':
       chargeQuota = false;
       reply = [
