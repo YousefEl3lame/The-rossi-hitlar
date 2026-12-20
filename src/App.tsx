@@ -140,6 +140,7 @@ export default function App() {
     { id: 'admin_sessions', label: 'كل الجلسات', icon: Smartphone },
     { id: 'admin_settings', label: 'إعدادات المنصة وتيليجرام', icon: Settings },
     { id: 'admin_commands', label: 'إدارة الأوامر', icon: Code2 },
+    { id: 'admin_api', label: 'مكتبة API ومشاركة الأكواد', icon: Code2 },
     { id: 'admin_developers', label: 'المطورون', icon: ShieldCheck },
     { id: 'admin_tickets', label: 'التذاكر والإشعارات', icon: Headphones },
     { id: 'admin_logs', label: 'سجلات الأمان', icon: Terminal },
