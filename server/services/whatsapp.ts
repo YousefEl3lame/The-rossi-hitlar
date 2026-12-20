@@ -121,7 +121,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -1175,6 +1175,29 @@ export async function startWhatsappSocket(
             } catch (err) {
               const detail = err instanceof Error ? err.message : 'تعذر تغيير صلاحيات المشرف';
               await sock.sendMessage(remoteJid, { text: `❌ فشل تنفيذ أمر الإشراف. تأكد من صلاحيات البوت وأن العضو قابل لتغيير رتبته.\\nالتفاصيل: ${detail.slice(0, 180)}` }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (result.allowed && result.commandName === 'تعاله' && result.profilePhotoTargetJid) {
+            try {
+              const targetJid = jidNormalizedUser(result.profilePhotoTargetJid);
+              const photoUrl = await sock.profilePictureUrl(targetJid, 'image');
+              if (!photoUrl) throw new Error('لا توجد صورة بروفايل متاحة لهذا العضو.');
+              await sock.sendMessage(
+                remoteJid,
+                {
+                  image: { url: photoUrl },
+                  caption: `📸 صورة البروفايل لـ @${targetJid.split('@')[0].split(':')[0]}\n— ROSSI & HITLAR`,
+                  mentions: [targetJid],
+                },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر جلب الصورة';
+              await sock.sendMessage(remoteJid, { text: `❌ ${detail.includes('404') ? 'لا توجد صورة بروفايل متاحة لهذا العضو.' : detail}` }, { quoted: msg });
               await reactToMessage(sock, remoteJid, msg.key, '❌');
             }
             continue;
