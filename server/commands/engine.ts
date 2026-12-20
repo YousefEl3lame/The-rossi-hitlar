@@ -1694,6 +1694,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     case 'حذر':
+    case 'انذار':
     case 'الغا_التحذيرات': {
       chargeQuota = false;
       if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
@@ -1714,7 +1715,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const rawTarget = ctx.mentionedJids?.[0];
       const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ''));
-      if (!target || (def.name === 'حذر' && !participants.includes(target)) ||
+      if (!target || ((def.name === 'حذر' || def.name === 'انذار') && !participants.includes(target)) ||
           (def.name === 'الغا_التحذيرات' && !participants.includes(target) && !target.endsWith('@s.whatsapp.net'))) {
         commandAllowed = false;
         reply = '⚠️ منشن العضو أو رد على رسالته. مثال: .حذر @الشخص';
@@ -1726,7 +1727,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         break;
       }
       replyMentions = [target];
-      if (def.name === 'حذر') {
+      if (def.name === 'حذر' || def.name === 'انذار') {
         db.prepare(
           `INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
            VALUES (?, ?, 1, NULL, ?)
