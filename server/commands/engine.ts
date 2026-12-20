@@ -1079,7 +1079,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
-    case 'تخمين': {
+    case 'تخمين':
+    case 'تخمين_رقم': {
       const res = playGuess(ecoScope, argsText);
       reply = res.reply;
       if (!res.ok) {
@@ -1143,7 +1144,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = getWallet(ecoScope).reply;
       break;
     }
-    case 'يومي': {
+    case 'يومي':
+    case 'مكافأة_يومية': {
       const res = claimDaily(ecoScope);
       reply = res.reply;
       if (!res.ok) {
@@ -1152,7 +1154,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
-    case 'اسبوعي': {
+    case 'اسبوعي':
+    case 'مكافأة_اسبوعية': {
       const res = claimWeekly(ecoScope);
       reply = res.reply;
       if (!res.ok) {
@@ -1302,6 +1305,95 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       chargeQuota = false;
       reply = `🏪 متجر الأبطال:\n${SHOP_ITEMS.map((item, idx) => `${idx + 1}. ${item.name} — ${item.price} ذهب (${item.bonus})`).join('\n')}\nللشراء اكتب: .شراء <الاسم>`;
       break;
+    case 'حقيبة': {
+      chargeQuota = false;
+      const p = getOrCreateRpgPlayer(user);
+      const items = JSON.parse(p.inventory_json || '[]') as string[];
+      reply = [
+        `🎒 حقيبة البطل: ${p.hero_name}`,
+        `💰 الذهب: ${p.gold} | ⛏️ الخامات: ${p.ore} | 🐟 الأسماك: ${p.fish} | 🪵 الخشب: ${p.wood}`,
+        `🗡️ السلاح: ${p.weapon} | 🛡️ الدرع: ${p.armor}`,
+        `🐾 المرافق: ${p.companion || 'لا يوجد'}`,
+        `📦 عناصر إضافية: ${items.length ? items.join('، ') : 'لا توجد'}`,
+      ].join('\\n');
+      break;
+    }
+    case 'ترتيب_الأبطال': {
+      chargeQuota = false;
+      const rows = db.prepare(
+        'SELECT u.display_name, p.hero_name, p.level, p.xp, p.gold FROM rpg_players p JOIN users u ON u.id = p.user_id ORDER BY p.level DESC, p.xp DESC, p.gold DESC LIMIT 10',
+      ).all() as Array<{ display_name: string; hero_name: string; level: number; xp: number; gold: number }>;
+      reply = rows.length
+        ? '🏆 *ترتيب أبطال ROSSI & HITLAR*\\n' + rows.map((r, i) =>
+            `${i + 1}. ${r.hero_name} (${r.display_name}) — Lv.${r.level} | ${r.xp} XP | ${r.gold} ذهب`,
+          ).join('\\n')
+        : 'لا يوجد أبطال مسجلون حتى الآن.';
+      break;
+    }
+    case 'قائمة_الوحوش': {
+      chargeQuota = false;
+      reply = '🐉 *دليل الوحوش*\\n1. ذئب الظلال — سهل — 30 XP\\n2. غول الكهف — متوسط — 60 XP\\n3. تنين الرماد — صعب — 120 XP\\n4. ملك العواصف — زعيم — 250 XP\\nاكتب .مغامرة لخوض مغامرة وكسب الخبرة والذهب.';
+      break;
+    }
+    case 'علاج': {
+      const p = getOrCreateRpgPlayer(user);
+      if (p.hp >= p.max_hp) {
+        chargeQuota = false;
+        reply = '❤️ صحتك كاملة بالفعل، مش محتاج علاج.';
+        break;
+      }
+      const cost = 25;
+      if (p.gold < cost) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = `💰 العلاج يكلف ${cost} ذهب. رصيدك الحالي ${p.gold}.`;
+        break;
+      }
+      db.prepare('UPDATE rpg_players SET hp = max_hp, gold = gold - ?, updated_at = ? WHERE user_id = ?').run(cost, nowMs, user.id);
+      reply = `❤️ تم علاج بطلك واستعادة الصحة إلى ${p.max_hp}/${p.max_hp}. تم خصم ${cost} ذهب.`;
+      break;
+    }
+    case 'تطوير_سلاح': {
+      const p = getOrCreateRpgPlayer(user);
+      const advanced = p.weapon.includes('فولاذي');
+      const costGold = advanced ? 500 : 200;
+      const costOre = advanced ? 10 : 5;
+      if (p.weapon.includes('أسطوري')) {
+        chargeQuota = false;
+        reply = '🗡️ سلاحك وصل لأعلى مستوى متاح حاليًا.';
+        break;
+      }
+      if (p.gold < costGold || p.ore < costOre) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = `🛠️ التطوير يحتاج ${costGold} ذهب و${costOre} خامات. رصيدك: ${p.gold} ذهب و${p.ore} خامات.`;
+        break;
+      }
+      const weapon = advanced ? 'سيف أسطوري' : 'سيف فولاذي';
+      db.prepare('UPDATE rpg_players SET weapon = ?, gold = gold - ?, ore = ore - ?, updated_at = ? WHERE user_id = ?')
+        .run(weapon, costGold, costOre, nowMs, user.id);
+      reply = `⚔️ تم تطوير سلاحك إلى ${weapon}! تم خصم ${costGold} ذهب و${costOre} خامات.`;
+      break;
+    }
+    case 'مرافق': {
+      const p = getOrCreateRpgPlayer(user);
+      const choices = ['ذئب', 'صقر', 'تنين'];
+      if (!argsText.trim()) {
+        chargeQuota = false;
+        reply = `🐾 المرافق الحالي: ${p.companion || 'لا يوجد'}\\nالمتاح: ${choices.join('، ')}\\nللاختيار: .مرافق ذئب`;
+        break;
+      }
+      const companion = choices.find((x) => x === argsText.trim());
+      if (!companion) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = `اختر مرافقًا من: ${choices.join('، ')}`;
+        break;
+      }
+      db.prepare('UPDATE rpg_players SET companion = ?, updated_at = ? WHERE user_id = ?').run(companion, nowMs, user.id);
+      reply = `🐾 تم اختيار ${companion} مرافقًا لبطلِك.`;
+      break;
+    }
     case 'شراء': {
       const trimmedArgs = argsText.trim();
       if (/^-?\d+(\s+-?\d+)*$/.test(trimmedArgs)) {
