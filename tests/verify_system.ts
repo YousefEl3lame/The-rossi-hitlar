@@ -2375,6 +2375,21 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(unsupported.costType, 'none');
     },
   ],
+  [
+    '33. Unit, percentage and Gregorian/Hijri date conversion commands return calculated results',
+    async () => {
+      const unit = await executeBotCommand({ userId: 'own_1', text: '.تحويل_وحدة 5 km إلى متر', channel: 'web', skipRateWindow: true });
+      assert.equal(unit.allowed, true);
+      assert.match(unit.reply, /5000/);
+      const percentage = await executeBotCommand({ userId: 'own_1', text: '.نسبة_مئوية 25 من 200', channel: 'web', skipRateWindow: true });
+      assert.equal(percentage.allowed, true);
+      assert.match(percentage.reply, /12\\.50%/);
+      const date = await executeBotCommand({ userId: 'own_1', text: '.تحويل_تاريخ 2026-12-20', channel: 'web', skipRateWindow: true });
+      assert.equal(date.allowed, true);
+      assert.match(date.reply, /الميلادي/);
+      assert.match(date.reply, /الهجري/);
+    },
+  ],
 ];
 
 async function run() {
