@@ -1371,6 +1371,47 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case 'طرد': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ أمر .طرد يعمل داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لاستخدام أمر الطرد.';
+        break;
+      }
+      if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = '⚠️ لازم ترفع البوت مشرفًا أولًا حتى يقدر يطرد الأعضاء.';
+        break;
+      }
+      const rawTarget = ctx.mentionedJids?.[0];
+      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
+      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ''));
+      if (!target || !participants.includes(target)) {
+        commandAllowed = false;
+        reply = '⚠️ منشن العضو أو رد على رسالته. مثال: .طرد @الشخص';
+        break;
+      }
+      if (target === (ctx.senderJid || '').replace(/:\\d+(?=@)/, '')) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكنك طرد نفسك.';
+        break;
+      }
+      const botJid = (ctx.senderJid || '').replace(/:\\d+(?=@)/, '');
+      if (target === botJid) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكن طرد البوت.';
+        break;
+      }
+      replyMentions = [target];
+      reply = `🚫 جاري تنفيذ طرد @${target.split('@')[0].split(':')[0]} من المجموعة...`;
+      break;
+    }
+
     case 'كتم':
     case 'فك_كتم': {
       chargeQuota = false;
