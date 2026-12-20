@@ -1123,6 +1123,27 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
+          if (result.allowed && result.commandName === 'حذر' && result.kickTargetJid) {
+            const targetJid = result.kickTargetJid;
+            try {
+              await sock.groupParticipantsUpdate(remoteJid, [targetJid], 'remove');
+              const tag = `@${targetJid.split('@')[0].split(':')[0]}`;
+              await sock.sendMessage(remoteJid, {
+                text: `🚫 تم طرد ${tag} تلقائيًا بعد وصوله إلى 3 تحذيرات.\\nيمكن للمشرف استخدام .الغا_التحذيرات @العضو لمسح سجل التحذيرات إذا عاد للمجموعة.`,
+                mentions: [targetJid],
+              }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر تنفيذ الطرد';
+              await sock.sendMessage(remoteJid, {
+                text: `❌ وصل العضو إلى 3 تحذيرات لكن فشل الطرد. تأكد من صلاحيات البوت.\\nالتفاصيل: ${detail.slice(0, 160)}`,
+                mentions: [targetJid],
+              }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (result.allowed && result.commandName === 'طرد') {
             const targetJid = mentionedJids[0]?.replace(/:\\d+(?=@)/, '');
             if (!targetJid) {
