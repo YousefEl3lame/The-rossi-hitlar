@@ -680,6 +680,28 @@ CREATE TABLE IF NOT EXISTS scenario_history (
 
 CREATE INDEX IF NOT EXISTS idx_scenario_group
   ON scenario_history (group_jid, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS api_snippets (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'javascript',
+  code TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS api_snippet_shares (
+  id TEXT PRIMARY KEY,
+  snippet_id TEXT NOT NULL REFERENCES api_snippets(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  visibility TEXT NOT NULL CHECK (visibility IN ('public', 'private')),
+  recipient_username TEXT,
+  expires_at INTEGER,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_api_snippet_shares_snippet ON api_snippet_shares(snippet_id);
+
 `;
 
 function ensureWhatsappSessionColumns(db: Database.Database): void {
