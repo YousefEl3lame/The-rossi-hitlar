@@ -413,6 +413,55 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
     case 'رفع':
+    case 'انذارات':
+    case 'ازالة_انذار': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ الأمر يعمل داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر الإنذارات.';
+        break;
+      }
+      const rawTarget = ctx.mentionedJids?.[0];
+      const target = rawTarget?.replace(/:\\d+(?=@)/, '');
+      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ''));
+      if (!target || !participants.includes(target)) {
+        commandAllowed = false;
+        reply = `⚠️ منشن العضو أو رد على رسالته. مثال: .${def.name} @العضو`;
+        break;
+      }
+      const row = db.prepare(
+        'SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?',
+      ).get(ctx.chatJid || '', target) as { count: number } | undefined;
+      if (def.name === 'انذارات') {
+        chargeQuota = false;
+        replyMentions = [target];
+        reply = row
+          ? `⚠️ @${target.split('@')[0]} عليه *${row.count}/3* تحذيرات في المجموعة.`
+          : `✅ @${target.split('@')[0]} ليس عليه أي تحذيرات مسجلة.`;
+        break;
+      }
+      if (!row || row.count <= 0) {
+        commandAllowed = false;
+        reply = 'ℹ️ العضو ده مفيش عليه إنذارات لإزالتها.';
+        break;
+      }
+      const nextCount = row.count - 1;
+      if (nextCount === 0) {
+        db.prepare('DELETE FROM group_warnings WHERE group_jid = ? AND member_jid = ?').run(ctx.chatJid || '', target);
+      } else {
+        db.prepare('UPDATE group_warnings SET count = ?, updated_at = ? WHERE group_jid = ? AND member_jid = ?')
+          .run(nextCount, nowMs, ctx.chatJid || '', target);
+      }
+      replyMentions = [target];
+      reply = `✅ تم حذف إنذار واحد عن @${target.split('@')[0]}. المتبقي: *${nextCount}/3*.`;
+      break;
+    }
+
     case 'رفع-مشرف':
     case 'تنزيل':
     case 'نزل-مشرف': {
