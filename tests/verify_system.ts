@@ -2416,9 +2416,9 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       const warn = await executeBotCommand({ ...base, text: '.حذر @201000000002' });
       assert.equal(warn.allowed, true);
       const list = await executeBotCommand({ ...base, text: '.انذارات @201000000002' });
-      assert.match(list.reply, /1\\/3/);
+      assert.match(list.reply, /1\/3/);
       const remove = await executeBotCommand({ ...base, text: '.ازالة_انذار @201000000002' });
-      assert.match(remove.reply, /0\\/3/);
+      assert.match(remove.reply, /0\/3/);
       const cleared = getDb().prepare('SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?')
         .get(base.chatJid, base.mentionedJids[0]);
       assert.equal(cleared, undefined);
