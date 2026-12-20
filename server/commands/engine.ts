@@ -127,6 +127,7 @@ export interface CommandResult {
   kickTargetJid?: string;
   groupAdminAction?: 'promote' | 'demote' | 'demote_all';
   profilePhotoTargetJid?: string;
+  whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite'; targetJids?: string[]; text?: string };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
 
@@ -381,6 +382,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let kickTargetJid: string | undefined;
   let groupAdminAction: 'promote' | 'demote' | 'demote_all' | undefined;
   let profilePhotoTargetJid: string | undefined;
+  let whatsappAction: CommandResult['whatsappAction'];
   let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
@@ -396,6 +398,61 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   });
 
   switch (def.name) {
+    case 'منشن': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false; reply = '⚠️ أمر .منشن يعمل داخل جروبات واتساب فقط.'; break;
+      }
+      if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false; reply = '⚠️ لازم يكون البوت مشرفًا لاستخدام المنشن الجماعي.'; break;
+      }
+      const targets = [...new Set((ctx.groupParticipants || []).filter((jid) => jid && jid !== ctx.senderJid))];
+      if (!targets.length) { reply = 'ℹ️ مفيش أعضاء متاحين لمنشنهم.'; break; }
+      whatsappAction = { type: 'tagall', targetJids: targets, text: argsText || 'منشن جماعي' };
+      reply = '⏳ جاري عمل منشن لأعضاء المجموعة...';
+      break;
+    }
+    case 'رفع':
+    case 'رفع-مشرف':
+    case 'تنزيل':
+    case 'نزل-مشرف': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) { commandAllowed = false; reply = '⚠️ الأمر يعمل داخل جروبات واتساب فقط.'; break; }
+      if (!ctx.isGroupAdmin || !ctx.isBotGroupAdmin) { commandAllowed = false; reply = '⛔ يجب أن تكون أنت والبوت مشرفين في المجموعة.'; break; }
+      const target = ctx.mentionedJids?.[0]?.replace(/:\\d+(?=@)/, '');
+      if (!target || !(ctx.groupParticipants || []).some((jid) => jid.replace(/:\\d+(?=@)/, '') === target)) {
+        commandAllowed = false; reply = '⚠️ منشن العضو أو رد على رسالته.'; break;
+      }
+      if (target === (ctx.senderJid || '').replace(/:\\d+(?=@)/, '')) { commandAllowed = false; reply = '⚠️ لا يمكنك تغيير رتبتك بنفسك.'; break; }
+      whatsappAction = { type: def.name === 'رفع' || def.name === 'رفع-مشرف' ? 'promote' : 'demote', targetJids: [target] };
+      replyMentions = [target];
+      reply = '⏳ جاري تحديث رتبة العضو...';
+      break;
+    }
+    case 'قفل':
+    case 'فتح': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) { commandAllowed = false; reply = '⚠️ الأمر يعمل داخل جروبات واتساب فقط.'; break; }
+      if (!ctx.isGroupAdmin || !ctx.isBotGroupAdmin) { commandAllowed = false; reply = '⛔ يجب أن تكون أنت والبوت مشرفين في المجموعة.'; break; }
+      whatsappAction = { type: def.name === 'قفل' ? 'lock' : 'unlock' };
+      reply = '⏳ جاري تحديث إعدادات المجموعة...';
+      break;
+    }
+    case 'رابط_الجروب': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) { commandAllowed = false; reply = '⚠️ الأمر يعمل داخل جروبات واتساب فقط.'; break; }
+      if (!ctx.isGroupAdmin) { commandAllowed = false; reply = '⛔ الأمر مخصص لمشرفي المجموعة.'; break; }
+      whatsappAction = { type: 'invite' }; reply = '⏳ جاري استخراج رابط الدعوة...'; break;
+    }
+    case 'تغيير_الاسم':
+    case 'تغيير_الوصف': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) { commandAllowed = false; reply = '⚠️ الأمر يعمل داخل جروبات واتساب فقط.'; break; }
+      if (!ctx.isGroupAdmin || !ctx.isBotGroupAdmin) { commandAllowed = false; reply = '⛔ يجب أن تكون أنت والبوت مشرفين في المجموعة.'; break; }
+      if (!argsText) { commandAllowed = false; reply = def.name === 'تغيير_الاسم' ? 'اكتب الاسم الجديد بعد الأمر.' : 'اكتب الوصف الجديد بعد الأمر.'; break; }
+      whatsappAction = { type: def.name === 'تغيير_الاسم' ? 'subject' : 'description', text: argsText.slice(0, def.name === 'تغيير_الاسم' ? 25 : 2048) };
+      reply = '⏳ جاري تحديث بيانات المجموعة...'; break;
+    }
     case 'تعاله': {
       chargeQuota = false;
       if (ctx.channel !== 'whatsapp') {
@@ -1920,6 +1977,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     kickTargetJid,
     groupAdminAction,
     profilePhotoTargetJid,
+    whatsappAction,
     quotaSnapshot,
   };
 }
