@@ -130,12 +130,18 @@ export function getEffectiveSettings(): PlatformSettings {
       return list;
     })(),
     whatsappOwnerPhones: (() => {
-      const raw = map.get('whatsapp_owner_phones');
-      const source = raw !== undefined ? raw : cfg.whatsappOwnerPhones.join(',');
+      // Keep the two platform owners configured in the deployment defaults even
+      // when the dashboard stores an additional/older owner-phone list.
+      const sources = [
+        cfg.whatsappOwnerPhones.join(','),
+        map.get('whatsapp_owner_phones') || '',
+      ];
       const list: string[] = [];
-      for (const part of source.split(/[\s,;|]+/)) {
-        const norm = normalizePhone(part);
-        if (norm.length >= 10 && !list.includes(norm)) list.push(norm);
+      for (const source of sources) {
+        for (const part of source.split(/[\s,;|]+/)) {
+          const norm = normalizePhone(part);
+          if (norm.length >= 10 && !list.includes(norm)) list.push(norm);
+        }
       }
       return list;
     })(),
