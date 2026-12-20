@@ -1075,9 +1075,11 @@ export async function startWhatsappSocket(
           let isBotGroupAdmin = false;
           let groupParticipants: string[] = [];
           let groupAdminJids: string[] = [];
+          let groupParticipantCount = 0;
           if (isGroup) {
             try {
               const meta = await sock.groupMetadata(remoteJid);
+              groupParticipantCount = meta.participants.length;
               const participant = meta.participants.find((p) => jidNormalizedUser(p.id) === senderJid);
               isGroupAdmin = Boolean(participant?.admin);
               const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
@@ -1116,6 +1118,7 @@ export async function startWhatsappSocket(
             mentionedJids,
             groupParticipants,
             groupAdminJids,
+            groupParticipantCount,
             chatJid: remoteJid,
             isGroup,
             isGroupAdmin,
