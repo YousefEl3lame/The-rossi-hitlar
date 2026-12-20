@@ -516,7 +516,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         '',
         '🔥   يوسسف𝒀𝑶𝑼𝑺𝑬𝑭 𝗘𝗟 𝗥𝗢𝗦𝗦𝗜 メـ ءآلَ روًُسًــــــــي 🔥',
         '🔥         𝑯𝑰𝑻𝑨𝑳𝑹         🔥',
-      ].join('\\n');
+      ].join('\n');
       break;
 
     case 'المطور':
