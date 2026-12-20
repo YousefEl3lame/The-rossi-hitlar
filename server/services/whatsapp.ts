@@ -121,7 +121,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite'; targetJids?: string[]; text?: string }; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -1139,6 +1139,49 @@ export async function startWhatsappSocket(
                 text: `❌ وصل العضو إلى 3 تحذيرات لكن فشل الطرد. تأكد من صلاحيات البوت.\\nالتفاصيل: ${detail.slice(0, 160)}`,
                 mentions: [targetJid],
               }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
+          if (result.allowed && result.whatsappAction) {
+            const action = result.whatsappAction;
+            try {
+              if (action.type === 'tagall') {
+                const targets = action.targetJids || [];
+                const chunks: string[][] = [];
+                for (let i = 0; i < targets.length; i += 80) chunks.push(targets.slice(i, i + 80));
+                for (let i = 0; i < chunks.length; i++) {
+                  const batch = chunks[i];
+                  const tags = batch.map((jid) => '@' + jid.split('@')[0].split(':')[0]).join(' ');
+                  await sock.sendMessage(remoteJid, {
+                    text: (chunks.length > 1 ? `📢 ${action.text || 'منشن جماعي'} (${i + 1}/${chunks.length})\\n` : `📢 ${action.text || 'منشن جماعي'}\\n`) + tags,
+                    mentions: batch,
+                  }, { quoted: msg });
+                }
+              } else if (action.type === 'remove' || action.type === 'promote' || action.type === 'demote') {
+                if (!action.targetJids?.length) throw new Error('لم يتم تحديد عضو صالح.');
+                const operation = action.type === 'remove' ? 'remove' : action.type;
+                await sock.groupParticipantsUpdate(remoteJid, action.targetJids, operation);
+                await sock.sendMessage(remoteJid, { text: action.type === 'remove' ? '✅ تمت إزالة العضو من المجموعة.' : '✅ تم تحديث صلاحيات العضو.' }, { quoted: msg });
+              } else if (action.type === 'lock' || action.type === 'unlock') {
+                await sock.groupSettingUpdate(remoteJid, action.type === 'lock' ? 'announcement' : 'not_announcement');
+                await sock.sendMessage(remoteJid, { text: action.type === 'lock' ? '🔒 تم قفل المجموعة أمام الأعضاء.' : '🔓 تم فتح المجموعة أمام الأعضاء.' }, { quoted: msg });
+              } else if (action.type === 'subject') {
+                await sock.groupUpdateSubject(remoteJid, action.text || '');
+                await sock.sendMessage(remoteJid, { text: '✅ تم تغيير اسم المجموعة.' }, { quoted: msg });
+              } else if (action.type === 'description') {
+                await sock.groupUpdateDescription(remoteJid, action.text || '');
+                await sock.sendMessage(remoteJid, { text: '✅ تم تغيير وصف المجموعة.' }, { quoted: msg });
+              } else if (action.type === 'invite') {
+                const code = await sock.groupInviteCode(remoteJid);
+                if (!code) throw new Error('واتساب لم يرجع رابط دعوة للمجموعة.');
+                await sock.sendMessage(remoteJid, { text: `🔗 رابط دعوة المجموعة:\\nhttps://chat.whatsapp.com/${code}` }, { quoted: msg });
+              }
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر تنفيذ العملية';
+              await sock.sendMessage(remoteJid, { text: `❌ فشل تنفيذ الأمر: ${detail.slice(0, 180)}` }, { quoted: msg });
               await reactToMessage(sock, remoteJid, msg.key, '❌');
             }
             continue;
