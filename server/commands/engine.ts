@@ -765,6 +765,69 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
+    case 'نسبة_مئوية': {
+      const parts = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(?:من|\\/)\\s*(-?\\d+(?:[.,]\\d+)?)\\s*$/);
+      if (!parts) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = '📊 الاستخدام: .نسبة_مئوية 25 من 200';
+        break;
+      }
+      const value = Number(parts[1].replace(',', '.'));
+      const total = Number(parts[2].replace(',', '.'));
+      if (!Number.isFinite(value) || !Number.isFinite(total) || total === 0) {
+        chargeQuota = false; commandAllowed = false;
+        reply = '⚠️ أدخل رقمين صحيحين، ويجب ألا يكون الرقم الثاني صفرًا.';
+        break;
+      }
+      reply = `📊 النسبة المئوية: ${((value / total) * 100).toFixed(2)}%\\n${value} من ${total}`;
+      break;
+    }
+    case 'تحويل_وحدة': {
+      const match = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*([a-zA-Zء-ي°]+)\\s*(?:الى|إلى|to)\\s*([a-zA-Zء-ي°]+)\\s*$/i);
+      const factors: Record<string, { family: string; factor: number; offset?: number; label: string }> = {
+        m: { family: 'length', factor: 1, label: 'متر' }, km: { family: 'length', factor: 1000, label: 'كيلومتر' },
+        cm: { family: 'length', factor: .01, label: 'سنتيمتر' }, mm: { family: 'length', factor: .001, label: 'ملليمتر' },
+        متر: { family: 'length', factor: 1, label: 'متر' }, كيلومتر: { family: 'length', factor: 1000, label: 'كيلومتر' },
+        سم: { family: 'length', factor: .01, label: 'سنتيمتر' }, مم: { family: 'length', factor: .001, label: 'ملليمتر' },
+        kg: { family: 'mass', factor: 1, label: 'كيلوجرام' }, g: { family: 'mass', factor: .001, label: 'جرام' },
+        lb: { family: 'mass', factor: .45359237, label: 'رطل' }, كجم: { family: 'mass', factor: 1, label: 'كيلوجرام' },
+        جرام: { family: 'mass', factor: .001, label: 'جرام' }, رطل: { family: 'mass', factor: .45359237, label: 'رطل' },
+        l: { family: 'volume', factor: 1, label: 'لتر' }, ml: { family: 'volume', factor: .001, label: 'ملليلتر' },
+        لتر: { family: 'volume', factor: 1, label: 'لتر' }, مل: { family: 'volume', factor: .001, label: 'ملليلتر' },
+      };
+      if (!match) {
+        chargeQuota = false; commandAllowed = false;
+        reply = '📏 الاستخدام: .تحويل_وحدة 5 km إلى متر (يدعم الطول والوزن والحجم).';
+        break;
+      }
+      const amount = Number(match[1].replace(',', '.'));
+      const from = factors[match[2].toLowerCase()];
+      const to = factors[match[3].toLowerCase()];
+      if (!Number.isFinite(amount) || !from || !to || from.family !== to.family) {
+        chargeQuota = false; commandAllowed = false;
+        reply = '⚠️ الوحدات غير مدعومة أو لا تنتمي لنفس النوع. استخدم km/m/cm أو kg/g أو l/ml.';
+        break;
+      }
+      const converted = amount * from.factor / to.factor;
+      reply = `📏 ${amount} ${from.label} = ${Number(converted.toPrecision(10))} ${to.label}`;
+      break;
+    }
+    case 'تحويل_تاريخ': {
+      const dateMatch = argsText.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})$/);
+      const date = dateMatch
+        ? new Date(Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]), 12))
+        : new Date(nowMs);
+      if (Number.isNaN(date.getTime()) || (dateMatch && (date.getUTCFullYear() !== Number(dateMatch[1]) || date.getUTCMonth() !== Number(dateMatch[2]) - 1 || date.getUTCDate() !== Number(dateMatch[3])))) {
+        chargeQuota = false; commandAllowed = false;
+        reply = '📅 أدخل التاريخ بصيغة YYYY-MM-DD، مثال: .تحويل_تاريخ 2026-12-20';
+        break;
+      }
+      const gregorian = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full', timeZone: 'UTC' }).format(date);
+      const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { dateStyle: 'full', timeZone: 'UTC' }).format(date);
+      reply = `📅 الميلادي: ${gregorian}\\n🌙 الهجري (أم القرى): ${hijri}`;
+      break;
+    }
     case 'كلمة_سر': {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
       let out = '';
