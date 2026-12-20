@@ -357,9 +357,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   const isOwnerSender =
     isWhatsappOwnerPhone(ctx.senderPhone) || isTelegramOwnerPhone(ctx.senderPhone);
 
-  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs, {
-    bypassQuotaAndRate: isOwnerSender,
-  });
+  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs);
   if (!preCheck.ok) {
     return {
       handled: true,
@@ -411,7 +409,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let groupAdminAction: "promote" | "demote" | "demote_all" | undefined;
   let profilePhotoTargetJid: string | undefined;
   let whatsappAction: CommandResult["whatsappAction"];
-  let chargeQuota = !isUnlimitedOwner;
+  let chargeQuota = true;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
   const ecoScope = resolveEconomyScope({
@@ -2697,7 +2695,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       def.costType,
       nowMs,
       ctx.skipRateWindow || isUnlimitedOwner,
-      isUnlimitedOwner,
+      false,
     );
     if (!committed.ok) {
       return {
