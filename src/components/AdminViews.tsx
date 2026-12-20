@@ -30,6 +30,7 @@ import type {
   WhatsappSession,
 } from '../types';
 import { ProofModal } from './ProofModal';
+import { ApiSnippetsPanel } from './ApiSnippetsPanel';
 
 export type AdminTab =
   | 'admin_overview'
@@ -40,7 +41,8 @@ export type AdminTab =
   | 'admin_commands'
   | 'admin_developers'
   | 'admin_tickets'
-  | 'admin_logs';
+  | 'admin_logs'
+  | 'admin_api';
 
 interface AdminViewsProps {
   tab: AdminTab;
@@ -67,6 +69,8 @@ export function AdminViews({ tab, currentUser }: AdminViewsProps) {
       return <AdminTicketsPanel />;
     case 'admin_logs':
       return <AdminLogsPanel />;
+    case 'admin_api':
+      return <ApiSnippetsPanel />;
   }
 }
 
