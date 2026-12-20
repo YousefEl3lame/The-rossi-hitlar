@@ -34,6 +34,7 @@ export interface QuotaMessageInput {
   maxSessions: number;
   vipExpiresAt: number | null;
   vipAntiAbuseEnabled: boolean;
+  isOwner?: boolean;
   vipImageHourlyRemaining?: number;
   vipImageHourlyLimit?: number;
   vipVideoHourlyRemaining?: number;
@@ -53,6 +54,32 @@ export function buildProgressBar(used: number, limit: number, width = 20): { bar
 }
 
 export function buildQuotaMessage(input: QuotaMessageInput): string {
+  if (input.isOwner) {
+    const cmdLimit = input.commandsLimit ?? 100_000;
+    const imgLimit = input.imagesLimit ?? 500;
+    const vidLimit = input.videosLimit ?? 500;
+    const cmdRemaining = Math.max(0, cmdLimit - input.commandsUsed);
+    const imgRemaining = Math.max(0, imgLimit - input.imagesUsed);
+    const vidRemaining = Math.max(0, vidLimit - input.videosUsed);
+    const { bar, percent } = buildProgressBar(input.commandsUsed, cmdLimit, 20);
+    const status = input.exhaustedReason === 'image' && imgRemaining === 0
+      ? '⛔ انتهت حصة الصور اليومية.'
+      : input.exhaustedReason === 'video' && vidRemaining === 0
+        ? '⛔ انتهت حصة الفيديو اليومية.'
+        : input.exhaustedReason === 'command' || cmdRemaining === 0
+          ? '⛔ انتهت حصة الأوامر اليومية.'
+          : '✅ الحصة متاحة وتتجدد يومياً.';
+    return [
+      '👑 حصتك اليومية — الأونر',
+      `📊 [${bar}] ${percent}%`,
+      `⚡ الأوامر: ${input.commandsUsed.toLocaleString('en-US')} / ${cmdLimit.toLocaleString('en-US')} (متبقي ${cmdRemaining.toLocaleString('en-US')})`,
+      `🎨 الصور: ${input.imagesUsed} / ${imgLimit} (متبقي ${imgRemaining})`,
+      `🎬 الفيديوهات: ${input.videosUsed} / ${vidLimit} (متبقي ${vidRemaining})`,
+      status,
+      '🔄 يتم تجديد الحصص يومياً.',
+    ].join('\n');
+  }
+
   if (input.plan === 'vip') {
     const expiry = input.vipExpiresAt ? formatCairoDateTime(input.vipExpiresAt) : 'مفعل';
     const lines = [
