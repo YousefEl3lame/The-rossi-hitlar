@@ -2130,11 +2130,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "🔍 أمر .تست مخصص لجروبات واتساب فقط.";
         break;
       }
-      const senderJid = (ctx.senderJid || "").replace(/:\\d+(?=@)/, "");
-      const adminJids = (ctx.groupAdminJids || []).map((jid) => jid.replace(/:\\d+(?=@)/, ""));
-      const participantCount = (ctx.groupParticipants || []).length;
+      const senderJid = (ctx.senderJid || "").replace(/:\d+(?=@)/, "");
+      const adminJids = (ctx.groupAdminJids || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
+      const participantCount = ctx.groupParticipantCount ?? (ctx.groupParticipants || []).length;
       const adminMentions = adminJids.length
-        ? adminJids.map((jid) => `│   👑 @${jid.split("@")[0]} `).join("\\n")
+        ? adminJids.map((jid) => `│   👑 @${jid.split("@")[0]}`).join("\n")
         : "│   لا يوجد مشرفون ظاهرون.";
       const ownerFlag = isWhatsappOwnerPhone(ctx.senderPhone);
       replyMentions = senderJid ? [senderJid, ...adminJids] : adminJids;
@@ -2153,7 +2153,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         adminMentions,
         "│",
         "╰─────────────────────",
-      ].join("\\n");
+      ].join("\n");
       break;
     }
 
