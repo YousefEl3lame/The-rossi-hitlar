@@ -271,4 +271,19 @@ export const api = {
       systemLogs: Array<Record<string, unknown>>;
       rateLimitEvents: Array<Record<string, unknown>>;
     }>('/api/admin/logs'),
+
+  // Owner-only API snippet library
+  getApiSnippets: () => request<{ snippets: Array<{ id: string; title: string; language: string; code: string; created_at: number; updated_at: number; active_shares: number }> }>('/api/admin/api-snippets'),
+  createApiSnippet: (payload: { title: string; language: string; code: string }) =>
+    request<{ id: string }>('/api/admin/api-snippets', { method: 'POST', body: JSON.stringify(payload) }),
+  updateApiSnippet: (id: string, payload: { title?: string; language?: string; code?: string }) =>
+    request<{ ok: boolean }>(`/api/admin/api-snippets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteApiSnippet: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/api-snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  shareApiSnippet: (id: string, payload: { visibility: 'public' | 'private'; recipientUsername?: string; expiresInDays?: number | null }) =>
+    request<{ url: string; token: string; expiresAt: number | null }>(`/api/admin/api-snippets/${encodeURIComponent(id)}/share`, { method: 'POST', body: JSON.stringify(payload) }),
+  getApiShares: () => request<{ shares: Array<{ id: string; snippet_id: string; visibility: string; recipient_username: string | null; expires_at: number | null; is_active: number; created_at: number; title: string }> }>('/api/admin/api-shares'),
+  revokeApiShare: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/api-shares/${encodeURIComponent(id)}/revoke`, { method: 'POST' }),
+
 };
