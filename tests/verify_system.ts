@@ -2390,6 +2390,32 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.match(date.reply, /الهجري/);
     },
   ],
+  [
+    '34. Group warning query and single-warning removal update persistent warning counts',
+    async () => {
+      const base = {
+        userId: 'own_1',
+        channel: 'whatsapp' as const,
+        chatJid: '120363000000000001@g.us',
+        isGroup: true,
+        isGroupAdmin: true,
+        isBotGroupAdmin: true,
+        skipRateWindow: true,
+        groupParticipants: ['201000000001@s.whatsapp.net', '201000000002@s.whatsapp.net'],
+        senderJid: '201000000001@s.whatsapp.net',
+        mentionedJids: ['201000000002@s.whatsapp.net'],
+      };
+      const warn = await executeBotCommand({ ...base, text: '.حذر @201000000002' });
+      assert.equal(warn.allowed, true);
+      const list = await executeBotCommand({ ...base, text: '.انذارات @201000000002' });
+      assert.match(list.reply, /1\\/3/);
+      const remove = await executeBotCommand({ ...base, text: '.ازالة_انذار @201000000002' });
+      assert.match(remove.reply, /0\\/3/);
+      const cleared = getDb().prepare('SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?')
+        .get(base.chatJid, base.mentionedJids[0]);
+      assert.equal(cleared, undefined);
+    },
+  ],
 ];
 
 async function run() {
