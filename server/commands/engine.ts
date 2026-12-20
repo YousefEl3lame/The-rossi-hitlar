@@ -107,6 +107,7 @@ export interface CommandContext {
   chatJid?: string;
   isGroup?: boolean;
   isGroupAdmin?: boolean;
+  isBotGroupAdmin?: boolean;
   isFromMe?: boolean;
   hasMedia?: boolean;
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
@@ -1367,6 +1368,55 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       };
       reply = messages[def.name];
       if (ctx.channel === 'whatsapp') chargeQuota = false;
+      break;
+    }
+
+    case 'كتم':
+    case 'فك_كتم': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ أمرا .كتم و.فك_كتم يعملان داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لاستخدام الأمر.';
+        break;
+      }
+      if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = '⚠️ لازم ترفع البوت مشرفًا أولًا حتى يقدر يحذف رسائل العضو المكتوم.';
+        break;
+      }
+      const rawTarget = ctx.mentionedJids?.[0];
+      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
+      if (!target || !(ctx.groupParticipants || []).includes(target)) {
+        commandAllowed = false;
+        reply = '⚠️ منشن العضو أو رد على رسالته. مثال: .كتم @الشخص';
+        break;
+      }
+      if (target === ctx.senderJid) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكنك كتم نفسك.';
+        break;
+      }
+      if (def.name === 'كتم') {
+        db.prepare(
+          `INSERT INTO whatsapp_group_mutes (group_jid, member_jid, muted_by, created_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(group_jid, member_jid) DO UPDATE SET muted_by = excluded.muted_by, created_at = excluded.created_at`,
+        ).run(ctx.chatJid || '', target, ctx.senderJid || user.id, nowMs);
+        reply = `🔇 تم كتم @${target.split('@')[0].split(':')[0]} بنجاح.\\nأي رسالة جديدة منه في الجروب هيحذفها البوت تلقائيًا.`;
+      } else {
+        const result = db.prepare(
+          'DELETE FROM whatsapp_group_mutes WHERE group_jid = ? AND member_jid = ?',
+        ).run(ctx.chatJid || '', target);
+        reply = result.changes
+          ? `🔊 تم فك الكتم عن @${target.split('@')[0].split(':')[0]} بنجاح. يقدر يرسل رسائل تاني.`
+          : 'ℹ️ العضو ده مش مكتوم حاليًا.';
+      }
+      replyMentions = [target];
       break;
     }
 
