@@ -373,6 +373,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
   // Execute command logic BEFORE charging quota (so AI/service failures never burn quota)
   let reply = '';
+  let replyMentions: string[] | undefined;
   let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
@@ -1356,6 +1357,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       const target = candidates[Math.floor(Math.random() * candidates.length)];
       const tag = `@${target.split('@')[0].split(':')[0]}`;
+      replyMentions = [target];
       const percentage = Math.floor(Math.random() * 100) + 1;
       const messages: Record<string, string> = {
         بيحبني: `❤️ تقرير ROSSI & HITLAR\\n\\n${tag} طلع بيحبك بنسبة *${percentage}%*\\nواضح إن في مشاعر مستخبية! 💗`,
@@ -1663,6 +1665,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     commandName: def.name,
     costType: chargeQuota ? def.costType : 'none',
     reply,
+    mentionedJids: replyMentions,
     quotaSnapshot,
   };
 }
