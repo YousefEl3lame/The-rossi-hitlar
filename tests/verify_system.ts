@@ -1049,15 +1049,15 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    '24. WhatsApp owners (01140554100 & 01123785198) have unlimited commands in all categories',
+    '24. WhatsApp owners have 100000 commands, 500 images, and 500 videos per day',
     async () => {
       // Exhaust usr_a's free quota completely first (and even force plan=free)
       db.prepare(`UPDATE users SET plan = 'free', vip_expires_at = NULL WHERE id = 'usr_a'`).run();
       const today = getCairoDateString();
       db.prepare(
         `INSERT INTO daily_quotas (user_id, quota_date, commands_used, images_used, videos_used, updated_at)
-         VALUES ('usr_a', ?, 999, 999, 999, ?)
-         ON CONFLICT(user_id, quota_date) DO UPDATE SET commands_used = 999, images_used = 999, videos_used = 999`,
+         VALUES ('usr_a', ?, 999, 0, 0, ?)
+         ON CONFLICT(user_id, quota_date) DO UPDATE SET commands_used = 999, images_used = 0, videos_used = 0`,
       ).run(today, Date.now());
 
       // Regular non-owner client is blocked on exhausted quota
@@ -1069,7 +1069,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       });
       assert.equal(clientBlocked.allowed, false);
 
-      // WhatsApp Owner 01140554100 has unlimited commands across command, image, video, group, and owner tools (even in burst)
+      // Owner commands are counted against the 100,000 daily command allowance.
       for (let i = 0; i < 40; i += 1) {
         const res = await executeBotCommand({
           userId: 'usr_a',
@@ -1116,7 +1116,8 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         channel: 'whatsapp',
       });
       assert.equal(quotaOwner.allowed, true);
-      assert.ok(quotaOwner.reply.includes('غير محدودة'));
+      assert.ok(quotaOwner.reply.includes('100,000'));
+      assert.ok(quotaOwner.reply.includes('500'));
     },
   ],
   [
