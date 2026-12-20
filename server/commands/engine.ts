@@ -623,9 +623,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
     case "حصتي":
       chargeQuota = false;
-      reply = isUnlimitedOwner
-        ? "👑 وضع الأونر — استخدام غير محدود للأوامر والصور والفيديو والذكاء الاصطناعي والتحميلات على كل المنصات."
-        : getUserQuotaSnapshot(user.id, nowMs).formattedMessage;
+      reply = getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner).formattedMessage;
       break;
 
     case "vip":
