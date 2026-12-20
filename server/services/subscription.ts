@@ -445,16 +445,26 @@ export function getUserQuotaSnapshot(
   const imgHour = peekSlidingWindow(`vip:img:${user.id}`, settings.vipImagePerHourGuard, 3_600_000, nowMs);
   const vidHour = peekSlidingWindow(`vip:vid:${user.id}`, settings.vipVideoPerHourGuard, 3_600_000, nowMs);
 
-  const isVip = user.plan === 'vip';
-  const commandsLimit = isVip
-    ? null
-    : (user.custom_command_limit ?? settings.freeDailyCommandLimit);
-  const imagesLimit = isVip
-    ? null
-    : (user.custom_image_limit ?? settings.freeDailyImageLimit);
-  const videosLimit = isVip
-    ? null
-    : (user.custom_video_limit ?? settings.freeDailyVideoLimit);
+  const isOwner =
+    user.role === 'owner' ||
+    isWhatsappOwnerPhone(user.phone) ||
+    isTelegramOwnerPhone(user.phone);
+  const isVip = user.plan === 'vip' && !isOwner;
+  const commandsLimit = isOwner
+    ? 100_000
+    : isVip
+      ? null
+      : (user.custom_command_limit ?? settings.freeDailyCommandLimit);
+  const imagesLimit = isOwner
+    ? 500
+    : isVip
+      ? null
+      : (user.custom_image_limit ?? settings.freeDailyImageLimit);
+  const videosLimit = isOwner
+    ? 500
+    : isVip
+      ? null
+      : (user.custom_video_limit ?? settings.freeDailyVideoLimit);
 
   const { bar, percent } =
     commandsLimit !== null
@@ -473,6 +483,7 @@ export function getUserQuotaSnapshot(
     maxSessions,
     vipExpiresAt: user.vip_expires_at,
     vipAntiAbuseEnabled: settings.vipAntiAbuseProtection,
+    isOwner,
     vipImageHourlyLimit: settings.vipImagePerHourGuard,
     vipImageHourlyRemaining: imgHour.remaining,
     vipVideoHourlyLimit: settings.vipVideoPerHourGuard,
@@ -528,14 +539,40 @@ export function preCheckQuotaAndAbuse(
       message: `🚫 هذا الحساب محظور من استخدام الخدمة.${user.ban_reason ? `\nالسبب: ${user.ban_reason}` : ''}`,
     };
   }
-  if (
-    costType === 'none' ||
-    options?.bypassQuotaAndRate ||
-    user.role === 'owner' ||
-    isWhatsappOwnerPhone(user.phone)
-  ) {
+  if (costType === 'none') {
     return { ok: true, user };
   }
+
+  const isOwner =
+    user.role === 'owner' ||
+    isWhatsappOwnerPhone(user.phone) ||
+    isTelegramOwnerPhone(user.phone);
+  if (isOwner) {
+    const snap = getUserQuotaSnapshot(user.id, nowMs);
+    if (snap.commandsRemaining !== null && snap.commandsRemaining <= 0) {
+      return {
+        ok: false,
+        code: 'quota_exhausted',
+        message: getUserQuotaSnapshot(user.id, nowMs, 'command').formattedMessage,
+      };
+    }
+    if (costType === 'image' && snap.imagesRemaining !== null && snap.imagesRemaining <= 0) {
+      return {
+        ok: false,
+        code: 'quota_exhausted',
+        message: getUserQuotaSnapshot(user.id, nowMs, 'image').formattedMessage,
+      };
+    }
+    if (costType === 'video' && snap.videosRemaining !== null && snap.videosRemaining <= 0) {
+      return {
+        ok: false,
+        code: 'quota_exhausted',
+        message: getUserQuotaSnapshot(user.id, nowMs, 'video').formattedMessage,
+      };
+    }
+    return { ok: true, user };
+  }
+  if (options?.bypassQuotaAndRate) return { ok: true, user };
 
   const settings = getEffectiveSettings();
 
@@ -644,11 +681,15 @@ export function commitQuotaConsumption(
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
     if (!user) return { ok: false, reason: 'command' };
 
-    const isUnlimitedOwner =
-      bypassLimits || user.role === 'owner' || isWhatsappOwnerPhone(user.phone);
+    const isOwner =
+      bypassLimits ||
+      user.role === 'owner' ||
+      isWhatsappOwnerPhone(user.phone) ||
+      isTelegramOwnerPhone(user.phone);
     const isVip =
-      isUnlimitedOwner ||
-      (user.plan === 'vip' && (user.vip_expires_at === null || user.vip_expires_at > nowMs));
+      !isOwner &&
+      user.plan === 'vip' &&
+      (user.vip_expires_at === null || user.vip_expires_at > nowMs);
     db.prepare(
       `INSERT OR IGNORE INTO daily_quotas (user_id, quota_date, commands_used, images_used, videos_used, updated_at)
        VALUES (?, ?, 0, 0, 0, ?)`,
@@ -658,7 +699,11 @@ export function commitQuotaConsumption(
       .prepare(`SELECT commands_used, images_used, videos_used FROM daily_quotas WHERE user_id = ? AND quota_date = ?`)
       .get(user.id, quotaDate) as { commands_used: number; images_used: number; videos_used: number };
 
-    if (!isVip) {
+    if (isOwner) {
+      if (row.commands_used >= 100_000) return { ok: false, reason: 'command' };
+      if (costType === 'image' && row.images_used >= 500) return { ok: false, reason: 'image' };
+      if (costType === 'video' && row.videos_used >= 500) return { ok: false, reason: 'video' };
+    } else if (!isVip) {
       const cmdLimit = user.custom_command_limit ?? settings.freeDailyCommandLimit;
       const imgLimit = user.custom_image_limit ?? settings.freeDailyImageLimit;
       const vidLimit = user.custom_video_limit ?? settings.freeDailyVideoLimit;
@@ -666,7 +711,7 @@ export function commitQuotaConsumption(
       if (row.commands_used >= cmdLimit) return { ok: false, reason: 'command' };
       if (costType === 'image' && row.images_used >= imgLimit) return { ok: false, reason: 'image' };
       if (costType === 'video' && row.videos_used >= vidLimit) return { ok: false, reason: 'video' };
-    } else if (!isUnlimitedOwner && settings.vipAntiAbuseProtection && !skipRateWindow) {
+    } else if (settings.vipAntiAbuseProtection && !skipRateWindow) {
       const cmdRes = consumeSlidingWindow({
         bucketKey: `vip:cmd:${user.id}`,
         limit: settings.vipRateLimitPerMin,
