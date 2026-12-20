@@ -788,7 +788,7 @@ export function commitQuotaConsumption(
     };
   }
 
-  return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs, undefined, isOwner) };
+  return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs, undefined, ownerForSnapshot) };
 }
 
 export function createPaymentRequest(params: {
