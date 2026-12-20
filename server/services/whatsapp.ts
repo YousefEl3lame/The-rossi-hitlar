@@ -115,6 +115,7 @@ type CommandExecutor = (ctx: {
   chatJid: string;
   isGroup: boolean;
   isGroupAdmin: boolean;
+  isBotGroupAdmin: boolean;
   isFromMe: boolean;
   hasMedia?: boolean;
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
@@ -956,6 +957,26 @@ export async function startWhatsappSocket(
             ? sessionNow.connected_phone
             : extractedFromJid || (msg.key.fromMe ? sessionNow.connected_phone || '' : '');
 
+        // Enforce persistent WhatsApp group mutes: delete every new message from muted members.
+        if (isGroup && !msg.key.fromMe && senderJid) {
+          const muted = db.prepare(
+            'SELECT 1 FROM whatsapp_group_mutes WHERE group_jid = ? AND member_jid = ?',
+          ).get(remoteJid, senderJid);
+          if (muted) {
+            try {
+              await sock.sendMessage(remoteJid, { delete: msg.key });
+            } catch (err) {
+              writeSystemLog('warn', 'whatsapp-mute', 'Failed to delete a muted member message; check bot admin permissions.', {
+                sessionId,
+                groupJid: remoteJid,
+                memberJid: senderJid,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+            continue;
+          }
+        }
+
         const extContextInfo = (
           unwrapped?.extendedTextMessage as
             | { contextInfo?: { mentionedJid?: string[]; participant?: string } }
@@ -1051,6 +1072,7 @@ export async function startWhatsappSocket(
 
         try {
           let isGroupAdmin = false;
+          let isBotGroupAdmin = false;
           let groupParticipants: string[] = [];
           if (isGroup) {
             try {
@@ -1058,11 +1080,13 @@ export async function startWhatsappSocket(
               const participant = meta.participants.find((p) => jidNormalizedUser(p.id) === senderJid);
               isGroupAdmin = Boolean(participant?.admin);
               const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
+              isBotGroupAdmin = Boolean(meta.participants.find((p) => jidNormalizedUser(p.id) === botJid)?.admin);
               groupParticipants = meta.participants
                 .map((p) => jidNormalizedUser(p.id))
                 .filter((jid) => Boolean(jid) && jid !== botJid);
             } catch {
               isGroupAdmin = false;
+              isBotGroupAdmin = false;
             }
           }
 
@@ -1089,6 +1113,7 @@ export async function startWhatsappSocket(
             chatJid: remoteJid,
             isGroup,
             isGroupAdmin,
+            isBotGroupAdmin,
             isFromMe: Boolean(msg.key.fromMe),
             hasMedia: Boolean(audioStickerTarget || mediaTarget),
             mediaType: audioStickerTarget ? audioStickerTarget.mediaType : mediaTarget?.mediaType,
