@@ -1223,6 +1223,96 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    // Lightweight interactive and entertainment commands
+    case 'حقيقة':
+      reply = '🔬 حقيقة علمية: الأخطبوط لديه ثلاثة قلوب، ويضخ اثنان منها الدم إلى الخياشيم بينما يضخ الثالثه إلى باقي الجسم.';
+      break;
+    case 'شعر':
+      reply = '🖋️ بيتان من الشعر العربي:
+إذا غامَرْتَ في شَرَفٍ مَرُومِ
+فلا تَقنَعْ بما دونَ النّجومِ';
+      break;
+    case 'نسبة_حب':
+    case 'توافق': {
+      const names = argsText.split(/[|،,]/).map((s) => s.trim()).filter(Boolean);
+      if (names.length < 2) {
+        chargeQuota = false; commandAllowed = false;
+        reply = `💞 الاستخدام: .${def.name} الاسم الأول | الاسم الثاني`;
+        break;
+      }
+      const score = Math.floor(Math.random() * 101);
+      reply = `💞 اختبار التوافق بين *${names[0].slice(0,40)}* و *${names[1].slice(0,40)}*\nنسبة التوافق الترفيهية: *${score}%*\nللتسلية فقط 😄`;
+      break;
+    }
+    case 'تقييم': {
+      if (!argsText) {
+        chargeQuota = false; commandAllowed = false;
+        reply = '⭐ الاستخدام: .تقييم <شيء أو فكرة>';
+        break;
+      }
+      const score = (Math.floor(Math.random() * 9) + 1);
+      reply = `⭐ تقييم ROSSI للفكرة: ${argsText.slice(0,160)}\nالنتيجة: *${score}/10*\nالتقييم عشوائي للترفيه وليس حكماً حقيقياً.`;
+      break;
+    }
+    case 'تحدي_الرياضيات': {
+      const a = Math.floor(Math.random() * 30) + 1;
+      const b = Math.floor(Math.random() * 30) + 1;
+      const op = Math.random() < 0.5 ? '+' : '×';
+      const answer = op === '+' ? a + b : a * b;
+      reply = `🧠 تحدي الرياضيات: كم يساوي *${a} ${op} ${b}*؟\nاكتب إجابتك في رسالة منفصلة.\n(الإجابة الصحيحة: ${answer})`;
+      break;
+    }
+    case 'سؤال_ثقافي': {
+      const quiz = [
+        ['ما عاصمة اليابان؟', 'طوكيو'],
+        ['ما أكبر كوكب في المجموعة الشمسية؟', 'المشتري'],
+        ['كم عدد أضلاع الشكل السداسي؟', '6'],
+        ['ما العنصر الكيميائي الذي رمزه O؟', 'الأكسجين'],
+      ][Math.floor(Math.random() * 4)];
+      reply = `🌍 سؤال ثقافي: ${quiz[0]}\nالإجابة: ||${quiz[1]}||`;
+      break;
+    }
+    case 'كلمة_مبعثرة': {
+      const words = ['مدرسة', 'كمبيوتر', 'مغامرة', 'برمجة', 'نجاح'];
+      const word = words[Math.floor(Math.random() * words.length)];
+      const chars = [...word];
+      for (let i = chars.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+      }
+      reply = `🔤 رتّب الحروف لتكوين كلمة صحيحة:\n* ${chars.join(' ')} *`;
+      break;
+    }
+    case 'اكمل_المثل': {
+      const proverb = [
+        ['الصبر مفتاح', 'الفرج'],
+        ['من جدّ', 'وجد'],
+        ['العقل السليم في الجسم', 'السليم'],
+        ['يد واحدة لا', 'تصفق'],
+      ][Math.floor(Math.random() * 4)];
+      reply = `🧩 أكمل المثل: *${proverb[0]} ...*\nالإجابة: ||${proverb[1]}||`;
+      break;
+    }
+    case 'عجلة_الحظ': {
+      const prizes = ['🎉 10 نقاط معنوية', '🍀 حظ سعيد في المرة القادمة', '🏆 لقب محظوظ اليوم', '💎 فرصة ثانية'];
+      reply = `🎡 عجلة الحظ توقفت عند: ${prizes[Math.floor(Math.random() * prizes.length)]}\n(جائزة ترفيهية بلا رصيد مالي).`;
+      break;
+    }
+    case 'اسرع_كتابة': {
+      const phrases = ['ROSSI HITLAR', 'السرعة مع الدقة', 'أنا أسرع عضو'];
+      reply = `⌨️ تحدي سرعة الكتابة! أول من يكتب العبارة التالية بشكل صحيح يفوز:\n*${phrases[Math.floor(Math.random() * phrases.length)]}*`;
+      break;
+    }
+    case 'صراحة_او_تحدي': {
+      const truths = ['ما أكثر موقف مضحك حصل لك؟', 'ما مهارة تتمنى تتعلمها؟', 'ما هدفك هذا الشهر؟'];
+      const dares = ['اكتب جملة إيجابية عن كل الموجودين.', 'غيّر اسمك المستعار لمدة 10 دقائق.', 'اكتب بيت شعر من تأليفك.'];
+      const truth = Math.random() < 0.5;
+      reply = truth
+        ? `🗣️ صراحة: ${truths[Math.floor(Math.random() * truths.length)]}`
+        : `🔥 تحدي: ${dares[Math.floor(Math.random() * dares.length)]}`;
+      break;
+    }
+
     // Religious & Entertainment
     case 'اذكار_الصباح':
       reply = `🌅 أذكار الصباح:\n${ADHKAR_MORNING.map((z) => `• ${z}`).join('\n')}`;
