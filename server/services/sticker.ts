@@ -138,10 +138,10 @@ export function isStickerOwner(params: {
   isFromMe?: boolean;
   channel: 'whatsapp' | 'telegram' | 'web';
 }): boolean {
-  return (
-    params.userRole === 'owner' ||
-    isWhatsappOwnerPhone(params.senderPhone)
-  );
+  if (params.channel === 'whatsapp') {
+    return isWhatsappOwnerPhone(params.senderPhone);
+  }
+  return params.userRole === 'owner';
 }
 
 export function getStickerMaxDurationSeconds(isOwner: boolean): number {
