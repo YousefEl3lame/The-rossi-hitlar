@@ -712,9 +712,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 8",
       ).all() as Array<{ level: string; source: string; message: string; created_at: number }>;
       reply = rows.length
-        ? '🧾 *آخر تنبيهات وأخطاء السيرفر*\\n' + rows.map((r) =>
+        ? '🧾 *آخر تنبيهات وأخطاء السيرفر*\n' + rows.map((r) =>
             `• [${r.level.toUpperCase()}] ${r.source}: ${r.message.slice(0, 180)} — ${formatCairoDateTime(r.created_at)}`,
-          ).join('\\n')
+          ).join('\n')
         : '✅ لا توجد أخطاء أو تحذيرات مسجلة حاليًا.';
       break;
     }
@@ -733,7 +733,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         `• وقت التشغيل: ${hours}س ${minutes}د`,
         `• الذاكرة المستخدمة: ${(mem.rss / 1024 / 1024).toFixed(1)} MB`,
         `• جلسات واتساب المتصلة: ${connected}/${total}`,
-      ].join('\\n');
+      ].join('\n');
       break;
     }
     case 'نسخ_احتياطي': {
@@ -743,7 +743,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const sessionsCount = (db.prepare('SELECT COUNT(*) AS c FROM whatsapp_sessions').get() as { c: number }).c;
       const integrity = db.pragma('quick_check') as Array<{ quick_check?: string }>;
       const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === 'ok');
-      reply = `💾 حالة قاعدة البيانات: ${healthy ? 'سليمة' : 'تحتاج مراجعة'}\\n👥 المستخدمون: ${usersCount}\\n📱 جلسات واتساب المسجلة: ${sessionsCount}\\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
+      reply = `💾 حالة قاعدة البيانات: ${healthy ? 'سليمة' : 'تحتاج مراجعة'}\n👥 المستخدمون: ${usersCount}\n📱 جلسات واتساب المسجلة: ${sessionsCount}\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
       if (!healthy) commandAllowed = false;
       break;
     }
@@ -756,7 +756,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const sessionsCount = (db.prepare('SELECT COUNT(*) AS c FROM whatsapp_sessions').get() as { c: number }).c;
       const connected = (db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status = 'connected'").get() as { c: number }).c;
       const errors = (db.prepare("SELECT COUNT(*) AS c FROM system_logs WHERE level = 'error' AND created_at >= ?").get(nowMs - 24 * 60 * 60 * 1000) as { c: number }).c;
-      reply = `🩺 *فحص النظام*\\n• SQLite: ${healthy ? 'سليم' : 'فشل الفحص'}\\n• المستخدمون: ${usersCount}\\n• جلسات واتساب: ${connected}/${sessionsCount} متصلة\\n• أخطاء آخر 24 ساعة: ${errors}`;
+      reply = `🩺 *فحص النظام*\n• SQLite: ${healthy ? 'سليم' : 'فشل الفحص'}\n• المستخدمون: ${usersCount}\n• جلسات واتساب: ${connected}/${sessionsCount} متصلة\n• أخطاء آخر 24 ساعة: ${errors}`;
       if (!healthy) commandAllowed = false;
       break;
     }
@@ -767,9 +767,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         'SELECT bucket, scope, detail, created_at FROM rate_limit_events ORDER BY created_at DESC LIMIT 8',
       ).all() as Array<{ bucket: string; scope: string; detail: string; created_at: number }>;
       reply = events.length
-        ? '🛡️ *آخر أحداث الحماية وتحديد المعدل*\\n' + events.map((r) =>
+        ? '🛡️ *آخر أحداث الحماية وتحديد المعدل*\n' + events.map((r) =>
             `• ${r.bucket} — ${r.scope}: ${r.detail.slice(0, 100)} — ${formatCairoDateTime(r.created_at)}`,
-          ).join('\\n')
+          ).join('\n')
         : '✅ لا توجد أحداث حماية مسجلة مؤخرًا.';
       break;
     }
@@ -780,9 +780,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "SELECT display_name, phone, vip_expires_at FROM users WHERE plan = 'vip' AND vip_expires_at > ? ORDER BY vip_expires_at ASC LIMIT 30",
       ).all(nowMs) as Array<{ display_name: string; phone: string | null; vip_expires_at: number }>;
       reply = rows.length
-        ? '💎 *مشتركو VIP النشطون*\\n' + rows.map((r, i) =>
+        ? '💎 *مشتركو VIP النشطون*\n' + rows.map((r, i) =>
             `${i + 1}. ${r.display_name} — ${formatPhoneDisplay(r.phone)} — ينتهي ${formatCairoDateTime(r.vip_expires_at)}`,
-          ).join('\\n')
+          ).join('\n')
         : 'لا يوجد مشتركون VIP نشطون حاليًا.';
       break;
     }
@@ -793,9 +793,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "SELECT order_code, user_id, amount_egp, whatsapp_number, created_at FROM payment_requests WHERE status = 'Pending' ORDER BY created_at ASC LIMIT 20",
       ).all() as Array<{ order_code: string; user_id: string; amount_egp: number; whatsapp_number: string | null; created_at: number }>;
       reply = rows.length
-        ? '⏳ *طلبات الدفع المعلقة*\\n' + rows.map((r) =>
+        ? '⏳ *طلبات الدفع المعلقة*\n' + rows.map((r) =>
             `• ${r.order_code} — ${r.amount_egp} ج.م — ${r.whatsapp_number || r.user_id} — ${formatCairoDateTime(r.created_at)}`,
-          ).join('\\n')
+          ).join('\n')
         : '✅ لا توجد طلبات دفع معلقة.';
       break;
     }
