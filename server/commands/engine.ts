@@ -1343,7 +1343,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case 'زوجني': {
       if (ctx.channel === 'whatsapp' && !ctx.isGroup) {
         chargeQuota = false;
-        reply = `${ELITE_BRAND}\\n⚠️ الأوامر العاطفية مخصصة للجروبات فقط.`;
+        reply = `${ELITE_BRAND}\n⚠️ الأوامر العاطفية مخصصة للجروبات فقط.`;
         break;
       }
       const sender = ctx.senderJid || ctx.senderPhone || '';
@@ -1353,7 +1353,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (candidates.length === 0) {
         chargeQuota = false;
         commandAllowed = false;
-        reply = `${ELITE_BRAND}\\n⚠️ مش لاقي أعضاء متاحين للاختيار. لازم يكون في عضو تاني غيرك والبوت.`;
+        reply = `${ELITE_BRAND}\n⚠️ مش لاقي أعضاء متاحين للاختيار. لازم يكون في عضو تاني غيرك والبوت.`;
         break;
       }
       const target = candidates[Math.floor(Math.random() * candidates.length)];
@@ -1361,10 +1361,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       replyMentions = [target];
       const percentage = Math.floor(Math.random() * 100) + 1;
       const messages: Record<string, string> = {
-        بيحبني: `❤️ تقرير ROSSI & HITLAR\\n\\n${tag} طلع بيحبك بنسبة *${percentage}%*\\nواضح إن في مشاعر مستخبية! 💗`,
-        بيكراش: `💘 تقرير الكراش\\n\\n${tag} هو الكراش العشوائي بتاعك بنسبة *${percentage}%*\\nخد بالك، ممكن تكون بداية حكاية! 😍`,
-        بيكرهني: `💔 تقرير الكراهية\\n\\n${tag} طلع بيكرهك بنسبة *${percentage}%*\\nمتاخدهاش جد، دي نتيجة عشوائية للهزار 😂`,
-        زوجني: `💍 قسمة ونصيب ROSSI & HITLAR\\n\\nتم اختيار ${tag} شريك زواجك العشوائي!\\n💞 نسبة التوافق بينكم: *${percentage}%*\\nدي لعبة للتسلية مش أكتر 😂`,
+        بيحبني: `❤️ تقرير ROSSI & HITLAR\n\n${tag} طلع بيحبك بنسبة *${percentage}%*\nواضح إن في مشاعر مستخبية! 💗`,
+        بيكراش: `💘 تقرير الكراش\n\n${tag} هو الكراش العشوائي بتاعك بنسبة *${percentage}%*\nخد بالك، ممكن تكون بداية حكاية! 😍`,
+        بيكرهني: `💔 تقرير الكراهية\n\n${tag} طلع بيكرهك بنسبة *${percentage}%*\nمتاخدهاش جد، دي نتيجة عشوائية للهزار 😂`,
+        زوجني: `💍 قسمة ونصيب ROSSI & HITLAR\n\nتم اختيار ${tag} شريك زواجك العشوائي!\n💞 نسبة التوافق بينكم: *${percentage}%*\nدي لعبة للتسلية مش أكتر 😂`,
       };
       reply = messages[def.name];
       if (ctx.channel === 'whatsapp') chargeQuota = false;
@@ -1390,7 +1390,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         break;
       }
       const rawTarget = ctx.mentionedJids?.[0];
-      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
+      const target = rawTarget ? rawTarget.replace(/:\d+(?=@)/, '') : undefined;
       if (!target || !(ctx.groupParticipants || []).includes(target)) {
         commandAllowed = false;
         reply = '⚠️ منشن العضو أو رد على رسالته. مثال: .كتم @الشخص';
@@ -1407,7 +1407,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
            VALUES (?, ?, ?, ?)
            ON CONFLICT(group_jid, member_jid) DO UPDATE SET muted_by = excluded.muted_by, created_at = excluded.created_at`,
         ).run(ctx.chatJid || '', target, ctx.senderJid || user.id, nowMs);
-        reply = `🔇 تم كتم @${target.split('@')[0].split(':')[0]} بنجاح.\\nأي رسالة جديدة منه في الجروب هيحذفها البوت تلقائيًا.`;
+        reply = `🔇 تم كتم @${target.split('@')[0].split(':')[0]} بنجاح.\nأي رسالة جديدة منه في الجروب هيحذفها البوت تلقائيًا.`;
       } else {
         const result = db.prepare(
           'DELETE FROM whatsapp_group_mutes WHERE group_jid = ? AND member_jid = ?',
