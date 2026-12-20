@@ -670,8 +670,14 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(ownerDenied.allowed, false);
       assert.ok(ownerDenied.reply.includes('30'));
 
+      // Build the silent-video fixture explicitly; later audio-sticker tests reuse it.
+      const silentVideoPath = path.join(tmpDir, 'sample18.mp4');
+      await execFileAsync('ffmpeg', [
+        '-y', '-f', 'lavfi', '-i', 'color=c=black:s=128x128:d=3',
+        '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', silentVideoPath,
+      ]);
       // Silent video is rejected cleanly
-      const silentVid = fs.readFileSync(path.join(tmpDir, 'sample18.mp4'));
+      const silentVid = fs.readFileSync(silentVideoPath);
       const silentRes = await convertMediaToAudioSticker({
         visualBuffer: silentVid,
         visualType: 'video',
@@ -2391,7 +2397,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.match(unit.reply, /5000/);
       const percentage = await executeBotCommand({ userId: 'own_1', text: '.نسبة_مئوية 25 من 200', channel: 'web', skipRateWindow: true });
       assert.equal(percentage.allowed, true);
-      assert.match(percentage.reply, /12\\.50%/);
+      assert.match(percentage.reply, /12\.50%/);
       const date = await executeBotCommand({ userId: 'own_1', text: '.تحويل_تاريخ 2026-12-20', channel: 'web', skipRateWindow: true });
       assert.equal(date.allowed, true);
       assert.match(date.reply, /الميلادي/);
