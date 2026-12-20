@@ -412,7 +412,6 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = '⏳ جاري عمل منشن لأعضاء المجموعة...';
       break;
     }
-    case 'رفع':
     case 'انذارات':
     case 'ازالة_انذار': {
       chargeQuota = false;
@@ -462,6 +461,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case 'رفع':
     case 'رفع-مشرف':
     case 'تنزيل':
     case 'نزل-مشرف': {
