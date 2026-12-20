@@ -189,7 +189,7 @@ export default function App() {
           {isAdmin && (
             <>
               <div className="px-2 pb-1 pt-4 text-[11px] font-black text-[#111111]">لوحة المطور والمالك</div>
-              {adminNav.map((item) => {
+              {adminNav.filter((item) => item.id !== 'admin_api' || user.role === 'owner').map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
                 return (
