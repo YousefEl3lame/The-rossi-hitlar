@@ -1867,7 +1867,7 @@ export function createApiRouter(): express.Router {
       'INSERT INTO api_snippet_shares (id, snippet_id, token_hash, visibility, recipient_username, expires_at, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
     ).run(generateId('share'), req.params.id, sha256(token), parsed.data.visibility,
       parsed.data.visibility === 'private' ? parsed.data.recipientUsername!.toLowerCase() : null, expiresAt, now);
-    const base = getEnvConfig().appUrl || '';
+    const base = getEnvConfig().appUrl || `${req.protocol}://${req.get('host')}`;
     res.status(201).json({ url: `${base}/api/share/${token}`, token, expiresAt });
   });
 
