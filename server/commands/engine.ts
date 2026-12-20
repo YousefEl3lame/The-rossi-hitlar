@@ -501,6 +501,23 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = `👑 مطورو ${BRAND_NAME}:\n• يوسف بيه — ${settings.ownerContactPhone}\n• معتز بيه — فريق التطوير الرسمي`;
       break;
 
+    case 'المطور':
+      chargeQuota = false;
+      reply = [
+        `👑 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹 | 𝐃𝐄𝐕𝐄𝐋𝐎𝐏𝐄𝐑𝐒`,
+        '',
+        '👑 المطور الأول: يوسف بيه',
+        '📱 الرقم: 01140554100',
+        '💬 واتساب: https://wa.me/201140554100',
+        '',
+        '⚜️ المطور الثاني: معتز بيه',
+        '📱 الرقم: 01123785198',
+        '💬 واتساب: https://wa.me/201123785198',
+        '',
+        '╰─『 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹 』',
+      ].join('\\n');
+      break;
+
     case 'إشعاراتي': {
       chargeQuota = false;
       const list = db
