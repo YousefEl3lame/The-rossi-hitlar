@@ -2338,6 +2338,43 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(qAfter.commandsUsed, qBefore.commandsUsed);
     },
   ],
+  [
+    '32. WhatsApp group commands return executable actions and unsupported commands never fake success',
+    async () => {
+      const base = {
+        userId: 'own_1',
+        channel: 'whatsapp' as const,
+        chatJid: '120363000000000000@g.us',
+        isGroup: true,
+        isGroupAdmin: true,
+        isBotGroupAdmin: true,
+        skipRateWindow: true,
+        groupParticipants: ['201000000001@s.whatsapp.net', '201000000002@s.whatsapp.net'],
+        senderJid: '201000000001@s.whatsapp.net',
+      };
+      const tag = await executeBotCommand({ ...base, text: '.منشن' });
+      assert.equal(tag.allowed, true);
+      assert.equal(tag.whatsappAction?.type, 'tagall');
+      assert.equal(tag.whatsappAction?.targetJids?.length, 1);
+
+      const lock = await executeBotCommand({ ...base, text: '.قفل' });
+      assert.equal(lock.allowed, true);
+      assert.equal(lock.whatsappAction?.type, 'lock');
+
+      const promote = await executeBotCommand({
+        ...base,
+        text: '.رفع @201000000002',
+        mentionedJids: ['201000000002@s.whatsapp.net'],
+      });
+      assert.equal(promote.allowed, true);
+      assert.equal(promote.whatsappAction?.type, 'promote');
+
+      const unsupported = await executeBotCommand({ userId: 'own_1', text: '.صورة', channel: 'whatsapp', skipRateWindow: true });
+      assert.equal(unsupported.allowed, false);
+      assert.match(unsupported.reply, /غير مفعّلة بالكامل/);
+      assert.equal(unsupported.costType, 'none');
+    },
+  ],
 ];
 
 async function run() {
