@@ -704,6 +704,127 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
 
+    // Owner diagnostics and account administration
+    case 'سجل_الاخطاء': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const rows = db.prepare(
+        "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 8",
+      ).all() as Array<{ level: string; source: string; message: string; created_at: number }>;
+      reply = rows.length
+        ? '🧾 *آخر تنبيهات وأخطاء السيرفر*\\n' + rows.map((r) =>
+            `• [${r.level.toUpperCase()}] ${r.source}: ${r.message.slice(0, 180)} — ${formatCairoDateTime(r.created_at)}`,
+          ).join('\\n')
+        : '✅ لا توجد أخطاء أو تحذيرات مسجلة حاليًا.';
+      break;
+    }
+    case 'معلومات_السيرفر': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const mem = process.memoryUsage();
+      const connected = (db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status = 'connected'").get() as { c: number }).c;
+      const total = (db.prepare('SELECT COUNT(*) AS c FROM whatsapp_sessions').get() as { c: number }).c;
+      const uptime = Math.floor(process.uptime());
+      const hours = Math.floor(uptime / 3600);
+      const minutes = Math.floor((uptime % 3600) / 60);
+      reply = [
+        '🖥️ *معلومات السيرفر الفعلية*',
+        `• Node.js: ${process.version}`,
+        `• وقت التشغيل: ${hours}س ${minutes}د`,
+        `• الذاكرة المستخدمة: ${(mem.rss / 1024 / 1024).toFixed(1)} MB`,
+        `• جلسات واتساب المتصلة: ${connected}/${total}`,
+      ].join('\\n');
+      break;
+    }
+    case 'نسخ_احتياطي': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const usersCount = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+      const sessionsCount = (db.prepare('SELECT COUNT(*) AS c FROM whatsapp_sessions').get() as { c: number }).c;
+      const integrity = db.pragma('quick_check') as Array<{ quick_check?: string }>;
+      const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === 'ok');
+      reply = `💾 حالة قاعدة البيانات: ${healthy ? 'سليمة' : 'تحتاج مراجعة'}\\n👥 المستخدمون: ${usersCount}\\n📱 جلسات واتساب المسجلة: ${sessionsCount}\\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
+      if (!healthy) commandAllowed = false;
+      break;
+    }
+    case 'فحص_النظام': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const integrity = db.pragma('quick_check') as Array<{ quick_check?: string }>;
+      const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === 'ok');
+      const usersCount = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+      const sessionsCount = (db.prepare('SELECT COUNT(*) AS c FROM whatsapp_sessions').get() as { c: number }).c;
+      const connected = (db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status = 'connected'").get() as { c: number }).c;
+      const errors = (db.prepare("SELECT COUNT(*) AS c FROM system_logs WHERE level = 'error' AND created_at >= ?").get(nowMs - 24 * 60 * 60 * 1000) as { c: number }).c;
+      reply = `🩺 *فحص النظام*\\n• SQLite: ${healthy ? 'سليم' : 'فشل الفحص'}\\n• المستخدمون: ${usersCount}\\n• جلسات واتساب: ${connected}/${sessionsCount} متصلة\\n• أخطاء آخر 24 ساعة: ${errors}`;
+      if (!healthy) commandAllowed = false;
+      break;
+    }
+    case 'تقرير_الامان': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const events = db.prepare(
+        'SELECT bucket, scope, detail, created_at FROM rate_limit_events ORDER BY created_at DESC LIMIT 8',
+      ).all() as Array<{ bucket: string; scope: string; detail: string; created_at: number }>;
+      reply = events.length
+        ? '🛡️ *آخر أحداث الحماية وتحديد المعدل*\\n' + events.map((r) =>
+            `• ${r.bucket} — ${r.scope}: ${r.detail.slice(0, 100)} — ${formatCairoDateTime(r.created_at)}`,
+          ).join('\\n')
+        : '✅ لا توجد أحداث حماية مسجلة مؤخرًا.';
+      break;
+    }
+    case 'المشتركين': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const rows = db.prepare(
+        "SELECT display_name, phone, vip_expires_at FROM users WHERE plan = 'vip' AND vip_expires_at > ? ORDER BY vip_expires_at ASC LIMIT 30",
+      ).all(nowMs) as Array<{ display_name: string; phone: string | null; vip_expires_at: number }>;
+      reply = rows.length
+        ? '💎 *مشتركو VIP النشطون*\\n' + rows.map((r, i) =>
+            `${i + 1}. ${r.display_name} — ${formatPhoneDisplay(r.phone)} — ينتهي ${formatCairoDateTime(r.vip_expires_at)}`,
+          ).join('\\n')
+        : 'لا يوجد مشتركون VIP نشطون حاليًا.';
+      break;
+    }
+    case 'الطلبات_المعلقة': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      const rows = db.prepare(
+        "SELECT order_code, user_id, amount_egp, whatsapp_number, created_at FROM payment_requests WHERE status = 'Pending' ORDER BY created_at ASC LIMIT 20",
+      ).all() as Array<{ order_code: string; user_id: string; amount_egp: number; whatsapp_number: string | null; created_at: number }>;
+      reply = rows.length
+        ? '⏳ *طلبات الدفع المعلقة*\\n' + rows.map((r) =>
+            `• ${r.order_code} — ${r.amount_egp} ج.م — ${r.whatsapp_number || r.user_id} — ${formatCairoDateTime(r.created_at)}`,
+          ).join('\\n')
+        : '✅ لا توجد طلبات دفع معلقة.';
+      break;
+    }
+    case 'حظر_حساب':
+    case 'فك_حظر_حساب': {
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) { commandAllowed = false; reply = '⛔ الأمر مخصص للمالك فقط.'; break; }
+      if (!argsText.trim()) {
+        commandAllowed = false;
+        reply = `الاستخدام: .${def.name} <معرف المستخدم أو البريد أو اسم المستخدم أو الهاتف>`;
+        break;
+      }
+      const key = argsText.trim();
+      const target = db.prepare(
+        'SELECT id, display_name, role, is_banned FROM users WHERE id = ? OR username = ? OR email = ? OR phone = ? LIMIT 1',
+      ).get(key, key, key, key) as { id: string; display_name: string; role: string; is_banned: number } | undefined;
+      if (!target) { commandAllowed = false; reply = '❌ لم يتم العثور على الحساب المطلوب.'; break; }
+      if (target.role === 'owner' || target.id === user.id) {
+        commandAllowed = false; reply = '⛔ لا يمكن حظر حساب المالك أو حسابك الحالي.'; break;
+      }
+      const ban = def.name === 'حظر_حساب';
+      db.prepare('UPDATE users SET is_banned = ?, ban_reason = ?, updated_at = ? WHERE id = ?')
+        .run(ban ? 1 : 0, ban ? 'تم الحظر بواسطة مالك المنصة' : null, nowMs, target.id);
+      reply = ban
+        ? `🚫 تم حظر حساب ${target.display_name} بنجاح.`
+        : `✅ تم فك حظر حساب ${target.display_name} وإعادة تفعيله.`;
+      break;
+    }
+
     // Owner Commands
     case 'احصائيات_المنصة': {
       chargeQuota = false;
