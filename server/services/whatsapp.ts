@@ -1123,6 +1123,34 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
+          if (result.allowed && result.commandName === 'طرد') {
+            const targetJid = mentionedJids[0]?.replace(/:\\d+(?=@)/, '');
+            if (!targetJid) {
+              await sock.sendMessage(remoteJid, { text: '⚠️ منشن العضو أو رد على رسالته لطرده.' }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+              continue;
+            }
+            try {
+              await sock.groupParticipantsUpdate(remoteJid, [targetJid], 'remove');
+              const targetTag = `@${targetJid.split('@')[0].split(':')[0]}`;
+              await sock.sendMessage(
+                remoteJid,
+                { text: `✅ تم طرد ${targetTag} من المجموعة بنجاح.`, mentions: [targetJid] },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر تنفيذ الطرد';
+              await sock.sendMessage(
+                remoteJid,
+                { text: `❌ فشل طرد العضو. تأكد أن البوت مشرف وأن لديه صلاحية إزالة الأعضاء.\\nالتفاصيل: ${detail.slice(0, 180)}` },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (text.trim().toLowerCase() === '.vip' && !isGroup) {
             markUserAwaitingWhatsappProof(sessionNow.user_id);
           }
