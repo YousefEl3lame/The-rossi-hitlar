@@ -679,6 +679,14 @@ export function commitQuotaConsumption(
   const db = getDb();
   const settings = getEffectiveSettings();
   const quotaDate = getCairoDateString(nowMs);
+  // Keep owner identity available after the transaction for the returned quota message.
+  const snapshotUser = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
+  const ownerForSnapshot = Boolean(
+    bypassLimits ||
+    snapshotUser?.role === 'owner' ||
+    isWhatsappOwnerPhone(snapshotUser?.phone) ||
+    isTelegramOwnerPhone(snapshotUser?.phone)
+  );
 
   const txResult = db.transaction((): { ok: true } | { ok: false; reason: 'command' | 'image' | 'video' | 'rate' } => {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
@@ -776,7 +784,7 @@ export function commitQuotaConsumption(
     return {
       ok: false,
       code: 'quota_exhausted',
-      message: getUserQuotaSnapshot(userId, nowMs, txResult.reason, isOwner).formattedMessage,
+      message: getUserQuotaSnapshot(userId, nowMs, txResult.reason, ownerForSnapshot).formattedMessage,
     };
   }
 
