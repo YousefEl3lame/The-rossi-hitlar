@@ -357,7 +357,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   const isOwnerSender =
     isWhatsappOwnerPhone(ctx.senderPhone) || isTelegramOwnerPhone(ctx.senderPhone);
 
-  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs);
+  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs, {
+    isOwner: isOwnerSender,
+  });
   if (!preCheck.ok) {
     return {
       handled: true,
@@ -2695,7 +2697,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       def.costType,
       nowMs,
       ctx.skipRateWindow || isUnlimitedOwner,
-      false,
+      isUnlimitedOwner,
     );
     if (!committed.ok) {
       return {
