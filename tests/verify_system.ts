@@ -2416,6 +2416,25 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(cleared, undefined);
     },
   ],
+  [
+    '35. Entertainment commands return useful content and validate required arguments',
+    async () => {
+      const fact = await executeBotCommand({ userId: 'own_1', text: '.حقيقة', channel: 'web', skipRateWindow: true });
+      assert.equal(fact.allowed, true);
+      assert.match(fact.reply, /حقيقة علمية/);
+      const poem = await executeBotCommand({ userId: 'own_1', text: '.شعر', channel: 'web', skipRateWindow: true });
+      assert.equal(poem.allowed, true);
+      assert.match(poem.reply, /بيتَان|بيتان/);
+      const compat = await executeBotCommand({ userId: 'own_1', text: '.توافق أحمد | سارة', channel: 'web', skipRateWindow: true });
+      assert.equal(compat.allowed, true);
+      assert.match(compat.reply, /نسبة التوافق/);
+      const invalid = await executeBotCommand({ userId: 'own_1', text: '.توافق أحمد', channel: 'web', skipRateWindow: true });
+      assert.equal(invalid.allowed, false);
+      const mathQuiz = await executeBotCommand({ userId: 'own_1', text: '.تحدي_الرياضيات', channel: 'web', skipRateWindow: true });
+      assert.equal(mathQuiz.allowed, true);
+      assert.match(mathQuiz.reply, /تحدي الرياضيات/);
+    },
+  ],
 ];
 
 async function run() {
