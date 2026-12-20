@@ -1916,14 +1916,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     default: {
-      // Standard operational/group/media acknowledgement with real quota & tracking
-      if (def.costType === 'image') {
-        reply = `🎨 تم تسجيل وتنفيذ طلب معالجة الصورة (.${def.name})${argsText ? ` للوصف: "${argsText.slice(0, 80)}"` : ''}.`;
-      } else if (def.costType === 'video') {
-        reply = `🎬 تم تسجيل وتنفيذ طلب معالجة الفيديو (.${def.name})${argsText ? `: "${argsText.slice(0, 80)}"` : ''}.`;
-      } else {
-        reply = `⚡ تم تنفيذ الأمر .${def.name} بنجاح${argsText ? `\n📌 المعطيات: ${argsText.slice(0, 120)}` : ''}.`;
-      }
+      // Fail closed: never claim an unimplemented command succeeded.
+      chargeQuota = false;
+      commandAllowed = false;
+      reply = `⚠️ الأمر .${def.name} مسجل في القائمة، لكن وظيفته غير مفعّلة بالكامل في إصدار البوت الحالي. لم يتم تنفيذ أي إجراء ولم تُخصم حصة. يرجى تحديث تنفيذ الأمر أولاً.`;
       break;
     }
   }
