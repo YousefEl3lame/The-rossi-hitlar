@@ -420,6 +420,7 @@ export function getUserQuotaSnapshot(
   userId: string,
   nowMs: number = Date.now(),
   exhaustedReason?: 'command' | 'image' | 'video' | null,
+  ownerOverride = false,
 ): QuotaSnapshot {
   const user = syncUserExpiry(userId, nowMs);
   if (!user) throw new Error('المستخدم غير موجود.');
@@ -446,6 +447,7 @@ export function getUserQuotaSnapshot(
   const vidHour = peekSlidingWindow(`vip:vid:${user.id}`, settings.vipVideoPerHourGuard, 3_600_000, nowMs);
 
   const isOwner =
+    ownerOverride ||
     user.role === 'owner' ||
     isWhatsappOwnerPhone(user.phone) ||
     isTelegramOwnerPhone(user.phone);
@@ -549,26 +551,26 @@ export function preCheckQuotaAndAbuse(
     isWhatsappOwnerPhone(user.phone) ||
     isTelegramOwnerPhone(user.phone);
   if (isOwner) {
-    const snap = getUserQuotaSnapshot(user.id, nowMs);
+    const snap = getUserQuotaSnapshot(user.id, nowMs, undefined, isOwner);
     if (snap.commandsRemaining !== null && snap.commandsRemaining <= 0) {
       return {
         ok: false,
         code: 'quota_exhausted',
-        message: getUserQuotaSnapshot(user.id, nowMs, 'command').formattedMessage,
+        message: getUserQuotaSnapshot(user.id, nowMs, 'command', isOwner).formattedMessage,
       };
     }
     if (costType === 'image' && snap.imagesRemaining !== null && snap.imagesRemaining <= 0) {
       return {
         ok: false,
         code: 'quota_exhausted',
-        message: getUserQuotaSnapshot(user.id, nowMs, 'image').formattedMessage,
+        message: getUserQuotaSnapshot(user.id, nowMs, 'image', isOwner).formattedMessage,
       };
     }
     if (costType === 'video' && snap.videosRemaining !== null && snap.videosRemaining <= 0) {
       return {
         ok: false,
         code: 'quota_exhausted',
-        message: getUserQuotaSnapshot(user.id, nowMs, 'video').formattedMessage,
+        message: getUserQuotaSnapshot(user.id, nowMs, 'video', isOwner).formattedMessage,
       };
     }
     return { ok: true, user };
@@ -643,21 +645,21 @@ export function preCheckQuotaAndAbuse(
     return {
       ok: false,
       code: 'quota_exhausted',
-      message: getUserQuotaSnapshot(user.id, nowMs, 'command').formattedMessage,
+      message: getUserQuotaSnapshot(user.id, nowMs, 'command', isOwner).formattedMessage,
     };
   }
   if (costType === 'image' && snap.imagesRemaining !== null && snap.imagesRemaining <= 0) {
     return {
       ok: false,
       code: 'quota_exhausted',
-      message: getUserQuotaSnapshot(user.id, nowMs, 'image').formattedMessage,
+      message: getUserQuotaSnapshot(user.id, nowMs, 'image', isOwner).formattedMessage,
     };
   }
   if (costType === 'video' && snap.videosRemaining !== null && snap.videosRemaining <= 0) {
     return {
       ok: false,
       code: 'quota_exhausted',
-      message: getUserQuotaSnapshot(user.id, nowMs, 'video').formattedMessage,
+      message: getUserQuotaSnapshot(user.id, nowMs, 'video', isOwner).formattedMessage,
     };
   }
   return { ok: true, user };
@@ -671,7 +673,7 @@ export function commitQuotaConsumption(
   bypassLimits = false,
 ): { ok: true; snapshot: QuotaSnapshot } | { ok: false; code: 'quota_exhausted' | 'rate_limited'; message: string } {
   if (costType === 'none') {
-    return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs) };
+    return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs, undefined, bypassLimits) };
   }
 
   const db = getDb();
@@ -774,11 +776,11 @@ export function commitQuotaConsumption(
     return {
       ok: false,
       code: 'quota_exhausted',
-      message: getUserQuotaSnapshot(userId, nowMs, txResult.reason).formattedMessage,
+      message: getUserQuotaSnapshot(userId, nowMs, txResult.reason, isOwner).formattedMessage,
     };
   }
 
-  return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs) };
+  return { ok: true, snapshot: getUserQuotaSnapshot(userId, nowMs, undefined, isOwner) };
 }
 
 export function createPaymentRequest(params: {
