@@ -1144,6 +1144,42 @@ export async function startWhatsappSocket(
             continue;
           }
 
+          if (result.allowed && result.groupAdminAction) {
+            try {
+              if (result.groupAdminAction === 'demote_all') {
+                const meta = await sock.groupMetadata(remoteJid);
+                const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id).replace(/:\\d+(?=@)/, '') : '';
+                const senderNorm = senderJid.replace(/:\\d+(?=@)/, '');
+                const targets = meta.participants
+                  .filter((participant) => participant.admin === 'admin')
+                  .map((participant) => jidNormalizedUser(participant.id).replace(/:\\d+(?=@)/, ''))
+                  .filter((jid) => jid && jid !== botJid && jid !== senderNorm);
+                if (!targets.length) {
+                  await sock.sendMessage(remoteJid, { text: 'ℹ️ مفيش مشرفين آخرين أقدر أنزلهم. تم استثناء البوت ومنفذ الأمر.' }, { quoted: msg });
+                } else {
+                  await sock.groupParticipantsUpdate(remoteJid, targets, 'demote');
+                  await sock.sendMessage(remoteJid, { text: `✅ تم إزالة الإشراف عن ${targets.length} مشرف/مشرفين. تم استثناء البوت ومنفذ الأمر.` }, { quoted: msg });
+                }
+              } else {
+                const targetJid = mentionedJids[0]?.replace(/:\\d+(?=@)/, '');
+                if (!targetJid) throw new Error('منشن العضو أو رد على رسالته.');
+                const action = result.groupAdminAction === 'promote' ? 'promote' : 'demote';
+                await sock.groupParticipantsUpdate(remoteJid, [targetJid], action);
+                const tag = `@${targetJid.split('@')[0].split(':')[0]}`;
+                await sock.sendMessage(remoteJid, {
+                  text: action === 'promote' ? `✅ تم رفع ${tag} إلى مشرف بنجاح.` : `✅ تم تنزيل ${tag} من الإشراف وأصبح عضوًا عاديًا.`,
+                  mentions: [targetJid],
+                }, { quoted: msg });
+              }
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر تغيير صلاحيات المشرف';
+              await sock.sendMessage(remoteJid, { text: `❌ فشل تنفيذ أمر الإشراف. تأكد من صلاحيات البوت وأن العضو قابل لتغيير رتبته.\\nالتفاصيل: ${detail.slice(0, 180)}` }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (result.allowed && result.commandName === 'طرد') {
             const targetJid = mentionedJids[0]?.replace(/:\\d+(?=@)/, '');
             if (!targetJid) {
