@@ -296,6 +296,15 @@ CREATE TABLE IF NOT EXISTS group_settings (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS whatsapp_group_mutes (
+  group_jid TEXT NOT NULL,
+  member_jid TEXT NOT NULL,
+  muted_by TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (group_jid, member_jid)
+);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_group_mutes_member ON whatsapp_group_mutes(member_jid);
+
 CREATE TABLE IF NOT EXISTS group_warnings (
   group_jid TEXT NOT NULL,
   member_jid TEXT NOT NULL,
