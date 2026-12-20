@@ -29,6 +29,7 @@ async function bootstrap() {
       reply: res.reply,
       allowed: res.allowed,
       commandName: res.commandName,
+      mentionedJids: res.mentionedJids,
     };
   });
 
