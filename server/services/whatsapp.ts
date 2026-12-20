@@ -121,7 +121,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
