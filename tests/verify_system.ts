@@ -2369,6 +2369,14 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(promote.allowed, true);
       assert.equal(promote.whatsappAction?.type, 'promote');
 
+      const warnAlias1 = await executeBotCommand({ ...base, text: '.انذار @201000000002' });
+      const warnAlias2 = await executeBotCommand({ ...base, text: '.انذار @201000000002' });
+      const warnAlias3 = await executeBotCommand({ ...base, text: '.انذار @201000000002' });
+      assert.equal(warnAlias1.allowed, true);
+      assert.equal(warnAlias2.allowed, true);
+      assert.equal(warnAlias3.allowed, true);
+      assert.equal(warnAlias3.kickTargetJid, '201000000002@s.whatsapp.net');
+
       const unsupported = await executeBotCommand({ userId: 'own_1', text: '.صورة', channel: 'whatsapp', skipRateWindow: true });
       assert.equal(unsupported.allowed, false);
       assert.match(unsupported.reply, /غير مفعّلة بالكامل/);
