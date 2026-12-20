@@ -1123,7 +1123,7 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
-          if (result.allowed && result.commandName === 'حذر' && result.kickTargetJid) {
+          if (result.allowed && (result.commandName === 'حذر' || result.commandName === 'انذار') && result.kickTargetJid) {
             const targetJid = result.kickTargetJid;
             try {
               await sock.groupParticipantsUpdate(remoteJid, [targetJid], 'remove');
