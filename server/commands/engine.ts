@@ -515,7 +515,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         '💬 واتساب: https://wa.me/201123785198',
         '',
         '╰─『 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹 』',
-      ].join('\\n');
+      ].join('\n');
       break;
 
     case 'إشعاراتي': {
