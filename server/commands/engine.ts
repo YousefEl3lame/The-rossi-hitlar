@@ -124,6 +124,7 @@ export interface CommandResult {
   costType: 'none' | 'command' | 'image' | 'video';
   reply: string;
   mentionedJids?: string[];
+  kickTargetJid?: string;
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
 
@@ -375,6 +376,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   // Execute command logic BEFORE charging quota (so AI/service failures never burn quota)
   let reply = '';
   let replyMentions: string[] | undefined;
+  let kickTargetJid: string | undefined;
   let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
@@ -1412,6 +1414,67 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case 'حذر':
+    case 'الغا_التحذيرات': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp' || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = '⚠️ أمرا .حذر و.الغا_التحذيرات يعملان داخل جروبات واتساب فقط.';
+        break;
+      }
+      if (!ctx.isGroupAdmin) {
+        commandAllowed = false;
+        reply = '⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات.';
+        break;
+      }
+      if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = '⚠️ لازم ترفع البوت مشرفًا أولًا حتى يقدر ينفذ الطرد التلقائي.';
+        break;
+      }
+      const rawTarget = ctx.mentionedJids?.[0];
+      const target = rawTarget ? rawTarget.replace(/:\\d+(?=@)/, '') : undefined;
+      const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\\d+(?=@)/, ''));
+      if (!target || (def.name === 'حذر' && !participants.includes(target)) ||
+          (def.name === 'الغا_التحذيرات' && !participants.includes(target) && !target.endsWith('@s.whatsapp.net'))) {
+        commandAllowed = false;
+        reply = '⚠️ منشن العضو أو رد على رسالته. مثال: .حذر @الشخص';
+        break;
+      }
+      if (target === (ctx.senderJid || '').replace(/:\\d+(?=@)/, '')) {
+        commandAllowed = false;
+        reply = '⚠️ لا يمكنك تحذير نفسك أو مسح تحذيراتك بهذا الأمر.';
+        break;
+      }
+      replyMentions = [target];
+      if (def.name === 'حذر') {
+        db.prepare(
+          `INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
+           VALUES (?, ?, 1, NULL, ?)
+           ON CONFLICT(group_jid, member_jid)
+           DO UPDATE SET count = MIN(group_warnings.count + 1, 3), updated_at = excluded.updated_at`,
+        ).run(ctx.chatJid || '', target, nowMs);
+        const warning = db.prepare(
+          'SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?',
+        ).get(ctx.chatJid || '', target) as { count: number } | undefined;
+        const count = warning?.count || 1;
+        if (count >= 3) {
+          kickTargetJid = target;
+          reply = `🚨 وصل @${target.split('@')[0].split(':')[0]} إلى 3 تحذيرات. جاري طرده تلقائيًا من المجموعة.`;
+        } else {
+          reply = `⚠️ تم تحذير @${target.split('@')[0].split(':')[0]}!\nعدد التحذيرات: *${count}/3*\nمتبقي ${3-count} قبل الطرد التلقائي.`;
+        }
+      } else {
+        const deleted = db.prepare(
+          'DELETE FROM group_warnings WHERE group_jid = ? AND member_jid = ?',
+        ).run(ctx.chatJid || '', target);
+        reply = deleted.changes
+          ? `✅ تم إلغاء جميع التحذيرات عن @${target.split('@')[0].split(':')[0]} وإعادة العداد إلى 0/3.`
+          : 'ℹ️ العضو ده مفيش عليه تحذيرات مسجلة.';
+      }
+      break;
+    }
+
     case 'كتم':
     case 'فك_كتم': {
       chargeQuota = false;
@@ -1757,6 +1820,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     costType: chargeQuota ? def.costType : 'none',
     reply,
     mentionedJids: replyMentions,
+    kickTargetJid,
     quotaSnapshot,
   };
 }
