@@ -111,6 +111,7 @@ type CommandExecutor = (ctx: {
   senderJid?: string;
   senderName?: string;
   mentionedJids?: string[];
+  groupParticipants?: string[];
   chatJid: string;
   isGroup: boolean;
   isGroupAdmin: boolean;
@@ -119,7 +120,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -1050,11 +1051,16 @@ export async function startWhatsappSocket(
 
         try {
           let isGroupAdmin = false;
+          let groupParticipants: string[] = [];
           if (isGroup) {
             try {
               const meta = await sock.groupMetadata(remoteJid);
-              const participant = meta.participants.find((p) => p.id === senderJid);
+              const participant = meta.participants.find((p) => jidNormalizedUser(p.id) === senderJid);
               isGroupAdmin = Boolean(participant?.admin);
+              const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
+              groupParticipants = meta.participants
+                .map((p) => jidNormalizedUser(p.id))
+                .filter((jid) => Boolean(jid) && jid !== botJid);
             } catch {
               isGroupAdmin = false;
             }
@@ -1079,6 +1085,7 @@ export async function startWhatsappSocket(
             senderJid,
             senderName: msg.pushName || undefined,
             mentionedJids,
+            groupParticipants,
             chatJid: remoteJid,
             isGroup,
             isGroupAdmin,
@@ -1921,6 +1928,15 @@ export async function startWhatsappSocket(
           }
 
           if (result.reply) {
+            if (result.mentionedJids?.length) {
+              await sock.sendMessage(
+                remoteJid,
+                { text: result.reply, mentions: result.mentionedJids },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, resolveCommandReactionEmoji(result));
+              continue;
+            }
             const commandToken = (text.split(/\s+/, 1)[0] || '').replace(/^\./, '').toLowerCase();
             const mediaOnlyCommands = new Set([
               'ملصق', 'ملصق_متحرك', 'ملصق_صوتي', 'صوت_ملصق', 'audiosticker', 'sticker',
