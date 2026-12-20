@@ -1765,5 +1765,134 @@ export function createApiRouter(): express.Router {
     res.json({ auditLogs, systemLogs, rateLimitEvents });
   });
 
+
+  // Owner-only API snippet library. Shared snippets are displayed as text and never executed.
+  const requireOwner = (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.authUser) {
+      res.status(401).json({ error: 'يرجى تسجيل الدخول أولاً.' });
+      return;
+    }
+    if (req.authUser.role !== 'owner') {
+      res.status(403).json({ error: 'إدارة مكتبة الأكواد متاحة للمالك الرئيسي فقط.' });
+      return;
+    }
+    next();
+  };
+
+  router.get('/admin/api-snippets', requireAuth, requireOwner, (_req, res) => {
+    const rows = getDb().prepare(
+      `SELECT s.id, s.title, s.language, s.code, s.created_at, s.updated_at,
+              (SELECT COUNT(*) FROM api_snippet_shares sh WHERE sh.snippet_id = s.id AND sh.is_active = 1) AS active_shares
+       FROM api_snippets s ORDER BY s.updated_at DESC`,
+    ).all();
+    res.json({ snippets: rows });
+  });
+
+  router.post('/admin/api-snippets', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const parsed = z.object({
+      title: z.string().trim().min(2).max(100),
+      language: z.string().trim().min(1).max(30).default('javascript'),
+      code: z.string().min(1).max(30000),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'أدخل عنواناً وكوداً صحيحاً (حتى 30 ألف حرف).' });
+      return;
+    }
+    const now = Date.now();
+    const id = generateId('snippet');
+    getDb().prepare(
+      'INSERT INTO api_snippets (id, title, language, code, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(id, parsed.data.title, parsed.data.language, parsed.data.code, req.authUser!.id, now, now);
+    writeAuditLog({
+      actorId: req.authUser!.id, actorLabel: req.authUser!.display_name,
+      action: 'api_snippet.created', targetType: 'api_snippet', targetId: id, nowMs: now,
+    });
+    res.status(201).json({ id });
+  });
+
+  router.patch('/admin/api-snippets/:id', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const parsed = z.object({
+      title: z.string().trim().min(2).max(100).optional(),
+      language: z.string().trim().min(1).max(30).optional(),
+      code: z.string().min(1).max(30000).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success || !Object.keys(parsed.data).length) {
+      res.status(400).json({ error: 'بيانات التعديل غير صالحة.' });
+      return;
+    }
+    const current = getDb().prepare('SELECT id FROM api_snippets WHERE id = ?').get(req.params.id);
+    if (!current) { res.status(404).json({ error: 'الكود غير موجود.' }); return; }
+    const fields = parsed.data;
+    getDb().prepare(
+      'UPDATE api_snippets SET title = COALESCE(?, title), language = COALESCE(?, language), code = COALESCE(?, code), updated_at = ? WHERE id = ?',
+    ).run(fields.title ?? null, fields.language ?? null, fields.code ?? null, Date.now(), req.params.id);
+    res.json({ ok: true });
+  });
+
+  router.delete('/admin/api-snippets/:id', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const result = getDb().prepare('DELETE FROM api_snippets WHERE id = ?').run(req.params.id);
+    if (!result.changes) { res.status(404).json({ error: 'الكود غير موجود.' }); return; }
+    writeAuditLog({
+      actorId: req.authUser!.id, actorLabel: req.authUser!.display_name,
+      action: 'api_snippet.deleted', targetType: 'api_snippet', targetId: req.params.id,
+    });
+    res.json({ ok: true });
+  });
+
+  router.post('/admin/api-snippets/:id/share', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const parsed = z.object({
+      visibility: z.enum(['public', 'private']).default('public'),
+      recipientUsername: z.string().trim().min(3).max(32).optional(),
+      expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: 'إعدادات المشاركة غير صالحة.' }); return; }
+    const snippet = getDb().prepare('SELECT id FROM api_snippets WHERE id = ?').get(req.params.id);
+    if (!snippet) { res.status(404).json({ error: 'الكود غير موجود.' }); return; }
+    if (parsed.data.visibility === 'private' && !parsed.data.recipientUsername) {
+      res.status(400).json({ error: 'حدد اسم المستخدم المسموح له بالمشاهدة.' }); return;
+    }
+    const token = generateOpaqueToken(24);
+    const now = Date.now();
+    const expiresAt = parsed.data.expiresInDays ? now + parsed.data.expiresInDays * 86400000 : null;
+    getDb().prepare(
+      'INSERT INTO api_snippet_shares (id, snippet_id, token_hash, visibility, recipient_username, expires_at, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+    ).run(generateId('share'), req.params.id, sha256(token), parsed.data.visibility,
+      parsed.data.visibility === 'private' ? parsed.data.recipientUsername!.toLowerCase() : null, expiresAt, now);
+    const base = getEnvConfig().appUrl || '';
+    res.status(201).json({ url: `${base}/api/share/${token}`, token, expiresAt });
+  });
+
+  router.get('/share/:token', (req, res) => {
+    const token = String(req.params.token || '');
+    if (token.length < 20 || token.length > 200) { res.status(404).json({ error: 'الرابط غير صالح.' }); return; }
+    const row = getDb().prepare(
+      `SELECT sh.visibility, sh.recipient_username, sh.expires_at, sh.is_active,
+              sn.title, sn.language, sn.code
+       FROM api_snippet_shares sh JOIN api_snippets sn ON sn.id = sh.snippet_id
+       WHERE sh.token_hash = ? LIMIT 1`,
+    ).get(sha256(token)) as {
+      visibility: 'public' | 'private'; recipient_username: string | null; expires_at: number | null;
+      is_active: number; title: string; language: string; code: string;
+    } | undefined;
+    if (!row || !row.is_active || (row.expires_at && row.expires_at <= Date.now())) {
+      res.status(404).json({ error: 'الرابط غير متاح أو انتهت صلاحيته.' }); return;
+    }
+    if (row.visibility === 'private') {
+      const viewer = resolveUserFromRequest(req);
+      if (!viewer || viewer.user.username.toLowerCase() !== row.recipient_username) {
+        res.status(403).json({ error: 'هذا الرابط خاص بحساب محدد. سجل الدخول بالحساب المصرح له.' }); return;
+      }
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ title: row.title, language: row.language, code: row.code, readOnly: true });
+  });
+
+  router.post('/admin/api-shares/:id/revoke', requireAuth, requireOwner, (req, res) => {
+    const result = getDb().prepare('UPDATE api_snippet_shares SET is_active = 0 WHERE id = ?').run(req.params.id);
+    if (!result.changes) { res.status(404).json({ error: 'رابط المشاركة غير موجود.' }); return; }
+    res.json({ ok: true });
+  });
+
+
   return router;
 }
