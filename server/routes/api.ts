@@ -1839,6 +1839,15 @@ export function createApiRouter(): express.Router {
     res.json({ ok: true });
   });
 
+  router.get('/admin/api-shares', requireAuth, requireOwner, (_req, res) => {
+    const shares = getDb().prepare(
+      `SELECT sh.id, sh.snippet_id, sh.visibility, sh.recipient_username, sh.expires_at, sh.is_active, sh.created_at, sn.title
+       FROM api_snippet_shares sh JOIN api_snippets sn ON sn.id = sh.snippet_id
+       ORDER BY sh.created_at DESC LIMIT 100`,
+    ).all();
+    res.json({ shares });
+  });
+
   router.post('/admin/api-snippets/:id/share', requireAuth, requireOwner, (req: AuthedRequest, res) => {
     const parsed = z.object({
       visibility: z.enum(['public', 'private']).default('public'),
