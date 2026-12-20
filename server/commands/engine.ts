@@ -109,6 +109,7 @@ export interface CommandContext {
   mentionedJids?: string[];
   groupParticipants?: string[];
   groupAdminJids?: string[];
+  groupParticipantCount?: number;
   chatJid?: string;
   isGroup?: boolean;
   isGroupAdmin?: boolean;
