@@ -74,6 +74,7 @@ import {
   commitQuotaConsumption,
   getEffectiveSettings,
   getUserQuotaSnapshot,
+  isTelegramOwnerPhone,
   isWhatsappOwnerPhone,
   preCheckQuotaAndAbuse,
 } from '../services/subscription.ts';
@@ -323,10 +324,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   }
 
   const isWaOwnerSender = ctx.channel === 'whatsapp' && isWhatsappOwnerPhone(ctx.senderPhone);
+  const isOwnerSender = isWhatsappOwnerPhone(ctx.senderPhone) || isTelegramOwnerPhone(ctx.senderPhone);
 
-  // Permission & quota pre-check before execution
+  // Owner accounts bypass subscription quotas across WhatsApp, Telegram, and web.
   const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs, {
-    bypassQuotaAndRate: isWaOwnerSender,
+    bypassQuotaAndRate: isOwnerSender,
   });
   if (!preCheck.ok) {
     return {
@@ -340,11 +342,13 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   }
 
   const user = preCheck.user;
-  const isUnlimitedOwner = isWaOwnerSender || user.role === 'owner' || isWhatsappOwnerPhone(user.phone);
+  const isUnlimitedOwner =
+    isOwnerSender ||
+    user.role === 'owner' ||
+    isWhatsappOwnerPhone(user.phone) ||
+    isTelegramOwnerPhone(user.phone);
   const hasOwnerPrivilege =
-    ctx.channel === 'whatsapp'
-      ? isWaOwnerSender
-      : user.role === 'owner' || user.role === 'admin';
+    isUnlimitedOwner || (ctx.channel !== 'whatsapp' && user.role === 'admin');
   if (def.requiresOwner && !hasOwnerPrivilege) {
     return {
       handled: true,
@@ -355,7 +359,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     };
   }
 
-  if (def.requiresGroupAdmin && ctx.isGroup && !ctx.isGroupAdmin && user.role === 'client' && !isWaOwnerSender) {
+  if (def.requiresGroupAdmin && ctx.isGroup && !ctx.isGroupAdmin && user.role === 'client' && !isUnlimitedOwner) {
     return {
       handled: true,
       allowed: false,
@@ -367,7 +371,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
   // Execute command logic BEFORE charging quota (so AI/service failures never burn quota)
   let reply = '';
-  let chargeQuota = !isWaOwnerSender;
+  let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
   const ecoScope = resolveEconomyScope({
@@ -389,8 +393,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
     case 'حصتي':
       chargeQuota = false;
-      reply = isWaOwnerSender
-        ? '👑 وضع الأونر على واتساب — صلاحيات وأوامر غير محدودة بالكامل (أوامر يومية، صور، فيديو، ذكاء اصطناعي، وتحميلات بلا حد).'
+      reply = isUnlimitedOwner
+        ? '👑 وضع الأونر — استخدام غير محدود للأوامر والصور والفيديو والذكاء الاصطناعي والتحميلات على كل المنصات.'
         : getUserQuotaSnapshot(user.id, nowMs).formattedMessage;
       break;
 
