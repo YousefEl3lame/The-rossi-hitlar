@@ -126,6 +126,7 @@ export interface CommandResult {
   mentionedJids?: string[];
   kickTargetJid?: string;
   groupAdminAction?: 'promote' | 'demote' | 'demote_all';
+  profilePhotoTargetJid?: string;
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
 
@@ -379,6 +380,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let replyMentions: string[] | undefined;
   let kickTargetJid: string | undefined;
   let groupAdminAction: 'promote' | 'demote' | 'demote_all' | undefined;
+  let profilePhotoTargetJid: string | undefined;
   let chargeQuota = !isUnlimitedOwner;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
@@ -394,6 +396,22 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   });
 
   switch (def.name) {
+    case 'تعاله': {
+      chargeQuota = false;
+      if (ctx.channel !== 'whatsapp') {
+        commandAllowed = false;
+        reply = '⚠️ الأمر .تعاله متاح من واتساب فقط.';
+        break;
+      }
+      profilePhotoTargetJid = ctx.mentionedJids?.[0] || '';
+      if (!profilePhotoTargetJid) {
+        commandAllowed = false;
+        reply = '📸 منشن العضو أو اعمل رد على رسالته باستخدام .تعاله.';
+      } else {
+        reply = '⏳ بدور على صورة البروفايل...';
+      }
+      break;
+    }
     case 'menu':
       chargeQuota = false;
       reply = buildMenuReply(argsText || undefined);
@@ -1901,6 +1919,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     mentionedJids: replyMentions,
     kickTargetJid,
     groupAdminAction,
+    profilePhotoTargetJid,
     quotaSnapshot,
   };
 }
