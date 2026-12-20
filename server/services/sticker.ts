@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { generateId } from '../crypto.ts';
-import { isWhatsappOwnerPhone } from './subscription.ts';
+import { isTelegramOwnerPhone, isWhatsappOwnerPhone } from './subscription.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -138,15 +138,11 @@ export function isStickerOwner(params: {
   isFromMe?: boolean;
   channel: 'whatsapp' | 'telegram' | 'web';
 }): boolean {
-  if (params.channel === 'whatsapp') {
-    return isWhatsappOwnerPhone(params.senderPhone);
-  }
-
-  if (isWhatsappOwnerPhone(params.senderPhone)) {
-    return true;
-  }
-
-  return params.userRole === 'owner';
+  return (
+    params.userRole === 'owner' ||
+    isWhatsappOwnerPhone(params.senderPhone) ||
+    isTelegramOwnerPhone(params.senderPhone)
+  );
 }
 
 export function getStickerMaxDurationSeconds(isOwner: boolean): number {
