@@ -1080,11 +1080,16 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         assert.equal(res.allowed, true);
       }
 
+      // Use the implemented image-processing command with media context.
+      // .صورة is catalogued but currently has no engine handler, so it must not
+      // be used as proof of owner quota bypass.
       const imgOwner = await executeBotCommand({
         userId: 'usr_a',
-        text: '.صورة قمر',
+        text: '.ملصق',
         senderPhone: '01140554100',
         channel: 'whatsapp',
+        hasMedia: true,
+        mediaType: 'image',
       });
       assert.equal(imgOwner.allowed, true);
 
