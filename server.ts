@@ -1,21 +1,21 @@
-import 'dotenv/config';
-import express from 'express';
-import fs from 'node:fs';
-import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
-import { syncCommandsToDatabase } from './server/commands/catalog.ts';
-import { executeBotCommand } from './server/commands/engine.ts';
-import { getEnvConfig } from './server/config.ts';
-import { checkpointDatabase, initDatabase, writeSystemLog } from './server/db.ts';
-import { createApiRouter } from './server/routes/api.ts';
-import { settleExpiredAuctions } from './server/services/groupElite.ts';
-import { expireStaleSubscriptions } from './server/services/subscription.ts';
-import { ensureTelegramBotHealthy, startTelegramBot, stopTelegramBot } from './server/services/telegram.ts';
+import "dotenv/config";
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { createServer as createViteServer } from "vite";
+import { syncCommandsToDatabase } from "./server/commands/catalog.ts";
+import { executeBotCommand } from "./server/commands/engine.ts";
+import { getEnvConfig } from "./server/config.ts";
+import { checkpointDatabase, initDatabase, writeSystemLog } from "./server/db.ts";
+import { createApiRouter } from "./server/routes/api.ts";
+import { settleExpiredAuctions } from "./server/services/groupElite.ts";
+import { expireStaleSubscriptions } from "./server/services/subscription.ts";
+import { ensureTelegramBotHealthy, startTelegramBot, stopTelegramBot } from "./server/services/telegram.ts";
 import {
   initWhatsappBridge,
   registerCommandExecutor,
   restoreSavedWhatsappSessions,
-} from './server/services/whatsapp.ts';
+} from "./server/services/whatsapp.ts";
 
 async function bootstrap() {
   const cfg = getEnvConfig();
@@ -38,43 +38,43 @@ async function bootstrap() {
   });
 
   const app = express();
-  app.set('trust proxy', 1);
+  app.set("trust proxy", 1);
 
   // Baseline security headers (CSP/frame compatible with AI Studio iframe)
   app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('X-XSS-Protection', '0');
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("X-XSS-Protection", "0");
     next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
-  app.use('/api', createApiRouter());
+  app.use(express.json({ limit: "2mb" }));
+  app.use("/api", createApiRouter());
 
   // Serve the pairing portal from web/index.html in both development and production.
   const pairingPage = cfg.isProduction
-    ? path.resolve(process.cwd(), 'dist/web/index.html')
-    : path.resolve(process.cwd(), 'web/index.html');
+    ? path.resolve(process.cwd(), "dist/web/index.html")
+    : path.resolve(process.cwd(), "web/index.html");
 
-  app.get('/', (_req, res) => res.redirect('/pair'));
-  app.get('/pair', (_req, res) => {
+  app.get("/", (_req, res) => res.redirect("/pair"));
+  app.get("/pair", (_req, res) => {
     if (!fs.existsSync(pairingPage)) {
-      res.status(503).send('Pairing page is not available yet.');
+      res.status(503).send("Pairing page is not available yet.");
       return;
     }
     res.sendFile(pairingPage);
   });
 
-  if (cfg.isProduction && fs.existsSync(path.resolve(process.cwd(), 'dist'))) {
-    const distDir = path.resolve(process.cwd(), 'dist');
+  if (cfg.isProduction && fs.existsSync(path.resolve(process.cwd(), "dist"))) {
+    const distDir = path.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'web', 'index.html'));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distDir, "web", "index.html"));
     });
   } else {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
+      appType: "spa",
     });
     app.use(vite.middlewares);
   }
@@ -98,21 +98,21 @@ async function bootstrap() {
 
   await startTelegramBot();
 
-  const server = app.listen(cfg.port, '0.0.0.0', () => {
-    writeSystemLog('info', 'server', `Server listening on port ${cfg.port}`, {
+  const server = app.listen(cfg.port, "0.0.0.0", () => {
+    writeSystemLog("info", "server", `Server listening on port ${cfg.port}`, {
       production: cfg.isProduction,
     });
     console.log(`ROSSI & HITLAR server running on http://0.0.0.0:${cfg.port}`);
   });
 
-  process.on('unhandledRejection', (reason) => {
-    writeSystemLog('error', 'process', 'Unhandled promise rejection', {
+  process.on("unhandledRejection", (reason) => {
+    writeSystemLog("error", "process", "Unhandled promise rejection", {
       error: reason instanceof Error ? reason.message : String(reason),
     });
   });
 
-  process.on('uncaughtException', (err) => {
-    writeSystemLog('error', 'process', 'Uncaught exception', {
+  process.on("uncaughtException", (err) => {
+    writeSystemLog("error", "process", "Uncaught exception", {
       error: err.message,
     });
   });
@@ -123,11 +123,11 @@ async function bootstrap() {
     checkpointDatabase();
     server.close(() => process.exit(0));
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
 
 bootstrap().catch((err) => {
-  console.error('Fatal server startup error:', err);
+  console.error("Fatal server startup error:", err);
   process.exit(1);
 });
