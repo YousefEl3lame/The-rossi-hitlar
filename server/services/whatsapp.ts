@@ -1257,6 +1257,21 @@ export async function startWhatsappSocket(
             continue;
           }
 
+          // Do not create a second install when this WhatsApp number is already
+          // connected to any active platform session, even under another user.
+          const alreadyConnectedSession = db.prepare(
+            `SELECT id FROM whatsapp_sessions
+             WHERE connected_phone = ? AND status = 'connected'
+             ORDER BY connected_at DESC
+             LIMIT 1`,
+          ).get(detectedPhone) as { id: string } | undefined;
+          if (alreadyConnectedSession) {
+            await sock.sendMessage(remoteJid, {
+              text: '✅ رقمك مربوط بالفعل بجلسة واتساب على ROSSI & HITLAR، والجلسة متصلة حاليًا. مش محتاج تعمل تنصيب مرة تانية.',
+            });
+            continue;
+          }
+
           const installLimit = consumeSlidingWindow({
             bucketKey: `whatsapp:install:${detectedPhone}`,
             limit: 2,
