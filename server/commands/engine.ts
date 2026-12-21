@@ -658,6 +658,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "🔗 يمكنك ربط بوت واتساب من لوحة الموقع أو عبر بوت تيليجرام بطريقتين:\n1) كود الربط (Pairing Code) بإدخال رقمك مع كود الدولة\n2) مسح QR Code\nللمساعدة في المزايا الأعلى اكتب .vip";
       break;
 
+    case "تنصيب":
+      chargeQuota = false;
+      reply =
+        ctx.channel === "whatsapp"
+          ? "🔗 استخدم .تنصيب من المحادثة الخاصة مع البوت لبدء ربط نسخة واتساب جديدة."
+          : "🔗 أمر .تنصيب متاح من المحادثة الخاصة عبر واتساب فقط.";
+      break;
+
     case "فحص_الاشتراك":
       chargeQuota = false;
       reply =
