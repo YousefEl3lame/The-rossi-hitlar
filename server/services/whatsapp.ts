@@ -2141,7 +2141,7 @@ export async function startWhatsappSocket(
             ]);
             if (mediaOnlyCommands.has(commandToken)) {
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-            } else if (result.commandName === 'menu' && /^\\.(?:اوامر|help|قائمة|menu)\\s*$/i.test(text.trim())) {
+            } else if (result.commandName === 'menu' && /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim())) {
               // Send the complete command list as ordinary text, then the personalized welcome image.
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
               try {
@@ -2150,7 +2150,7 @@ export async function startWhatsappSocket(
                 });
                 await sock.sendMessage(
                   remoteJid,
-                  { image: welcomeCard, caption: '👑 منور بوتي يا ' + (msg.pushName || 'صديقي') + '\\nROSSI & HITLAR • OFFICIAL BOT' },
+                  { image: welcomeCard, caption: '👑 منور بوتي يا ' + (msg.pushName || 'صديقي') + '\nROSSI & HITLAR • OFFICIAL BOT' },
                   { quoted: msg },
                 );
               } catch {
