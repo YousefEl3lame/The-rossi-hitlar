@@ -1406,6 +1406,37 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
+          // Reuse the exact menu artwork for every recognized command reply.
+          // The main .اوامر menu already sends this image with its caption.
+          // .اوامر 3 is intentionally the only command-menu section without the artwork.
+          const isMenuOverviewCommand =
+            result.commandName === 'menu' &&
+            /^\\.(?:اوامر|help|قائمة|menu)\\s*$/i.test(text.trim());
+          const isMenuSectionThree =
+            result.commandName === 'menu' &&
+            /^\\.(?:اوامر|help|قائمة|menu)\\s+3(?:\\s|$)/i.test(text.trim());
+
+          if (result.handled && result.commandName && result.reply && !isMenuOverviewCommand && !isMenuSectionThree) {
+            const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
+            try {
+              if (fs.existsSync(menuImagePath)) {
+                await sock.sendMessage(remoteJid, { image: fs.readFileSync(menuImagePath) }, { quoted: msg });
+              } else {
+                writeSystemLog('warn', 'whatsapp-command-image', 'Command artwork not found.', {
+                  sessionId,
+                  expectedPath: menuImagePath,
+                  commandName: result.commandName,
+                });
+              }
+            } catch (err) {
+              writeSystemLog('warn', 'whatsapp-command-image', 'Failed to send command artwork.', {
+                sessionId,
+                commandName: result.commandName,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          }
+
           if (result.allowed && (result.commandName === 'حذر' || result.commandName === 'انذار') && result.kickTargetJid) {
             const targetJid = result.kickTargetJid;
             try {
@@ -2436,6 +2467,10 @@ export async function startWhatsappSocket(
                   error: err instanceof Error ? err.message : String(err),
                 });
               }
+            } else if (result.commandName === 'menu') {
+              // Section menus are text-only here; their shared artwork was handled above,
+              // except for .اوامر 3 which intentionally has no image.
+              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
             } else {
               try {
                 const card = await renderCommandReplyCardPng({
