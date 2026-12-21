@@ -1406,37 +1406,6 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
-          // Reuse the exact menu artwork for every recognized command reply.
-          // The main .اوامر menu already sends this image with its caption.
-          // .اوامر 3 is intentionally the only command-menu section without the artwork.
-          const isMenuOverviewCommand =
-            result.commandName === 'menu' &&
-            /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim());
-          const isMenuSectionThree =
-            result.commandName === 'menu' &&
-            /^\.(?:اوامر|help|قائمة|menu)\s+3(?:\s|$)/i.test(text.trim());
-
-          if (result.handled && result.commandName && result.reply && !isMenuOverviewCommand && !isMenuSectionThree) {
-            const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
-            try {
-              if (fs.existsSync(menuImagePath)) {
-                await sock.sendMessage(remoteJid, { image: fs.readFileSync(menuImagePath) }, { quoted: msg });
-              } else {
-                writeSystemLog('warn', 'whatsapp-command-image', 'Command artwork not found.', {
-                  sessionId,
-                  expectedPath: menuImagePath,
-                  commandName: result.commandName,
-                });
-              }
-            } catch (err) {
-              writeSystemLog('warn', 'whatsapp-command-image', 'Failed to send command artwork.', {
-                sessionId,
-                commandName: result.commandName,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
-          }
-
           if (result.allowed && (result.commandName === 'حذر' || result.commandName === 'انذار') && result.kickTargetJid) {
             const targetJid = result.kickTargetJid;
             try {
@@ -2441,46 +2410,41 @@ export async function startWhatsappSocket(
               'صوت', 'يوتيوب_صوت', 'تحسين_صورة', 'ازالة_الخلفية', 'ضغط_فيديو', 'قص_صوت',
               'باركود', 'قراءة_باركود', 'vv', 'vo', 'viewonce', 'viewmedia', 'rvo',
             ]);
-            if (mediaOnlyCommands.has(commandToken)) {
+            const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
+          const isMenuOverviewCommand =
+            result.commandName === 'menu' &&
+            /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim());
+          const menuSectionMatch = text.trim().match(/^\.(?:اوامر|help|قائمة|menu)\s+(\d+)\s*$/i);
+          const isMenuSectionThree = result.commandName === 'menu' && menuSectionMatch?.[1] === '3';
+          const shouldShowMenuArtwork =
+            !isMenuSectionThree &&
+            (mediaOnlyCommands.has(commandToken) ||
+              result.commandName === 'menu' ||
+              Boolean(result.commandName));
+
+          if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
+            try {
+              await sock.sendMessage(
+                remoteJid,
+                { image: fs.readFileSync(menuImagePath), caption: result.reply },
+                { quoted: msg },
+              );
+            } catch (err) {
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-            } else if (result.commandName === 'menu' && /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim())) {
-              // Send the actual menu artwork with the complete command list as its caption.
-              const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
-              try {
-                if (fs.existsSync(menuImagePath)) {
-                  await sock.sendMessage(
-                    remoteJid,
-                    { image: fs.readFileSync(menuImagePath), caption: result.reply },
-                    { quoted: msg },
-                  );
-                } else {
-                  await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-                  writeSystemLog('warn', 'whatsapp-menu', 'Menu image not found; sent text-only command list.', {
-                    sessionId,
-                    expectedPath: menuImagePath,
-                  });
-                }
-              } catch (err) {
-                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-                writeSystemLog('warn', 'whatsapp-menu', 'Failed to send menu image; sent text fallback.', {
-                  sessionId,
-                  error: err instanceof Error ? err.message : String(err),
-                });
-              }
-            } else if (result.commandName === 'menu') {
-              // Section menus are text-only here; their shared artwork was handled above,
-              // except for .اوامر 3 which intentionally has no image.
-              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-            } else {
-              try {
-                const card = await renderCommandReplyCardPng({
-                  commandName: result.commandName || commandToken || 'أمر',
-                  reply: result.reply,
-                });
-                await sock.sendMessage(remoteJid, { image: card, caption: result.reply }, { quoted: msg });
-              } catch {
-                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-              }
+              writeSystemLog('warn', 'whatsapp-command-image', 'Failed to send command artwork; sent text fallback.', {
+                sessionId,
+                commandName: result.commandName,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          } else {
+            await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+            if (shouldShowMenuArtwork && !fs.existsSync(menuImagePath)) {
+              writeSystemLog('warn', 'whatsapp-command-image', 'Command artwork not found.', {
+                sessionId,
+                expectedPath: menuImagePath,
+                commandName: result.commandName,
+              });
             }
           }
           await reactToMessage(sock, remoteJid, msg.key, resolveCommandReactionEmoji(result));
