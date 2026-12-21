@@ -91,7 +91,7 @@ import {
   validateStickerDuration,
 } from "../services/sticker.ts";
 import { getTelegramStatus } from "../services/telegram.ts";
-import { broadcastTextToConnectedGroups } from "../services/whatsapp.ts";
+import { broadcastTextToConnectedGroups, joinWhatsappGroupByInvite } from "../services/whatsapp.ts";
 import { buildViewOnceNoReplyMessage } from "../services/viewOnce.ts";
 import { formatCairoDateTime, getCairoDateString } from "../time.ts";
 import {
@@ -904,6 +904,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === "ok");
       reply = `💾 حالة قاعدة البيانات: ${healthy ? "سليمة" : "تحتاج مراجعة"}\n👥 المستخدمون: ${usersCount}\n📱 جلسات واتساب المسجلة: ${sessionsCount}\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
       if (!healthy) commandAllowed = false;
+      break;
+    }
+    case "انضم": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.sessionId) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .انضم متاح من جلسة واتساب المتصلة فقط.";
+        break;
+      }
+      if (!argsText) {
+        commandAllowed = false;
+        reply = "🔗 الاستخدام: .انضم <رابط دعوة الجروب>";
+        break;
+      }
+      const joined = await joinWhatsappGroupByInvite(ctx.sessionId, argsText);
+      reply = joined.ok
+        ? `✅ تم قبول دعوة المجموعة بنجاح.\nمعرف المجموعة: ${joined.groupJid || "تم الانضمام"}`
+        : `❌ تعذر الانضمام: ${joined.error || "خطأ غير معروف"}`;
       break;
     }
     case "اذاعة_جروبات": {
