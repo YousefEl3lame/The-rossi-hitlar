@@ -86,7 +86,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             <a href="#linking" className="hover:underline">
               طرق الربط
             </a>
-            <a href="#plans" className="hover:underline">
+            <a href="/pair" className="font-black text-[#b91c1c] hover:underline">صفحة الربط UNIT-01</a>\n            <a href="#plans" className="hover:underline">
               الباقات
             </a>
             <a href="#commands" className="hover:underline">
