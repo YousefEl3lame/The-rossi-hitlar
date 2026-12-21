@@ -28,6 +28,7 @@ import {
 } from './aiChat.ts';
 import {
   renderCommandReplyCardPng,
+  renderPersonalizedMenuWelcomePng,
   renderProfileCardPng,
   renderRadarPosterPng,
   renderWantedPosterPng,
@@ -2140,6 +2141,21 @@ export async function startWhatsappSocket(
             ]);
             if (mediaOnlyCommands.has(commandToken)) {
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+            } else if (result.commandName === 'menu' && /^\\.(?:اوامر|help|قائمة|menu)\\s*$/i.test(text.trim())) {
+              // Send the complete command list as ordinary text, then the personalized welcome image.
+              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+              try {
+                const welcomeCard = await renderPersonalizedMenuWelcomePng({
+                  memberName: msg.pushName || senderJid.split('@')[0] || 'FRIEND',
+                });
+                await sock.sendMessage(
+                  remoteJid,
+                  { image: welcomeCard, caption: '👑 منور بوتي يا ' + (msg.pushName || 'صديقي') + '\\nROSSI & HITLAR • OFFICIAL BOT' },
+                  { quoted: msg },
+                );
+              } catch {
+                // The command list has already been delivered; image failure must not hide it.
+              }
             } else {
               try {
                 const card = await renderCommandReplyCardPng({
