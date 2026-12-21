@@ -906,6 +906,18 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (!healthy) commandAllowed = false;
       break;
     }
+    case "بوتات": {
+      chargeQuota = false;
+      const rows = db.prepare(
+        "SELECT label, connected_phone, status, connected_at FROM whatsapp_sessions ORDER BY created_at DESC LIMIT 30",
+      ).all() as Array<{ label: string; connected_phone: string | null; status: string; connected_at: number | null }>;
+      reply = rows.length
+        ? "🤖 *جلسات ROSSI & HITLAR المرتبطة*\\n" + rows.map((row, index) =>
+            `${index + 1}. ${row.label || "جلسة واتساب"} — ${row.connected_phone ? formatPhoneDisplay(row.connected_phone) : "بدون رقم"}\\n   الحالة: ${row.status === "connected" ? "🟢 متصلة" : "⚪ " + row.status}`
+          ).join("\\n")
+        : "لا توجد جلسات واتساب مسجلة حاليًا.";
+      break;
+    }
     case "انضم": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.sessionId) {
