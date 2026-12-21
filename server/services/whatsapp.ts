@@ -1411,10 +1411,10 @@ export async function startWhatsappSocket(
           // .اوامر 3 is intentionally the only command-menu section without the artwork.
           const isMenuOverviewCommand =
             result.commandName === 'menu' &&
-            /^\\.(?:اوامر|help|قائمة|menu)\\s*$/i.test(text.trim());
+            /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim());
           const isMenuSectionThree =
             result.commandName === 'menu' &&
-            /^\\.(?:اوامر|help|قائمة|menu)\\s+3(?:\\s|$)/i.test(text.trim());
+            /^\.(?:اوامر|help|قائمة|menu)\s+3(?:\s|$)/i.test(text.trim());
 
           if (result.handled && result.commandName && result.reply && !isMenuOverviewCommand && !isMenuSectionThree) {
             const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
