@@ -1,29 +1,658 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 — منصة إدارة بوتات واتساب واشتراكات VIP</title>
-    <meta
-      name="description"
-      content="منصة متكاملة متعددة العملاء لتنصيب وإدارة بوتات واتساب عبر تيليجرام والموقع بالكود أو QR Code، مع نظام حصص يومية واشتراكات VIP عبر فودافون كاش."
-    />
-    <meta property="og:title" content="𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 — منصة إدارة بوتات واتساب واشتراكات VIP" />
-    <meta
-      property="og:description"
-      content="منصة متكاملة متعددة العملاء لتنصيب وإدارة بوتات واتساب عبر تيليجرام والموقع بالكود أو QR Code."
-    />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&family=Tajawal:wght@700;800;900&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body class="antialiased selection:bg-[#ffd21f] selection:text-[#111111]">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="ROSSI & HITLAR — Advanced WhatsApp Bot System">
+  <title>ROSSI & HITLAR | Official System</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #080808;
+      --panel: #111111;
+      --red: #e50925;
+      --red2: #ff263f;
+      --silver: #d7d7d7;
+      --muted: #858585;
+      --line: rgba(255,255,255,.09);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: white;
+      font-family:  Cairo , sans-serif;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(circle at 80% 15%, rgba(229,9,37,.13), transparent 30%),
+        radial-gradient(circle at 10% 80%, rgba(229,9,37,.08), transparent 30%);
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      width: 100%;
+      z-index: 100;
+      padding: 15px 7%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(8,8,8,.82);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--red);
+      color: white;
+      background: linear-gradient(145deg,#39000a,#120000);
+      box-shadow: 0 0 20px rgba(229,9,37,.3);
+      font-family: Orbitron, sans-serif;
+      font-weight: 900;
+      border-radius: 12px;
+    }
+
+    .brand-name { font-size: 15px; }
+    .brand-name span { color: var(--red2); }
+
+    .nav {
+      display: flex;
+      gap: 28px;
+      color: #aaa;
+      font-size: 13px;
+    }
+
+    .nav a:hover { color: white; }
+
+    .nav-button {
+      padding: 10px 19px;
+      border: 1px solid rgba(229,9,37,.7);
+      border-radius: 8px;
+      color: white;
+      font-size: 12px;
+      transition: .3s;
+    }
+
+    .nav-button:hover {
+      background: var(--red);
+      box-shadow: 0 0 25px rgba(229,9,37,.35);
+    }
+
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 130px 20px 70px;
+      position: relative;
+    }
+
+    .hero-content { max-width: 900px; }
+
+    .system-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 16px;
+      border: 1px solid rgba(229,9,37,.35);
+      border-radius: 50px;
+      color: #ff7b8b;
+      background: rgba(229,9,37,.07);
+      font-size: 11px;
+      letter-spacing: 2px;
+      margin-bottom: 28px;
+    }
+
+    .pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff263f;
+      box-shadow: 0 0 12px #ff263f;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      50% { opacity: .3; transform: scale(.7); }
+    }
+
+    .hero h1 {
+      font-family: Orbitron, sans-serif;
+      font-size: clamp(35px, 8vw, 82px);
+      line-height: 1.25;
+      font-weight: 900;
+      letter-spacing: -3px;
+      text-shadow: 0 0 40px rgba(229,9,37,.18);
+    }
+
+    .hero h1 span {
+      background: linear-gradient(100deg,#fff,#aaa,#ff263f);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero h2 {
+      color: var(--red2);
+      font-size: clamp(19px,3vw,27px);
+      margin-top: 12px;
+      letter-spacing: 4px;
+    }
+
+    .hero p {
+      max-width: 650px;
+      margin: 22px auto;
+      color: #999;
+      font-size: 15px;
+      line-height: 2.1;
+    }
+
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 13px;
+      margin-top: 32px;
+    }
+
+    .btn {
+      padding: 14px 27px;
+      border-radius: 9px;
+      font-family: Cairo;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      transition: .3s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(120deg,#a90019,#ef1533);
+      color: white;
+      box-shadow: 0 8px 30px rgba(229,9,37,.2);
+      border: 1px solid #ff344d;
+    }
+
+    .btn-secondary {
+      background: rgba(255,255,255,.04);
+      border: 1px solid var(--line);
+      color: white;
+    }
+
+    .btn:hover { transform: translateY(-4px); }
+
+    .hero-line {
+      width: 100px;
+      height: 2px;
+      background: var(--red);
+      margin: 55px auto 0;
+      box-shadow: 0 0 20px var(--red);
+    }
+
+    .section {
+      padding: 95px 7%;
+      max-width: 1450px;
+      margin: auto;
+    }
+
+    .section-heading {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .section-heading small {
+      color: var(--red2);
+      letter-spacing: 3px;
+      font-family: Orbitron;
+      font-size: 10px;
+    }
+
+    .section-heading h2 {
+      font-size: clamp(25px,4vw,38px);
+      margin-top: 10px;
+      font-weight: 900;
+    }
+
+    .section-heading p {
+      color: #888;
+      margin-top: 8px;
+      font-size: 13px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4,1fr);
+      gap: 15px;
+    }
+
+    .stat {
+      background: linear-gradient(145deg,#151515,#0d0d0d);
+      border: 1px solid var(--line);
+      padding: 27px 15px;
+      border-radius: 13px;
+      text-align: center;
+      transition: .3s;
+    }
+
+    .stat:hover {
+      border-color: rgba(229,9,37,.5);
+      transform: translateY(-5px);
+    }
+
+    .stat strong {
+      display: block;
+      font-family: Orbitron;
+      font-size: 27px;
+      color: white;
+    }
+
+    .stat span {
+      color: #888;
+      font-size: 12px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 18px;
+    }
+
+    .card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg,#171717,#0d0d0d);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 27px;
+      min-height: 190px;
+      transition: .35s;
+    }
+
+    .card::after {
+      content: "";
+      position: absolute;
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: rgba(229,9,37,.13);
+      filter: blur(40px);
+      left: -35px;
+      bottom: -40px;
+    }
+
+    .card:hover {
+      transform: translateY(-7px);
+      border-color: rgba(229,9,37,.6);
+      box-shadow: 0 15px 35px rgba(0,0,0,.3);
+    }
+
+    .card-icon {
+      width: 45px;
+      height: 45px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: rgba(229,9,37,.12);
+      border: 1px solid rgba(229,9,37,.25);
+      font-size: 20px;
+      margin-bottom: 18px;
+    }
+
+    .card h3 { font-size: 17px; margin-bottom: 8px; }
+    .card p { color: #888; font-size: 12px; line-height: 2; }
+
+    .about {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: center;
+      background: linear-gradient(120deg,#151515,#0c0c0c);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 40px;
+    }
+
+    .about h2 { font-size: 30px; margin-bottom: 17px; }
+    .about h2 span { color: var(--red2); }
+    .about p { color: #999; line-height: 2.2; font-size: 13px; }
+
+    .terminal {
+      background: #050505;
+      border: 1px solid #292929;
+      border-radius: 12px;
+      overflow: hidden;
+      direction: ltr;
+      font-family: monospace;
+      box-shadow: 0 15px 45px #000;
+    }
+
+    .terminal-head {
+      padding: 13px;
+      border-bottom: 1px solid #222;
+      color: #888;
+      font-size: 11px;
+    }
+
+    .dots { color: #ed2945; letter-spacing: 5px; }
+    .terminal-body { padding: 22px; font-size: 12px; line-height: 2.3; color: #aaa; }
+    .terminal-body .red { color: #ff3652; }
+    .terminal-body .green { color: #70d69a; }
+
+    .cta {
+      text-align: center;
+      padding: 65px 20px;
+      border: 1px solid rgba(229,9,37,.25);
+      border-radius: 20px;
+      background: radial-gradient(circle at center,rgba(229,9,37,.13),#101010 65%);
+    }
+
+    .cta h2 { font-size: clamp(25px,4vw,38px); }
+    .cta p { color: #999; margin: 12px 0 25px; font-size: 13px; }
+
+    footer {
+      padding: 28px 7%;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      flex-wrap: wrap;
+      color: #777;
+      font-size: 11px;
+    }
+
+    footer strong { color: white; }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(25px);
+      transition: .7s ease;
+    }
+
+    .reveal.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media(max-width:850px) {
+      .nav { display: none; }
+      .stats { grid-template-columns: repeat(2,1fr); }
+      .cards { grid-template-columns: repeat(2,1fr); }
+      .about { grid-template-columns: 1fr; padding: 25px; }
+    }
+
+    @media(max-width:550px) {
+      .topbar { padding: 12px 5%; }
+      .brand-name { font-size: 12px; }
+      .hero h1 { letter-spacing: -2px; }
+      .cards { grid-template-columns: 1fr; }
+      .section { padding: 75px 5%; }
+      footer { justify-content: center; text-align: center; }
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+      *,*::before,*::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <a href="#" class="brand">
+    <div class="brand-mark">RH</div>
+    <div class="brand-name">ROSSI <span>&</span> HITLAR</div>
+  </a>
+
+  <nav class="nav">
+    <a href="#home">الرئيسية</a>
+    <a href="#features">المميزات</a>
+    <a href="#intelligence">الذكاء الاصطناعي</a>
+    <a href="#about">عن البوت</a>
+  </nav>
+
+  <a href="#features" class="nav-button">EXPLORE SYSTEM</a>
+</header>
+
+<main>
+  <section class="hero" id="home">
+    <div class="hero-content">
+      <div class="system-label">
+        <span class="pulse"></span>
+        NEXT GENERATION WHATSAPP SYSTEM
+      </div>
+
+      <h1><span>ROSSI</span> & <span>HITLAR</span></h1>
+      <h2>THE POWER BEHIND YOUR GROUP</h2>
+
+      <p>
+        نظام بوت واتساب متطور يجمع بين الذكاء الاصطناعي،
+        إدارة المجموعات، الحماية الذكية والأدوات المتقدمة
+        في تجربة واحدة مصممة لتكون مختلفة تماماً.
+      </p>
+
+      <div class="hero-actions">
+        <a href="#features" class="btn btn-primary">اكتشف النظام</a>
+        <a href="#about" class="btn btn-secondary">تعرف على البوت</a>
+      </div>
+
+      <div class="hero-line"></div>
+    </div>
+  </section>
+
+  <section class="section reveal">
+    <div class="section-heading">
+      <small>SYSTEM OVERVIEW</small>
+      <h2>قوة النظام في مكان واحد</h2>
+      <p>منصة متكاملة لإدارة وتجربة واتساب بشكل أكثر ذكاءً.</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <strong>AI</strong>
+        <span>ذكاء اصطناعي</span>
+      </div>
+      <div class="stat">
+        <strong>24/7</strong>
+        <span>تصميم جاهز للمراقبة المستمرة</span>
+      </div>
+      <div class="stat">
+        <strong>SECURE</strong>
+        <span>أدوات حماية وإدارة</span>
+      </div>
+      <div class="stat">
+        <strong>PRO</strong>
+        <span>تجربة متقدمة</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section reveal" id="features">
+    <div class="section-heading">
+      <small>CORE FEATURES</small>
+      <h2>إمكانيات ROSSI & HITLAR</h2>
+      <p>مجموعة من الأدوات المصممة لتطوير تجربة المجموعات.</p>
+    </div>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card-icon">🧠</div>
+        <h3>الذكاء الاصطناعي</h3>
+        <p>مساعد ذكي لفهم الرسائل والتفاعل مع المستخدمين بطريقة متطورة.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🛡️</div>
+        <h3>الحماية الذكية</h3>
+        <p>أدوات لمراقبة الرسائل والروابط والحد من الإزعاج داخل المجموعات.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">⚡</div>
+        <h3>إدارة المجموعات</h3>
+        <p>أدوات تنظيم وإدارة تساعد المشرفين على التحكم في المجموعة.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🎯</div>
+        <h3>نظام المهام</h3>
+        <p>نظام تفاعلي للمهام والنقاط والمستويات والإنجازات.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">💾</div>
+        <h3>الذاكرة الذكية</h3>
+        <p>إمكانية بناء تجربة أكثر استمرارية وفق إعدادات الذاكرة المتاحة.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">📊</div>
+        <h3>التقارير والتحليلات</h3>
+        <p>تصور منظم للنشاط والإحصائيات والأحداث داخل النظام.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section reveal" id="intelligence">
+    <div class="section-heading">
+      <small>ROSSI INTELLIGENCE</small>
+      <h2>عقل النظام</h2>
+      <p>منظومة أدوات ذكية ضمن رؤية ROSSI & HITLAR.</p>
+    </div>
+
+    <div class="cards">
+      <article class="card">
+        <div class="card-icon">🧠</div>
+        <h3>العقل</h3>
+        <p>مساعد المحادثات الذكي.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🗃️</div>
+        <h3>الذاكرة</h3>
+        <p>إدارة سياق وتفضيلات المحادثات.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">📡</div>
+        <h3>الرادار</h3>
+        <p>متابعة مؤشرات نشاط المجموعة.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🔰</div>
+        <h3>الدرع</h3>
+        <p>أدوات الحماية ومكافحة الإزعاج.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🔍</div>
+        <h3>المحقق</h3>
+        <p>تحليل النصوص التي يقدمها المستخدم.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-icon">🏆</div>
+        <h3>الأسطورة</h3>
+        <p>المستويات والنقاط والإنجازات.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section reveal" id="about">
+    <div class="about">
+      <div>
+        <small style="color:#ff3652;letter-spacing:3px">ABOUT THE SYSTEM</small>
+        <h2>مش مجرد بوت...<br><span>دي منظومة كاملة.</span></h2>
+        <p>
+          ROSSI & HITLAR هو مشروع يركز على تقديم تجربة
+          واتساب مختلفة، تجمع بين سهولة الاستخدام والأدوات
+          المتقدمة والهوية البصرية القوية.
+          تم تصميم هذه الصفحة لتكون الواجهة الرسمية للنظام.
+        </p>
+      </div>
+
+      <div class="terminal">
+        <div class="terminal-head">
+          <span class="dots">● ● ●</span>
+          &nbsp; ROSSI_SYSTEM.exe
+        </div>
+        <div class="terminal-body">
+          <div class="red">[ ROSSI & HITLAR ]</div>
+          <div>Initializing interface...</div>
+          <div class="green">[ OK ] Visual system loaded</div>
+          <div class="green">[ OK ] Security interface ready</div>
+          <div class="green">[ OK ] Intelligence modules displayed</div>
+          <div>System identity: ROSSI & HITLAR</div>
+          <div class="red">> WELCOME TO THE SYSTEM_</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section reveal">
+    <div class="cta">
+      <small style="color:#ff3652;letter-spacing:3px">ENTER THE SYSTEM</small>
+      <h2>ROSSI & HITLAR</h2>
+      <p>THE NEXT LEVEL STARTS HERE.</p>
+      <a href="#home" class="btn btn-primary">العودة إلى الأعلى ↑</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>© 2026 <strong>ROSSI & HITLAR</strong>. All Rights Reserved.</div>
+  <div>POWERED BY ROSSI INTELLIGENCE</div>
+</footer>
+
+<script>
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add( show );
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12 });
+
+  document.querySelectorAll( .reveal ).forEach(element => {
+    observer.observe(element);
+  });
+</script>
+
+</body>
 </html>
