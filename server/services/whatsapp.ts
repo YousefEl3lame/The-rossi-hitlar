@@ -19,7 +19,7 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { BRAND_NAME, getEnvConfig } from '../config.ts';
-import { encryptText, formatPhoneDisplay, generateId, normalizePhone } from '../crypto.ts';
+import { encryptText, formatPhoneDisplay, generateId, hashPassword, normalizePhone } from '../crypto.ts';
 import {
   askAiChatWithMemory,
   buildAiChatChannelContext,
@@ -56,6 +56,7 @@ import {
   sendTelegramDirectText,
 } from './messenger.ts';
 import { canCarryStickerSound } from '@whiskeysockets/baileys/lib/Utils/sticker-sound.js';
+import { consumeSlidingWindow } from './rateLimit.ts';
 import {
   AUDIO_STICKER_BRAND,
   AUDIO_STICKER_PROTOCOL_MAX_SECONDS,
@@ -133,6 +134,99 @@ const manuallyDisconnectedSessions = new Set<string>();
 const logger = pino({ level: 'silent' });
 let commandExecutor: CommandExecutor | null = null;
 const awaitingProofUsers = new Map<string, number>();
+
+const INSTALL_GROUP_INVITE_MESSAGE = [
+  '👑 أهلاً بيك في ROSSI & HITLAR',
+  '',
+  '🔥 ده جروب البوت الرسمي!',
+  '',
+  'انضم لينا علشان:',
+  '',
+  '- ⚡ تعرف جميع مميزات البوت وأوامره.',
+  '- 💡 تطلب إضافة أو تطوير أمر جديد.',
+  '- 👨‍💻 تتواصل مع المطور مباشرة.',
+  '- 📢 تتابع التحديثات والإضافات الجديدة.',
+  '',
+  '🔗 رابط الجروب:',
+  'https://chat.whatsapp.com/EFU5uyabzXqLsQWJ5tMIJl?s=cl&p=a&iam=2',
+  '',
+  '❤️ مستنيينك معانا!',
+].join('\n');
+
+function getOrCreateWhatsappInstallUser(phone: string): { userId: string; created: boolean } {
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').get(phone) as
+    | { id: string }
+    | undefined;
+  if (existing) return { userId: existing.id, created: false };
+
+  const now = Date.now();
+  const suffix = generateId('wa').slice(-6);
+  const id = generateId('usr');
+  const username = `wa_${phone}_${suffix}`;
+  const email = `wa_${phone}_${suffix}@accounts.rossi-hitlar.local`;
+  const displayName = `مستخدم واتساب ${formatPhoneDisplay(phone)}`;
+  db.prepare(
+    `INSERT INTO users (id, username, email, display_name, password_hash, role, phone, plan, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'client', ?, 'free', ?, ?)`,
+  ).run(id, username, email, displayName, hashPassword(generateId('pw')), phone, now, now);
+
+  createNotification(
+    id,
+    'مرحباً بك في ROSSI & HITLAR',
+    'تم إنشاء حساب تلقائي لربط رقم واتساب الخاص بك. يمكنك استخدام أمر التنصيب لإكمال الربط.',
+    'success',
+    now,
+  );
+  writeAuditLog({
+    actorId: id,
+    actorLabel: displayName,
+    channel: 'whatsapp',
+    action: 'whatsapp.install_account_created',
+    targetType: 'user',
+    targetId: id,
+    details: { phone },
+    nowMs: now,
+  });
+  return { userId: id, created: true };
+}
+
+async function sendInstallInviteFromOwner(targetPhone: string): Promise<boolean> {
+  const db = getDb();
+  const ownerSessions = db.prepare(
+    `SELECT id, connected_phone FROM whatsapp_sessions
+     WHERE status = 'connected' AND connected_phone IS NOT NULL
+     ORDER BY connected_at DESC`,
+  ).all() as Array<{ id: string; connected_phone: string }>;
+
+  for (const ownerSession of ownerSessions) {
+    if (!isWhatsappOwnerPhone(ownerSession.connected_phone)) continue;
+    const ownerSocket = sockets.get(ownerSession.id);
+    if (!ownerSocket) continue;
+    try {
+      await ownerSocket.sendMessage(`${targetPhone}@s.whatsapp.net`, {
+        text: INSTALL_GROUP_INVITE_MESSAGE,
+      });
+      writeSystemLog('info', 'whatsapp-install', 'Official group invitation sent from an owner WhatsApp session.', {
+        ownerSessionId: ownerSession.id,
+        targetPhone,
+      });
+      return true;
+    } catch (err) {
+      writeSystemLog('warn', 'whatsapp-install', 'Owner session could not send the official group invitation.', {
+        ownerSessionId: ownerSession.id,
+        targetPhone,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  writeSystemLog('warn', 'whatsapp-install', 'Install completed but no connected owner WhatsApp session could send the group invitation.', {
+    targetPhone,
+  });
+  return false;
+}
+
 
 export function classifyWhatsappDisconnectReason(statusCode: number | undefined): {
   action: 'reconnect' | 'logout' | 'replaced' | 'pause';
@@ -682,6 +776,7 @@ function extractAudioStickerMediaTarget(msg: {
 export async function startWhatsappSocket(
   sessionId: string,
   override?: { linkMethod?: LinkMethod; pairingPhone?: string | null },
+  pairingDelivery?: { socket: WASocket; chatJid: string },
 ): Promise<void> {
   const db = getDb();
   let row = db
@@ -775,10 +870,19 @@ export async function startWhatsappSocket(
            SET status = 'pairing_ready', pairing_code = ?, pairing_code_at = ?, last_qr = NULL, last_error = NULL, updated_at = ?
            WHERE id = ?`,
         ).run(formatted, Date.now(), Date.now(), sessionId);
-        void dispatchUserExternalMessage(
-          row!.user_id,
-          `🔐 كود ربط واتساب الخاص بك هو:\n\n${formatted}\n\n📱 افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف وأدخل الكود.`,
-        );
+        const pairingText = `🔐 كود ربط واتساب الخاص بك هو:\n\n${formatted}\n\n📱 افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف وأدخل الكود.`;
+        if (pairingDelivery) {
+          try {
+            await pairingDelivery.socket.sendMessage(pairingDelivery.chatJid, { text: pairingText });
+          } catch (deliveryError) {
+            writeSystemLog('warn', 'whatsapp-install', 'Pairing code was generated but could not be delivered to the initiating private chat.', {
+              sessionId,
+              error: deliveryError instanceof Error ? deliveryError.message : String(deliveryError),
+            });
+          }
+        } else {
+          void dispatchUserExternalMessage(row!.user_id, pairingText);
+        }
       } catch (err) {
         pairingRequested = false;
         const msg = err instanceof Error ? err.message : 'تعذر توليد كود الربط.';
@@ -860,6 +964,9 @@ export async function startWhatsappSocket(
               error: err instanceof Error ? err.message : String(err),
             });
           }
+        }
+        if (outcome.shouldSendWelcome && pairingDelivery) {
+          await sendInstallInviteFromOwner(outcome.phone);
         }
       }
 
@@ -1121,6 +1228,93 @@ export async function startWhatsappSocket(
               text: `❌ تعذر قبول صورة إثبات الدفع: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
             });
             await reactToMessage(sock, remoteJid, msg.key, '❌');
+          }
+          continue;
+        }
+
+
+        const installCommand = /^\.تنصيب(?:\s+(.+))?$/u.exec(text);
+        if (installCommand && !msg.key.fromMe) {
+          if (isGroup) {
+            await sock.sendMessage(remoteJid, {
+              text: '🔒 أمر .تنصيب متاح من المحادثة الخاصة مع البوت فقط. ابعتلي الأمر في الخاص.',
+            });
+            continue;
+          }
+
+          const detectedPhone = normalizePhone(senderPhone);
+          const suppliedPhone = normalizePhone(installCommand[1]);
+          if (!detectedPhone) {
+            await sock.sendMessage(remoteJid, {
+              text: '❌ مش قادر أتعرف على رقم واتساب الخاص بك تلقائياً. حفاظاً على أمان الحساب، لازم رقمك يظهر من اتصال واتساب نفسه؛ مش هقدر أربط رقم مكتوب يدوياً من غير تحقق.',
+            });
+            continue;
+          }
+          if (suppliedPhone && suppliedPhone !== detectedPhone) {
+            await sock.sendMessage(remoteJid, {
+              text: '❌ الرقم المكتوب مش مطابق لرقم الحساب اللي بعت الأمر. استخدم .تنصيب من رقمك الشخصي من غير كتابة رقم مختلف.',
+            });
+            continue;
+          }
+
+          const installLimit = consumeSlidingWindow({
+            bucketKey: `whatsapp:install:${detectedPhone}`,
+            limit: 2,
+            windowMs: 10 * 60_000,
+            scope: 'whatsapp_install',
+            logOnBlock: true,
+          });
+          if (!installLimit.allowed) {
+            await sock.sendMessage(remoteJid, {
+              text: '⏳ طلبات التنصيب كثيرة من الرقم ده. استنى شوية وجرب تاني.',
+            });
+            continue;
+          }
+
+          const account = getOrCreateWhatsappInstallUser(detectedPhone);
+          const existingInstall = db.prepare(
+            `SELECT id, status FROM whatsapp_sessions
+             WHERE user_id = ? AND (connected_phone = ? OR pairing_phone = ?)
+               AND status != 'logged_out'
+             LIMIT 1`,
+          ).get(account.userId, detectedPhone, detectedPhone) as
+            | { id: string; status: string }
+            | undefined;
+          if (existingInstall) {
+            await sock.sendMessage(remoteJid, {
+              text: existingInstall.status === 'connected'
+                ? '✅ رقمك مربوط بالفعل على ROSSI & HITLAR. لو محتاج مساعدة اكتب .ربط_واتساب.'
+                : '⏳ فيه طلب تنصيب سابق للرقم ده بالفعل. استنى كود الربط أو تواصل مع المطور لو الطلب متوقف.',
+            });
+            continue;
+          }
+
+          const created = createWhatsappSessionRecord({
+            userId: account.userId,
+            label: `تنصيب ${formatPhoneDisplay(detectedPhone)}`,
+            linkMethod: 'pairing',
+            pairingPhone: detectedPhone,
+          });
+          if (!created.ok) {
+            await sock.sendMessage(remoteJid, { text: `❌ تعذر بدء التنصيب: ${created.message}` });
+            continue;
+          }
+
+          await sock.sendMessage(remoteJid, {
+            text: '⏳ تم تجهيز حسابك وإنشاء جلسة خاصة بيك. جاري طلب كود ربط واتساب، هيوصلك هنا في نفس المحادثة.',
+          });
+          try {
+            await startWhatsappSocket(
+              created.session.id,
+              { linkMethod: 'pairing', pairingPhone: detectedPhone },
+              { socket: sock, chatJid: remoteJid },
+            );
+          } catch (err) {
+            const message = err instanceof Error ? err.message : 'تعذر تشغيل جلسة واتساب الجديدة.';
+            db.prepare(
+              `UPDATE whatsapp_sessions SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`,
+            ).run(message.slice(0, 220), Date.now(), created.session.id);
+            await sock.sendMessage(remoteJid, { text: `❌ فشل بدء التنصيب: ${message}` });
           }
           continue;
         }
