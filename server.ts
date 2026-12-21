@@ -51,6 +51,11 @@ async function bootstrap() {
   app.use(express.json({ limit: '2mb' }));
   app.use('/api', createApiRouter());
 
+  // Dedicated ROSSI & HITLAR pairing page (uses the existing authenticated Baileys session flow).
+  app.get('/pair', (_req, res) => {
+    res.sendFile(path.resolve(process.cwd(), 'pair.html'));
+  });
+
   if (cfg.isProduction && fs.existsSync(path.resolve(process.cwd(), 'dist'))) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
