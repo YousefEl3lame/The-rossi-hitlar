@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080814">
+  <meta name="description" content="ROSSI & HITLAR — WhatsApp Pairing Portal">
+  <title>ROSSI & HITLAR — ربط واتساب</title>
+  <link rel="icon" type="image/png" href="/image/web.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#07070c; --panel:rgba(13,15,27,.9); --panel-solid:#0d0f1b;
+      --border:rgba(125,211,252,.2); --border-strong:rgba(125,211,252,.48);
+      --ice:#7dd3fc; --ice-light:#bae6fd; --steel:#0ea5e9;
+      --red:#f43f5e; --red-glow:rgba(244,63,94,.34);
+      --ok:#22c55e; --text:#f8fafc; --muted:#a1a1aa;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{min-height:100vh;font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center;padding:22px 14px;overflow-x:hidden;position:relative}
+    body:before{content:"";position:fixed;inset:0;background-image:radial-gradient(circle at 18% 15%,rgba(56,189,248,.16),transparent 42%),radial-gradient(circle at 82% 85%,rgba(244,63,94,.13),transparent 45%),linear-gradient(rgba(125,211,252,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.035) 1px,transparent 1px);background-size:100% 100%,100% 100%,36px 36px,36px 36px;z-index:-1}
+    .shell{width:100%;max-width:480px;background:var(--panel);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--border);border-radius:23px;overflow:hidden;box-shadow:0 25px 65px #000b,0 0 0 1px rgba(125,211,252,.07) inset;position:relative}
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:rgba(5,8,20,.75);border-bottom:1px solid var(--border);font-size:12px}
+    .unit-tag{font-family:'Orbitron',sans-serif;letter-spacing:.8px;color:var(--ice);font-weight:800;display:flex;align-items:center;gap:9px}
+    .unit-dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
+    .lang-btn{background:rgba(125,211,252,.1);color:var(--ice-light);border:1px solid var(--border-strong);border-radius:999px;padding:5px 13px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:.2s}
+    .lang-btn:hover{background:rgba(125,211,252,.22);transform:translateY(-1px)}
+    .hero{position:relative;height:190px;background:linear-gradient(135deg,#0c1f3f,#091326 60%,#1d0c1c);overflow:hidden}
+    .hero-bg{width:100%;height:100%;object-fit:cover;object-position:center 35%;opacity:.48;filter:saturate(1.15) contrast(1.05)}
+    .hero-overlay{position:absolute;inset:0;background:linear-gradient(to top,var(--panel-solid) 4%,rgba(11,18,34,.18) 70%,transparent)}
+    .hero-content{position:absolute;bottom:14px;inset-inline:20px;display:flex;align-items:flex-end;gap:14px}
+    .avatar-wrap{width:76px;height:76px;border-radius:18px;padding:2px;background:linear-gradient(135deg,var(--ice),var(--red));box-shadow:0 8px 25px rgba(56,189,248,.25);flex-shrink:0;position:relative}
+    .avatar-wrap img{width:100%;height:100%;object-fit:cover;border-radius:16px;background:#0f172a;display:block}
+    .sticker{position:absolute;bottom:-6px;inset-inline-end:-6px;background:#0b1222;border:1px solid var(--red);color:#fda4af;font:800 9px Orbitron,sans-serif;padding:3px 6px;border-radius:6px;box-shadow:0 0 10px var(--red-glow)}
+    .hero-title h1{font-size:21px;font-weight:800;line-height:1.25}
+    .status-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;color:var(--ice);background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25);padding:3px 10px;border-radius:999px}
+    .body{padding:19px 22px 24px}
+    .desc{font-size:13.5px;color:var(--muted);margin-bottom:18px;line-height:1.8}
+    .field-label{display:block;font-size:13px;font-weight:700;color:var(--ice-light);margin-bottom:8px}
+    .input-wrap input{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:rgba(5,8,20,.82);color:var(--text);font-size:16px;font-family:'Orbitron',sans-serif;letter-spacing:1px;direction:ltr;text-align:left;outline:none;transition:.2s}
+    .input-wrap input::placeholder{color:#64748b;font-family:'Cairo',sans-serif;letter-spacing:0}
+    .input-wrap input:focus{border-color:var(--steel);box-shadow:0 0 0 3px rgba(56,189,248,.16)}
+    .primary-btn{width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--steel),#0284c7 65%,#0369a1);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 10px 25px rgba(2,132,199,.3);transition:.2s}
+    .primary-btn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+    .primary-btn:disabled{opacity:.55;cursor:wait}
+    .alert{margin-top:14px;padding:11px 14px;border-radius:12px;font-size:13px;font-weight:600;display:none;line-height:1.6}
+    .alert.err{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.35);color:#fda4af}
+    .alert.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#86efac}
+    .code-panel{margin-top:18px;padding:18px 16px;border-radius:16px;background:rgba(5,8,20,.82);border:1px solid var(--border-strong);display:none;animation:fadeUp .3s ease}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .code-header{text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:12px}
+    .code-grid{display:flex;justify-content:center;align-items:center;gap:6px;direction:ltr;margin-bottom:14px;flex-wrap:wrap}
+    .code-char{width:36px;height:44px;display:grid;place-items:center;background:rgba(56,189,248,.1);border:1px solid rgba(125,211,252,.35);border-radius:10px;font:800 20px Orbitron,monospace;color:var(--ice-light);text-shadow:0 0 12px rgba(125,211,252,.45)}
+    .code-dash{color:var(--red);font-weight:800;font-size:18px;padding:0 2px}
+    .copy-btn{width:100%;padding:11px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(30,41,59,.75);color:var(--text);font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s}
+    .copy-btn:hover{background:rgba(51,65,85,.9)}
+    .steps{margin-top:16px;padding-inline-start:20px;font-size:12.5px;color:var(--muted);line-height:1.9}
+    .steps b{color:var(--ice-light)}
+    .footer{text-align:center;padding:13px 18px 16px;font-size:10px;color:#64748b;border-top:1px solid rgba(125,211,252,.08);font-family:'Orbitron','Cairo',sans-serif;letter-spacing:.6px}
+    @media(max-width:380px){.body{padding:17px}.hero{height:170px}.hero-title h1{font-size:18px}.avatar-wrap{width:67px;height:67px}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="unit-tag"><span class="unit-dot"></span><span>ROSSI &amp; HITLAR</span></div>
+      <button class="lang-btn" id="langToggle" type="button" onclick="toggleLang()">EN</button>
+    </header>
+    <section class="hero">
+      <img class="hero-bg" src="/image/web.png" alt="ROSSI & HITLAR" onerror="this.style.display='none'">
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <div class="avatar-wrap">
+          <img src="/image/web.png" alt="ROSSI & HITLAR">
+          <span class="sticker">RH-00</span>
+        </div>
+        <div class="hero-title">
+          <h1 id="botTitle">ROSSI &amp; HITLAR</h1>
+          <div class="status-pill" id="statusBadge">● جاري فحص السيرفر...</div>
+        </div>
+      </div>
+    </section>
+    <section class="body">
+      <p class="desc" id="descText"></p>
+      <label class="field-label" for="phone" id="phoneLabel"></label>
+      <div class="input-wrap"><input id="phone" type="tel" inputmode="tel" autocomplete="tel"></div>
+      <button class="primary-btn" id="pairBtn" type="button" onclick="requestPair()"></button>
+      <div id="alertBox" class="alert" role="status" aria-live="polite"></div>
+      <div id="codeBox" class="code-panel">
+        <div class="code-header" id="codeHeader"></div>
+        <div class="code-grid" id="codeGrid"></div>
+        <button class="copy-btn" id="copyBtn" type="button" onclick="copyCode()"></button>
+        <ol class="steps" id="stepsList"></ol>
+      </div>
+    </section>
+    <footer class="footer">ROSSI &amp; HITLAR • WHATSAPP PAIRING PORTAL</footer>
+  </main>
+  <script>
+    const I18N = {
+      ar: {
+        dir: "rtl", toggle: "EN",
+        desc: "اربط رقم واتساب الخاص بك بنظام ROSSI & HITLAR مباشرة. أدخل رقمك مع كود الدولة للحصول على كود الربط.",
+        phoneLabel: "رقم الواتساب (مع كود الدولة)", placeholder: "مثال: 201012345678",
+        pairBtn: "⚡ استخراج كود الربط", pairing: "جاري إنشاء جلسة الربط...",
+        statusOnline: "● السيرفر متصل", statusOffline: "● السيرفر غير متصل",
+        errEmpty: "يرجى إدخال رقم الهاتف أولاً.",
+        errGeneric: "حدث خطأ أثناء إنشاء جلسة الربط.",
+        errNetwork: "تعذّر الاتصال بالسيرفر، حاول مرة أخرى.",
+        codeReady: "تم إنشاء جلسة الربط! أدخل الكود في واتساب الآن.",
+        linkedOk: "✅ تم ربط واتساب بنجاح والبوت يعمل الآن!",
+        codeHeader: "كود الربط الخاص بك:",
+        copyBtn: "📋 نسخ كود الربط", copiedBtn: "✅ تم النسخ بنجاح!",
+        steps: [
+          "افتح واتساب واضغط على <b>الأجهزة المرتبطة (Linked Devices)</b>.",
+          "اضغط <b>ربط جهاز</b> ثم اختر <b>الربط برقم الهاتف</b>.",
+          "أدخل الكود الظاهر أعلاه وانتظر تأكيد الاتصال."
+        ]
+      },
+      en: {
+        dir: "ltr", toggle: "عربي",
+        desc: "Connect your WhatsApp number to ROSSI & HITLAR. Enter your number with its country code to generate a pairing code.",
+        phoneLabel: "WhatsApp Number (with country code)", placeholder: "e.g. 201012345678",
+        pairBtn: "⚡ Generate Pairing Code", pairing: "Creating pairing session...",
+        statusOnline: "● Server Connected", statusOffline: "● Server Offline",
+        errEmpty: "Please enter your phone number first.",
+        errGeneric: "Failed to create pairing session.",
+        errNetwork: "Unable to reach the server. Please try again.",
+        codeReady: "Pairing session created. Enter the code in WhatsApp now.",
+        linkedOk: "✅ WhatsApp linked successfully and the bot is online!",
+        codeHeader: "Your WhatsApp pairing code:",
+        copyBtn: "📋 Copy Pairing Code", copiedBtn: "✅ Copied!",
+        steps: [
+          "Open WhatsApp and go to <b>Linked Devices</b>.",
+          "Tap <b>Link a Device</b>, then <b>Link with phone number</b>.",
+          "Enter the code above and wait for connection confirmation."
+        ]
+      }
+    };
+
+    let currentLang = "ar";
+    let rawCode = "";
+    let sessionId = "";
+    let pollTimer = null;
+    let pollCount = 0;
+
+    function applyLang() {
+      const t = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = t.dir;
+      document.getElementById("langToggle").textContent = t.toggle;
+      document.getElementById("descText").textContent = t.desc;
+      document.getElementById("phoneLabel").textContent = t.phoneLabel;
+      document.getElementById("phone").placeholder = t.placeholder;
+      document.getElementById("pairBtn").textContent = t.pairBtn;
+      document.getElementById("codeHeader").textContent = t.codeHeader;
+      document.getElementById("copyBtn").textContent = t.copyBtn;
+      document.getElementById("stepsList").innerHTML = t.steps.map(s => "<li>" + s + "</li>").join("");
+    }
+
+    function toggleLang() {
+      currentLang = currentLang === "ar" ? "en" : "ar";
+      applyLang();
+    }
+
+    function showMsg(message, type) {
+      const el = document.getElementById("alertBox");
+      el.textContent = message;
+      el.className = "alert " + type;
+      el.style.display = "block";
+    }
+
+    function renderCodeGrid(formatted) {
+      const grid = document.getElementById("codeGrid");
+      grid.replaceChildren();
+      for (const ch of String(formatted || "")) {
+        const span = document.createElement("span");
+        span.className = ch === "-" ? "code-dash" : "code-char";
+        span.textContent = ch;
+        grid.appendChild(span);
+      }
+    }
+
+    async function loadStatus() {
+      const badge = document.getElementById("statusBadge");
+      try {
+        const res = await fetch("/api/health", { credentials: "same-origin" });
+        if (!res.ok) throw new Error("offline");
+        const data = await res.json();
+        badge.textContent = data.ok ? I18N[currentLang].statusOnline : I18N[currentLang].statusOffline;
+      } catch {
+        badge.textContent = I18N[currentLang].statusOffline;
+      }
+    }
+
+    async function requestPair() {
+      const t = I18N[currentLang];
+      const phone = document.getElementById("phone").value.trim().replace(/^\+/, "").replace(/[\s()-]/g, "");
+      const btn = document.getElementById("pairBtn");
+      const codeBox = document.getElementById("codeBox");
+
+      if (!phone) return showMsg(t.errEmpty, "err");
+      if (!/^\d{10,15}$/.test(phone)) return showMsg(currentLang === "ar" ? "رقم الهاتف غير صحيح. أدخل الرقم مع كود الدولة." : "Invalid phone number. Include the country code.", "err");
+
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = null;
+      sessionId = "";
+      rawCode = "";
+      codeBox.style.display = "none";
+      document.getElementById("alertBox").style.display = "none";
+      btn.disabled = true;
+      btn.textContent = t.pairing;
+
+      try {
+        const res = await fetch("/api/sessions/quick-pair", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: JSON.stringify({ linkMethod: "pairing", pairingPhone: phone, displayName: "ROSSI & HITLAR" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t.errGeneric);
+        sessionId = data.session && data.session.id;
+        if (!sessionId) throw new Error(t.errGeneric);
+        rawCode = data.session.pairingCode || "";
+        if (rawCode) {
+          renderCodeGrid(rawCode);
+          codeBox.style.display = "block";
+        }
+        showMsg(t.codeReady, "ok");
+        pollCount = 0;
+        pollSession();
+      } catch (error) {
+        showMsg(error.message || t.errNetwork, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = I18N[currentLang].pairBtn;
+      }
+    }
+
+    async function pollSession() {
+      if (!sessionId) return;
+      try {
+        const res = await fetch("/api/sessions", { credentials: "same-origin" });
+        if (res.status === 401) throw new Error("auth");
+        if (res.ok) {
+          const data = await res.json();
+          const session = (data.sessions || []).find(item => item.id === sessionId);
+          if (session) {
+            if (session.pairingCode && session.pairingCode !== rawCode) {
+              rawCode = session.pairingCode;
+              renderCodeGrid(rawCode);
+              document.getElementById("codeBox").style.display = "block";
+            }
+            if (session.status === "connected") {
+              sessionId = "";
+              pollTimer = null;
+              showMsg(I18N[currentLang].linkedOk, "ok");
+              loadStatus();
+              return;
+            }
+            if (session.status === "logged_out" || session.status === "error") {
+              sessionId = "";
+              pollTimer = null;
+              showMsg(session.lastError || I18N[currentLang].errGeneric, "err");
+              return;
+            }
+          }
+        }
+      } catch {
+        // A transient polling failure should not interrupt the pairing attempt.
+      }
+      pollCount += 1;
+      if (pollCount >= 40) {
+        sessionId = "";
+        pollTimer = null;
+        showMsg(currentLang === "ar" ? "انتهت مهلة انتظار الربط. يمكنك طلب كود جديد." : "Pairing timed out. You can request a new code.", "err");
+        return;
+      }
+      pollTimer = setTimeout(pollSession, 3000);
+    }
+
+    async function copyCode() {
+      if (!rawCode) return;
+      const btn = document.getElementById("copyBtn");
+      try {
+        await navigator.clipboard.writeText(rawCode);
+        btn.textContent = I18N[currentLang].copiedBtn;
+        setTimeout(() => { btn.textContent = I18N[currentLang].copyBtn; }, 1800);
+      } catch {
+        showMsg(currentLang === "ar" ? "تعذر النسخ تلقائياً. انسخ الكود يدوياً." : "Copy unavailable. Please copy the code manually.", "err");
+      }
+    }
+
+    applyLang();
+    loadStatus();
+  </script>
+</body>
+</html>
