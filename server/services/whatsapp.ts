@@ -929,6 +929,60 @@ export async function startWhatsappSocket(
       }
     });
 
+    // Automatic Arabic welcome for members joining WhatsApp groups.
+    sock.ev.on('group-participants.update', async (update) => {
+      if (sockets.get(sessionId) !== sock || update.action !== 'add') return;
+
+      const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
+      const joined = update.participants
+        .map((jid) => jidNormalizedUser(jid))
+        .filter((jid) => jid && jid !== botJid);
+
+      if (!joined.length) return;
+
+      const mentions = joined.map((jid) => `@\u200e${jid.split('@')[0]}`).join('، ');
+      let groupName = 'الجروب';
+
+      try {
+        const metadata = await sock.groupMetadata(update.id);
+        if (metadata.subject?.trim()) groupName = metadata.subject.trim();
+      } catch {
+        // The welcome still works if group metadata is temporarily unavailable.
+      }
+
+      const caption =
+        `╭───「 ❤️ ROSSI & HITLAR 」───╮\\n\\n` +
+        `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\\n\\n` +
+        `👤 العضو الجديد: ${mentions}\\n` +
+        `👥 اسم الجروب: ${groupName}\\n\\n` +
+        `نتمنى لكم وقت ممتع معانا ✨\\n` +
+        `╰──── POWER · INTELLIGENCE · CONTROL ────╯`;
+
+      const welcomeImagePath = path.resolve(process.cwd(), 'image', 'welcome_ar.png');
+
+      try {
+        if (fs.existsSync(welcomeImagePath)) {
+          await sock.sendMessage(update.id, {
+            image: fs.readFileSync(welcomeImagePath),
+            caption,
+            mentions: joined,
+          });
+        } else {
+          await sock.sendMessage(update.id, { text: caption, mentions: joined });
+          writeSystemLog('warn', 'whatsapp-welcome', 'Welcome image not found; sent text-only welcome.', {
+            sessionId,
+            expectedPath: welcomeImagePath,
+          });
+        }
+      } catch (err) {
+        writeSystemLog('warn', 'whatsapp-welcome', 'Failed to send group welcome message.', {
+          sessionId,
+          groupJid: update.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
+
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify') return;
       for (const msg of messages) {
