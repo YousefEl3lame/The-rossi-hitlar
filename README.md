@@ -1,105 +1,90 @@
-# 👑 ROSSI & HITLAR
+<div align="center">  <img src="./image/rossi-hitlar.png" alt="ROSSI & HITLAR" width="650" />「 ROSSI 」 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹
 
-<p align="center">
-  <img src="https://img.shields.io/badge/ROSSI%20%26%20HITLAR-ULTIMATE%20WHATSAPP%20BOT-111111?style=for-the-badge&logo=whatsapp&logoColor=white" alt="ROSSI & HITLAR" />
-  <img src="https://img.shields.io/badge/Node.js-ES%20Modules-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js" />
-  <img src="https://img.shields.io/badge/Baileys-WhatsApp%20Integration-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" alt="Baileys" />
-</p>
+Advanced WhatsApp Multi-Device Bot · Smart Automation · Group Management · AI Tools
 
-<p align="center">
-  <strong>Intelligence · Security · Entertainment</strong><br/>
-  A feature-rich WhatsApp automation project built around the ROSSI & HITLAR identity.
-</p>
+بوت واتساب متطور · إدارة الجروبات · الحماية الذكية · أدوات الذكاء الاصطناعي
 
----
+  <br />  <img src="https://img.shields.io/badge/BOT-ROSSI%20%26%20HITLAR-dc143c?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Platform-WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
+  <img src="https://img.shields.io/badge/Language-Arabic%20%26%20English-blue?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Status-Development-success?style=for-the-badge" /></div>---
 
-## 📌 About
+<a id="english"></a>
 
-ROSSI & HITLAR is a WhatsApp bot project built with Node.js and the Baileys library. The repository also contains a web application toolchain powered by Vite and React.
+🌍 English Documentation
 
-The project is designed to bring group utilities, interactive experiences, administration tools, and media-related capabilities together in one place.
+✨ Features
 
-## ✨ Feature overview
+Feature| Description
+🧠 AI Intelligence| Smart AI-powered tools and assistant capabilities.
+🛡️ Group Protection| Moderation system and bad-words filtering.
+⚡ Command System| Organized and modular command architecture.
+👑 Owner System| Owner-controlled administrative tools.
+🎮 Entertainment| Interactive group commands and games.
+🌍 Bilingual Support| Arabic and English support.
+📊 Management| Group and bot management utilities.
 
-The project README currently describes the following feature areas:
+🚀 Quick Start
 
-- 🧠 Artificial intelligence and smart memory
-- 🛡️ Anti-spam and group protection
-- 🔍 Group intelligence and activity insights
-- 🎮 Interactive games and group experiences
-- 👑 VIP system and advanced administration
-- 📊 Statistics and reports
-- 🎵 Media and audio tools
-- 🏆 XP, levels, and achievements
-- ⏰ Scheduled messages
+git clone YOUR_REPOSITORY_URL
+cd YOUR_REPOSITORY_FOLDER
 
-> Available commands and behavior depend on the modules enabled in the current project version.
-
-## 👑 VIP plan
-
-| Item | Details |
-|---|---|
-| Price | 50 EGP |
-| Duration | 1 month |
-| Command usage | Unlimited, subject to anti-abuse protections |
-
-## 🧰 Technology
-
-- **Node.js** with ES modules
-- **Baileys** for WhatsApp connectivity
-- **TypeScript / TSX** tooling
-- **Vite + React** for the web interface
-- **SQLite** via better-sqlite3
-- **Express** for server functionality
-- **Pino** for logging
-
-## 🚀 Getting started
-
-### Requirements
-
-- A supported Node.js version
-- npm
-- Git
-
-### Installation
-
-```bash
-git clone https://github.com/YousefEl3lame/The-rossi-hitlar.git
-cd The-rossi-hitlar
 npm install
-```
 
-### Available scripts
+# Configure your environment variables
+# Start the bot using your project's actual start command
+npm start
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start the development server using `tsx server.ts` |
-| `npm start` | Start the server using `node server.ts` |
-| `npm run build` | Build the Vite application |
-| `npm run preview` | Preview the Vite production build |
-| `npm run lint` | Run the TypeScript check (`tsc --noEmit`) |
-| `npm run test:system` | Run the system verification script |
-| `npm run clean` | Remove generated `dist` and `server.js` outputs |
+📂 Project Identity
 
-Run the command that matches the part of the project you want to work with. WhatsApp connection setup may require project-specific environment configuration; do not publish credentials, session files, API keys, or private tokens.
-
-## 🔐 Security
-
-- Keep secrets in local environment configuration and never commit real credentials.
-- Do not share WhatsApp authentication/session data.
-- Restrict owner and administration actions to trusted accounts.
-- Use automation responsibly and follow the applicable WhatsApp terms and policies.
-
-## 👑 Project identity
-
-**ROSSI & HITLAR**
-
-<p align="center">
-  <strong>RULE THE GROUP. CONTROL THE EXPERIENCE.</strong>
-</p>
+ROSSI-HITLAR/
+├── assets/
+│   └── moderation/
+│       └── badwords.json
+├── image/
+│   └── rossi-hitlar.png
+├── plugins/
+├── config/
+├── index.js
+└── README.md
 
 ---
 
-<p align="center">
-  Built for the ROSSI & HITLAR project.
-</p>
+<a id="arabic"></a>
+
+<div dir="rtl">🇪🇬 التوثيق باللغة العربية
+
+✨ مميزات ROSSI & HITLAR
+
+الميزة| الوصف
+🧠 الذكاء الاصطناعي| أدوات ذكية ومساعد تفاعلي.
+🛡️ الحماية الذكية| نظام مراقبة الكلمات المسيئة وحماية الجروبات.
+⚡ نظام الأوامر| أوامر منظمة وقابلة للتطوير.
+👑 نظام الأونر| تحكم إداري مخصص لمالك البوت.
+🎮 الترفيه| ألعاب وأوامر تفاعلية للجروبات.
+🌍 دعم اللغات| دعم العربية والإنجليزية.
+📊 الإدارة| أدوات لإدارة البوت والجروبات.
+
+🚀 طريقة التشغيل
+
+# تحميل المشروع
+git clone YOUR_REPOSITORY_URL
+
+# الدخول للمجلد
+cd YOUR_REPOSITORY_FOLDER
+
+# تثبيت المكتبات
+npm install
+
+# تشغيل البوت
+npm start
+
+</div>---
+
+<div align="center">👑 ROSSI & HITLAR
+
+POWER · INTELLIGENCE · CONTROL
+
+  <img src="https://img.shields.io/badge/ROSSI%20%26%20HITLAR-Official-dc143c?style=for-the-badge" />  <br />Developed with ❤️ for ROSSI & HITLAR
+
+</div>
