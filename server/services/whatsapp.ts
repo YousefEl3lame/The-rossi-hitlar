@@ -372,7 +372,7 @@ export function formatPairingCode(raw: string): string {
 export async function joinWhatsappGroupByInvite(sessionId: string, inviteUrl: string): Promise<{ ok: boolean; groupJid?: string; error?: string }> {
   const sock = sockets.get(sessionId);
   if (!sock?.user?.id) return { ok: false, error: 'جلسة واتساب الحالية غير متصلة.' };
-  const match = String(inviteUrl || '').match(/(?:chat\\.whatsapp\\.com\\/)([A-Za-z0-9_-]{10,})/);
+  const match = String(inviteUrl || '').match(/(?:chat\.whatsapp\.com\/)([A-Za-z0-9_-]{10,})/);
   if (!match) return { ok: false, error: 'رابط دعوة واتساب غير صالح.' };
   try {
     const groupJid = await sock.groupAcceptInvite(match[1]);
