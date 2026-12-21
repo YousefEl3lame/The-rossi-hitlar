@@ -1041,7 +1041,7 @@ export async function startWhatsappSocket(
 
       const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
       const affected = update.participants
-        .map((jid) => jidNormalizedUser(jid))
+        .map((participant) => jidNormalizedUser(participant.id))
         .filter((jid) => jid && jid !== botJid);
 
       if (!affected.length) return;
