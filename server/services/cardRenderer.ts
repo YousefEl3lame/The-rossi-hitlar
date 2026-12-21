@@ -447,3 +447,26 @@ export async function renderCommandReplyCardPng(params: {
   </svg>`;
   return renderSvgToPng(svg);
 }
+
+export async function renderPersonalizedMenuWelcomePng(params: {
+  memberName: string;
+}): Promise<Buffer> {
+  const memberName = escXml(String(params.memberName || 'FRIEND').trim(), 24) || 'FRIEND';
+  const svg = `
+  <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+    ${commonDefs()}
+    <rect width="1200" height="720" fill="#050A09"/>
+    <rect x="18" y="18" width="1164" height="684" rx="42" fill="none" stroke="url(#silverGrad)" stroke-width="3"/>
+    <path d="M18 60 Q18 18 60 18 H1140 Q1182 18 1182 60 V112 H18 Z" fill="#8F1D14"/>
+    <text x="600" y="78" fill="#FFF7ED" font-size="31" font-weight="bold" text-anchor="middle" font-family="DejaVu Sans">ROSSI &amp; HITLAR</text>
+    <circle cx="600" cy="335" r="190" fill="#0B1411" stroke="#B88932" stroke-width="3"/>
+    <circle cx="600" cy="335" r="174" fill="none" stroke="#E7C66B" stroke-width="1.5" opacity=".8"/>
+    <text x="600" y="210" fill="#F8FAFC" font-size="52" font-weight="bold" text-anchor="middle" font-family="Noto Kufi Arabic, DejaVu Sans">منور بوتي يا</text>
+    <text x="600" y="305" fill="#E8C66B" font-size="66" font-weight="bold" text-anchor="middle" font-family="DejaVu Sans">${memberName}</text>
+    <text x="600" y="390" fill="#F8FAFC" font-size="42" font-weight="bold" text-anchor="middle" font-family="DejaVu Sans">EL ROSSI × HITLAR</text>
+    <path d="M360 445 H840" stroke="#B88932" stroke-width="2"/>
+    <text x="600" y="510" fill="#E2E8F0" font-size="34" text-anchor="middle" font-family="Noto Kufi Arabic, DejaVu Sans">أهلاً بيك في عالم ROSSI &amp; HITLAR</text>
+    <text x="600" y="625" fill="#B88932" font-size="22" text-anchor="middle" font-family="DejaVu Sans">OFFICIAL WHATSAPP BOT</text>
+  </svg>`;
+  return renderSvgToPng(svg);
+}
