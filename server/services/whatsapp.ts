@@ -929,53 +929,62 @@ export async function startWhatsappSocket(
       }
     });
 
-    // Automatic Arabic welcome for members joining WhatsApp groups.
+    // Arabic welcome and goodbye cards for WhatsApp group members.
     sock.ev.on('group-participants.update', async (update) => {
-      if (sockets.get(sessionId) !== sock || update.action !== 'add') return;
+      if (sockets.get(sessionId) !== sock || !['add', 'remove'].includes(update.action)) return;
 
       const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
-      const joined = update.participants
+      const affected = update.participants
         .map((jid) => jidNormalizedUser(jid))
         .filter((jid) => jid && jid !== botJid);
 
-      if (!joined.length) return;
+      if (!affected.length) return;
 
-      const mentions = joined.map((jid) => `@\u200e${jid.split('@')[0]}`).join('، ');
+      const mentions = affected.map((jid) => `@\u200e${jid.split('@')[0]}`).join('، ');
       let groupName = 'الجروب';
 
       try {
         const metadata = await sock.groupMetadata(update.id);
         if (metadata.subject?.trim()) groupName = metadata.subject.trim();
       } catch {
-        // The welcome still works if group metadata is temporarily unavailable.
+        // Keep the notification useful even if group metadata is unavailable.
       }
 
-      const caption =
-        `╭───「 ❤️ ROSSI & HITLAR 」───╮\n\n` +
-        `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\n\n` +
-        `👤 العضو الجديد: ${mentions}\n` +
-        `👥 اسم الجروب: ${groupName}\n\n` +
-        `نتمنى لكم وقت ممتع معانا ✨\n` +
-        `╰──── POWER · INTELLIGENCE · CONTROL ────╯`;
+      const isWelcome = update.action === 'add';
+      const caption = isWelcome
+        ? `╭───「 ❤️ ROSSI & HITLAR 」───╮\n\n` +
+          `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\n\n` +
+          `👤 العضو الجديد: ${mentions}\n` +
+          `👥 اسم الجروب: ${groupName}\n\n` +
+          `نتمنى لكم وقت ممتع معانا ✨\n` +
+          `╰──── POWER · INTELLIGENCE · CONTROL ────╯`
+        : `╭───「 ❤️ ROSSI & HITLAR 」───╮\n\n` +
+          `👋 غادر العضو الجروب\n\n` +
+          `👤 العضو: ${mentions}\n` +
+          `👥 اسم الجروب: ${groupName}\n\n` +
+          `نتمنى له كل التوفيق ونشوفه على خير ✨\n` +
+          `╰──── POWER · INTELLIGENCE · CONTROL ────╯`;
 
-      const welcomeImagePath = path.resolve(process.cwd(), 'image', 'welcome_ar.png');
+      const imageName = isWelcome ? 'welcome_ar.png' : 'bye_ar.png';
+      const imagePath = path.resolve(process.cwd(), 'image', imageName);
+      const logScope = isWelcome ? 'whatsapp-welcome' : 'whatsapp-goodbye';
 
       try {
-        if (fs.existsSync(welcomeImagePath)) {
+        if (fs.existsSync(imagePath)) {
           await sock.sendMessage(update.id, {
-            image: fs.readFileSync(welcomeImagePath),
+            image: fs.readFileSync(imagePath),
             caption,
-            mentions: joined,
+            mentions: affected,
           });
         } else {
-          await sock.sendMessage(update.id, { text: caption, mentions: joined });
-          writeSystemLog('warn', 'whatsapp-welcome', 'Welcome image not found; sent text-only welcome.', {
+          await sock.sendMessage(update.id, { text: caption, mentions: affected });
+          writeSystemLog('warn', logScope, 'Group notification image not found; sent text-only message.', {
             sessionId,
-            expectedPath: welcomeImagePath,
+            expectedPath: imagePath,
           });
         }
       } catch (err) {
-        writeSystemLog('warn', 'whatsapp-welcome', 'Failed to send group welcome message.', {
+        writeSystemLog('warn', logScope, 'Failed to send group member notification.', {
           sessionId,
           groupJid: update.id,
           error: err instanceof Error ? err.message : String(err),
@@ -2196,19 +2205,28 @@ export async function startWhatsappSocket(
             if (mediaOnlyCommands.has(commandToken)) {
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
             } else if (result.commandName === 'menu' && /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim())) {
-              // Send the complete command list as ordinary text, then the personalized welcome image.
-              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+              // Send the actual menu artwork with the complete command list as its caption.
+              const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
               try {
-                const welcomeCard = await renderPersonalizedMenuWelcomePng({
-                  memberName: msg.pushName || senderJid.split('@')[0] || 'FRIEND',
+                if (fs.existsSync(menuImagePath)) {
+                  await sock.sendMessage(
+                    remoteJid,
+                    { image: fs.readFileSync(menuImagePath), caption: result.reply },
+                    { quoted: msg },
+                  );
+                } else {
+                  await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+                  writeSystemLog('warn', 'whatsapp-menu', 'Menu image not found; sent text-only command list.', {
+                    sessionId,
+                    expectedPath: menuImagePath,
+                  });
+                }
+              } catch (err) {
+                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+                writeSystemLog('warn', 'whatsapp-menu', 'Failed to send menu image; sent text fallback.', {
+                  sessionId,
+                  error: err instanceof Error ? err.message : String(err),
                 });
-                await sock.sendMessage(
-                  remoteJid,
-                  { image: welcomeCard, caption: '👑 منور بوتي يا ' + (msg.pushName || 'صديقي') + '\nROSSI & HITLAR • OFFICIAL BOT' },
-                  { quoted: msg },
-                );
-              } catch {
-                // The command list has already been delivered; image failure must not hide it.
               }
             } else {
               try {
