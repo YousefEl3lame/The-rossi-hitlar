@@ -369,6 +369,35 @@ export function formatPairingCode(raw: string): string {
   return clean;
 }
 
+export async function broadcastTextToConnectedGroups(text: string): Promise<{ groups: number; sent: number; failed: number }> {
+  const body = String(text || '').trim().slice(0, 4000);
+  if (!body) return { groups: 0, sent: 0, failed: 0 };
+  let groups = 0;
+  let sent = 0;
+  let failed = 0;
+  for (const sock of sockets.values()) {
+    if (!sock.user?.id) continue;
+    let participating: Record<string, unknown> = {};
+    try {
+      participating = await sock.groupFetchAllParticipating() as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const groupIds = Object.keys(participating).filter((jid) => jid.endsWith('@g.us'));
+    groups += groupIds.length;
+    for (const jid of groupIds) {
+      try {
+        await sock.sendMessage(jid, { text: body });
+        sent += 1;
+      } catch {
+        failed += 1;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
+  return { groups, sent, failed };
+}
+
 export function getActiveSocketsCount(): number {
   return sockets.size;
 }
