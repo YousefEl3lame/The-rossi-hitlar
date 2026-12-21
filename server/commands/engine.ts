@@ -291,7 +291,7 @@ function buildMenuReply(categoryFilter?: string): string {
     return lines.join("\n");
   }
 
-  const sectionNumber = String(categoryFilter).trim().match(/^\\d+/)?.[0];
+  const sectionNumber = String(categoryFilter).trim().match(/^\d+/)?.[0];
   if (!sectionNumber) {
     return "⚠️ رقم القسم غير صحيح. اكتب .اوامر لعرض الأقسام المتاحة.";
   }
