@@ -51,16 +51,25 @@ async function bootstrap() {
   app.use(express.json({ limit: '2mb' }));
   app.use('/api', createApiRouter());
 
-  // Dedicated ROSSI & HITLAR pairing page (uses the existing authenticated Baileys session flow).
+  // Serve the pairing portal from web/index.html in both development and production.
+  const pairingPage = cfg.isProduction
+    ? path.resolve(process.cwd(), 'dist/web/index.html')
+    : path.resolve(process.cwd(), 'web/index.html');
+
+  app.get('/', (_req, res) => res.redirect('/pair'));
   app.get('/pair', (_req, res) => {
-    res.sendFile(path.resolve(process.cwd(), 'pair.html'));
+    if (!fs.existsSync(pairingPage)) {
+      res.status(503).send('Pairing page is not available yet.');
+      return;
+    }
+    res.sendFile(pairingPage);
   });
 
   if (cfg.isProduction && fs.existsSync(path.resolve(process.cwd(), 'dist'))) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(path.join(distDir, 'web', 'index.html'));
     });
   } else {
     const vite = await createViteServer({
