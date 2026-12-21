@@ -28,7 +28,6 @@ import {
 } from './aiChat.ts';
 import {
   renderCommandReplyCardPng,
-  renderPersonalizedMenuWelcomePng,
   renderProfileCardPng,
   renderRadarPosterPng,
   renderWantedPosterPng,
