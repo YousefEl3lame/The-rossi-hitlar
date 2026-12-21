@@ -291,14 +291,15 @@ function buildMenuReply(categoryFilter?: string): string {
     return lines.join("\n");
   }
 
-  const sectionNumber = String(categoryFilter).trim().match(/^\d+/)?.[0];
-  if (!sectionNumber) {
-    return "⚠️ رقم القسم غير صحيح. اكتب .اوامر لعرض الأقسام المتاحة.";
+  const sectionNumber = Number(String(categoryFilter).trim());
+  if (!Number.isInteger(sectionNumber) || sectionNumber < 1 || sectionNumber > 14) {
+    return "⚠️ رقم القسم غير صحيح. الأقسام المتاحة من 1 إلى 14. اكتب .اوامر لعرض القائمة.";
   }
+  const sectionPrefix = `${sectionNumber}.`;
   const seen = new Set<string>();
-  const matched = all.filter((c) => {
-    if (!c.category.startsWith(`${sectionNumber}.`) || seen.has(c.name)) return false;
-    seen.add(c.name);
+  const matched = all.filter((command) => {
+    if (!command.category.startsWith(sectionPrefix) || seen.has(command.name)) return false;
+    seen.add(command.name);
     return true;
   });
   if (matched.length === 0) {
