@@ -933,7 +933,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       const result = await broadcastTextToConnectedGroups(argsText);
       reply = result.groups
-        ? `📢 *اكتملت إذاعة جروبات واتساب*\\n• الجروبات المكتشفة: ${result.groups}\\n• تم الإرسال: ${result.sent}\\n• فشل الإرسال: ${result.failed}`
+        ? `📢 *اكتملت إذاعة جروبات واتساب*\n• الجروبات المكتشفة: ${result.groups}\n• تم الإرسال: ${result.sent}\n• فشل الإرسال: ${result.failed}`
         : "⚠️ لم يتم العثور على جروبات متاحة من جلسات واتساب المتصلة.";
       break;
     }
