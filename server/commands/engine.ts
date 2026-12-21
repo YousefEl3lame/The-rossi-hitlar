@@ -2209,11 +2209,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
-    case "طرد": {
+    case "انتش": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
         commandAllowed = false;
-        reply = "⚠️ أمر .طرد يعمل داخل جروبات واتساب فقط.";
+        reply = "⚠️ أمر .انتش يعمل داخل جروبات واتساب فقط.";
         break;
       }
       if (!ctx.isGroupAdmin) {
@@ -2232,7 +2232,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
       if (!target || !participants.includes(target)) {
         commandAllowed = false;
-        reply = "⚠️ منشن العضو أو رد على رسالته. مثال: .طرد @الشخص";
+        reply = "⚠️ منشن العضو أو رد على رسالته. مثال: .انتش @الشخص";
         break;
       }
       if (target === (ctx.senderJid || "").replace(/:\d+(?=@)/, "")) {
