@@ -196,12 +196,12 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             <div id="quick-install" className="rh-surface-elevated overflow-hidden scroll-mt-24">
               <div className="border-b-[3px] border-[#111111] bg-[#ffd21f] px-5 py-3">
                 <div className="flex items-center justify-between text-xs font-black text-[#111111]">
-                  <span>ربط واتساب مباشرة من الموقع</span>
+                  <span>🚀 تنصيب البوت مباشرة من الموقع</span>
                   <span className="font-mono-code">PAIRING CODE + QR</span>
                 </div>
               </div>
 
-              <div className="space-y-3.5 p-5">
+              <div className="space-y-3.5 p-5">\n                <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">\n                  <div className="text-sm font-black text-[#111111]">ابدأ تنصيب ROSSI &amp; HITLAR من هنا</div>\n                  <p className="mt-1 text-xs font-bold leading-relaxed text-[#374151]">اكتب رقم واتساب الخاص بك أو اختر QR، وسيتم إنشاء جلسة البوت وربطها من الموقع مباشرة — بدون GitHub أو Termux.</p>\n                </div>
                 <div className="grid grid-cols-2 gap-2 rounded-[14px] border-[2.5px] border-[#111111] bg-[#f3f4f6] p-1">
                   <button
                     type="button"
@@ -239,7 +239,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                   {quickMethod === 'pairing' ? (
                     <div>
                       <label className="mb-1.5 block text-xs font-black text-[#111111]">
-                        أدخل رقم الواتساب لاستخراج كود الربط فوراً
+                        أدخل رقم الواتساب لتنصيب البوت واستخراج كود الربط
                       </label>
                       <input
                         type="text"
@@ -275,8 +275,8 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                       {quickBusy
                         ? 'جارٍ استخراج كود الربط...'
                         : quickMethod === 'pairing'
-                          ? 'استخراج كود الربط الآن'
-                          : 'توليد QR Code الآن'}
+                          ? 'ابدأ التنصيب واستخراج الكود'
+                          : 'ابدأ التنصيب باستخدام QR Code'}
                     </span>
                     <ArrowLeft className="h-4 w-4" />
                   </button>
