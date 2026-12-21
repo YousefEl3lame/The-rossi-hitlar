@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080608"><title>ROSSI & HITLAR — ربط واتساب</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#f5222d;--red2:#a80e18;--silver:#e5e7eb;--muted:#a1a1aa}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px 14px;display:grid;place-items:center;background:#050505;color:#fff;font-family:Cairo,system-ui,sans-serif}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 15% 12%,#f5222d35,transparent 38%),radial-gradient(circle at 88% 85%,#f5222d22,transparent 42%),linear-gradient(#f5222d0b 1px,transparent 1px),linear-gradient(90deg,#f5222d0b 1px,transparent 1px);background-size:auto,auto,34px 34px,34px 34px}
+.card{width:min(100%,480px);overflow:hidden;border:1px solid #f5222d66;border-radius:23px;background:#100d0fee;box-shadow:0 25px 70px #000d,0 0 35px #f5222d20}
+.top{height:52px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;background:#080708;border-bottom:1px solid #f5222d44}
+.brand{font:800 12px Orbitron,sans-serif;letter-spacing:.7px;color:#ff555d}.dot{display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red)}
+.lang{border:1px solid #f5222d88;border-radius:30px;padding:5px 13px;background:#f5222d18;color:white;font:700 12px Cairo;cursor:pointer}
+.hero{height:210px;position:relative;background:#160608}.hero img{width:100%;height:100%;object-fit:cover;object-position:center 36%;opacity:.83}.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#100d0f 0%,transparent 78%),linear-gradient(90deg,#0005,transparent,#0005)}
+.heroTitle{position:absolute;z-index:1;bottom:13px;inset-inline:19px;text-shadow:0 2px 12px #000}.heroTitle h1{margin:0;font-size:24px;font-weight:800}.heroTitle span{font-size:11px;color:#ff858a}
+main{padding:20px 22px 24px}.desc{margin:0 0 18px;color:#c5c5ca;font-size:13px;line-height:1.85}
+label{display:block;margin-bottom:8px;color:#ff858a;font-size:13px;font-weight:700}
+input{width:100%;padding:14px 15px;border:1px solid #f5222d66;border-radius:13px;background:#080708;color:white;font:16px Orbitron,sans-serif;direction:ltr;text-align:left;outline:none}
+input:focus{border-color:#ff555d;box-shadow:0 0 0 3px #f5222d25}input::placeholder{color:#777;font:14px Cairo}
+.primary,.copy{width:100%;margin-top:14px;padding:13px;border:1px solid #ff777d;border-radius:13px;background:linear-gradient(135deg,#f52d37,#a80e18);color:white;font:800 15px Cairo;cursor:pointer}.primary:disabled{opacity:.55;cursor:wait}
+.alert{display:none;margin-top:14px;padding:11px 13px;border-radius:12px;font-size:13px;line-height:1.7}.err{display:block;background:#f5222d20;border:1px solid #f5222d77;color:#ff9ca1}.ok{display:block;background:#16a34a20;border:1px solid #16a34a77;color:#86efac}
+.code{display:none;margin-top:18px;padding:17px;border:1px solid #f5222d77;border-radius:15px;background:#080708}.codeHead{text-align:center;color:#ccc;font-size:12px;margin-bottom:12px}.digits{display:flex;justify-content:center;gap:6px;direction:ltr;flex-wrap:wrap}.digit{width:35px;height:43px;display:grid;place-items:center;border:1px solid #ff777d88;border-radius:9px;background:#f5222d18;color:white;font:800 20px Orbitron}.dash{align-self:center;color:#ff555d;font-weight:800}.copy{margin-top:14px;background:#211012;font-size:14px}
+.steps{padding-inline-start:20px;color:#bbb;font-size:12px;line-height:2;margin:15px 0 0}.steps b{color:#ff858a}
+footer{padding:13px;border-top:1px solid #f5222d25;text-align:center;color:#888;font:10px Orbitron,sans-serif;letter-spacing:.5px}
+@media(max-width:380px){.hero{height:180px}.heroTitle h1{font-size:20px}main{padding:17px}}
+</style></head>
+<body><div class="card">
+<header class="top"><div class="brand"><i class="dot"></i>ROSSI &amp; HITLAR</div><button class="lang" id="lang" onclick="toggleLang()">EN</button></header>
+<section class="hero"><img src="https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/rossi-hitlar.png" alt="ROSSI & HITLAR" onerror="this.style.display='none'"><div class="heroTitle"><h1>ROSSI &amp; HITLAR</h1><span id="subtitle">WHATSAPP SUB-BOT CONNECTION</span></div></section>
+<main><p class="desc" id="desc"></p><label id="phoneLabel" for="phone"></label><input id="phone" type="tel" inputmode="tel" autocomplete="tel"><button class="primary" id="pair" onclick="requestPair()"></button><div id="alert" class="alert"></div>
+<section class="code" id="codeBox"><div class="codeHead" id="codeHead"></div><div class="digits" id="digits"></div><button class="copy" id="copy" onclick="copyCode()"></button><ol class="steps" id="steps"></ol></section></main>
+<footer>ROSSI &amp; HITLAR • OFFICIAL PAIRING PORTAL</footer></div>
+<script>
+const T={
+ar:{toggle:"EN",desc:"اربط رقم واتساب الخاص بك بنظام ROSSI & HITLAR مباشرة. أدخل رقمك مع كود الدولة للحصول على كود الربط.",label:"رقم واتساب مع كود الدولة",placeholder:"مثال: 201012345678",button:"⚡ إنشاء كود الربط",busy:"جاري إنشاء جلسة الربط...",head:"كود الربط الخاص بك — أدخله في واتساب:",copy:"📋 نسخ الكود",copied:"✅ تم النسخ",empty:"اكتب رقم الهاتف أولاً.",bad:"رقم الهاتف غير صحيح. استخدم كود الدولة مثل 201012345678.",failed:"تعذر إنشاء جلسة الربط.",network:"تعذر الاتصال بالسيرفر. حاول مرة أخرى.",ready:"تم إنشاء جلسة الربط. استخدم الكود في واتساب الآن.",connected:"✅ تم ربط واتساب بنجاح!",expired:"انتهت مهلة الانتظار. جرّب إنشاء كود جديد.",steps:["افتح واتساب ثم <b>الأجهزة المرتبطة</b>.","اضغط <b>ربط جهاز</b> ثم <b>الربط برقم الهاتف</b>.","أدخل الكود الظاهر بالأعلى وانتظر اكتمال الاتصال."]},
+en:{toggle:"عربي",desc:"Connect your WhatsApp number to ROSSI & HITLAR. Enter your number with its country code to generate a pairing code.",label:"WhatsApp number with country code",placeholder:"e.g. 201012345678",button:"⚡ Generate Pairing Code",busy:"Creating your pairing session...",head:"Your pairing code — enter it in WhatsApp:",copy:"📋 Copy Pairing Code",copied:"✅ Copied",empty:"Please enter your phone number.",bad:"Invalid phone number. Include the country code.",failed:"Could not create the pairing session.",network:"Server connection failed. Please try again.",ready:"Pairing session created. Enter the code in WhatsApp now.",connected:"✅ WhatsApp connected successfully!",expired:"Pairing wait timed out. Generate a new code.",steps:["Open WhatsApp and go to <b>Linked Devices</b>.","Tap <b>Link a Device</b>, then <b>Link with phone number</b>.","Enter the code above and wait for the connection."]}
+};
+let lang="ar",sessionId="",pairingCode="",timer=null,checks=0;
+function apply(){let t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";document.getElementById("lang").textContent=t.toggle;document.getElementById("desc").textContent=t.desc;document.getElementById("phoneLabel").textContent=t.label;document.getElementById("phone").placeholder=t.placeholder;document.getElementById("pair").textContent=t.button;document.getElementById("codeHead").textContent=t.head;document.getElementById("copy").textContent=t.copy;document.getElementById("steps").innerHTML=t.steps.map(x=>"<li>"+x+"</li>").join("")}
+function toggleLang(){lang=lang==="ar"?"en":"ar";apply()}
+function message(s,type){let a=document.getElementById("alert");a.textContent=s;a.className="alert "+type}
+function drawCode(v){let d=document.getElementById("digits");d.innerHTML="";String(v||"").split("").forEach(c=>{let x=document.createElement("span");x.className=c==="-"?"dash":"digit";x.textContent=c;d.appendChild(x)})}
+async function requestPair(){
+let t=T[lang],phone=document.getElementById("phone").value.trim().replace(/^\+/,""),btn=document.getElementById("pair");
+if(!phone){message(t.empty,"err");return}if(!/^\d{10,15}$/.test(phone)){message(t.bad,"err");return}
+if(timer)clearInterval(timer);document.getElementById("codeBox").style.display="none";btn.disabled=true;btn.textContent=t.busy;
+try{
+let r=await fetch("/api/sessions/quick-pair",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Requested-With":"XMLHttpRequest"},body:JSON.stringify({linkMethod:"pairing",pairingPhone:phone,displayName:"ROSSI & HITLAR"})});
+let data=await r.json();if(!r.ok)throw Error(data.error||t.failed);
+sessionId=data.session?.id||"";pairingCode=data.session?.pairingCode||"";
+if(!sessionId)throw Error(t.failed);
+if(pairingCode){drawCode(pairingCode);document.getElementById("codeBox").style.display="block"}
+message(t.ready,"ok");checks=0;poll();
+}catch(e){message(e.message||t.network,"err")}
+finally{btn.disabled=false;btn.textContent=T[lang].button}
+}
+async function poll(){
+if(!sessionId)return;try{let r=await fetch("/api/sessions",{credentials:"same-origin"});if(r.ok){let d=await r.json(),s=(d.sessions||[]).find(x=>x.id===sessionId);if(s){if(s.pairingCode&&s.pairingCode!==pairingCode){pairingCode=s.pairingCode;drawCode(pairingCode);document.getElementById("codeBox").style.display="block"}if(s.status==="connected"){clearInterval(timer);timer=null;message(T[lang].connected,"ok");return}}}}catch{}
+checks++;if(checks>=25){clearInterval(timer);timer=null;message(T[lang].expired,"err");return}timer=setTimeout(poll,3000)
+}
+async function copyCode(){if(!pairingCode)return;try{await navigator.clipboard.writeText(pairingCode);let b=document.getElementById("copy");b.textContent=T[lang].copied;setTimeout(()=>b.textContent=T[lang].copy,1800)}catch{message(lang==="ar"?"تعذر النسخ تلقائياً. انسخ الكود يدوياً.":"Copy unavailable. Copy the code manually.","err")}}
+apply();
+</script></body></html>
