@@ -91,6 +91,7 @@ import {
   validateStickerDuration,
 } from "../services/sticker.ts";
 import { getTelegramStatus } from "../services/telegram.ts";
+import { broadcastTextToConnectedGroups } from "../services/whatsapp.ts";
 import { buildViewOnceNoReplyMessage } from "../services/viewOnce.ts";
 import { formatCairoDateTime, getCairoDateString } from "../time.ts";
 import {
@@ -903,6 +904,19 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === "ok");
       reply = `💾 حالة قاعدة البيانات: ${healthy ? "سليمة" : "تحتاج مراجعة"}\n👥 المستخدمون: ${usersCount}\n📱 جلسات واتساب المسجلة: ${sessionsCount}\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
       if (!healthy) commandAllowed = false;
+      break;
+    }
+    case "اذاعة_جروبات": {
+      chargeQuota = false;
+      if (!argsText) {
+        commandAllowed = false;
+        reply = "📢 الاستخدام: .اذاعة_جروبات <نص الرسالة>";
+        break;
+      }
+      const result = await broadcastTextToConnectedGroups(argsText);
+      reply = result.groups
+        ? `📢 *اكتملت إذاعة جروبات واتساب*\\n• الجروبات المكتشفة: ${result.groups}\\n• تم الإرسال: ${result.sent}\\n• فشل الإرسال: ${result.failed}`
+        : "⚠️ لم يتم العثور على جروبات متاحة من جلسات واتساب المتصلة.";
       break;
     }
     case "سيرفر": {
