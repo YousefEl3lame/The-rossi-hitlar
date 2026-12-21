@@ -2448,6 +2448,7 @@ export async function startWhatsappSocket(
             }
           }
           await reactToMessage(sock, remoteJid, msg.key, resolveCommandReactionEmoji(result));
+          }
         } catch (err) {
           await reactToMessage(sock, remoteJid, msg.key, '❌');
           try {
