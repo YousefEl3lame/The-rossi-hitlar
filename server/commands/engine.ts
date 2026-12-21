@@ -904,6 +904,31 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (!healthy) commandAllowed = false;
       break;
     }
+    case "كشف_امر": {
+      chargeQuota = false;
+      const query = argsText.trim().replace(/^\\./, "").toLowerCase();
+      if (!query) {
+        reply = "🔎 الاستخدام: .كشف_امر <اسم الأمر أو الاختصار>\\nمثال: .كشف ملصق";
+        break;
+      }
+      const match = getAllCommandDefinitions().find((item) =>
+        item.name.toLowerCase() === query ||
+        item.aliases.some((alias) => alias.toLowerCase() === query)
+      );
+      if (!match) {
+        reply = `❌ لم أجد الأمر "${query}". اكتب .اوامر لمراجعة القائمة.`;
+        break;
+      }
+      reply = [
+        "🔎 *نتيجة البحث عن الأمر*",
+        `• الاسم: .${match.name}`,
+        `• القسم: ${match.category}`,
+        `• الوصف: ${match.description}`,
+        `• الصلاحية: ${match.requiresOwner ? "المالك فقط" : match.requiresGroupAdmin ? "مشرف المجموعة" : "متاح حسب إعدادات الأمر"}`,
+        `• الاختصارات: ${match.aliases.length ? match.aliases.map((alias) => "." + alias).join(" ، ") : "لا يوجد"}`,
+      ].join("\\n");
+      break;
+    }
     case "فحص_النظام": {
       chargeQuota = false;
       if (!hasOwnerPrivilege) {
