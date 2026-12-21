@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import ffmpegPath from 'ffmpeg-static';
+import ffprobeStatic from 'ffprobe-static';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +9,8 @@ import { generateId } from '../crypto.ts';
 import { isWhatsappOwnerPhone } from './subscription.ts';
 
 const execFileAsync = promisify(execFile);
+const FFMPEG_PATH = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg';
+const FFPROBE_PATH = process.env.FFPROBE_PATH || ffprobeStatic.path || 'ffprobe';
 
 export const AUDIO_STICKER_BRAND = '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹';
 export const STICKER_MAX_SECONDS_OWNER = 50;
@@ -215,7 +219,7 @@ export function validateAudioStickerDuration(params: {
 export async function probeMediaDurationSeconds(filePath: string): Promise<number | null> {
   try {
     const { stdout } = await execFileAsync(
-      'ffprobe',
+      FFPROBE_PATH,
       [
         '-v',
         'error',
@@ -237,7 +241,7 @@ export async function probeMediaDurationSeconds(filePath: string): Promise<numbe
 export async function probeHasAudioStream(filePath: string): Promise<boolean> {
   try {
     const { stdout } = await execFileAsync(
-      'ffprobe',
+      FFPROBE_PATH,
       [
         '-v',
         'error',
@@ -259,7 +263,7 @@ export async function probeHasAudioStream(filePath: string): Promise<boolean> {
 
 async function encodeWebpFromImageFile(inPath: string, outPath: string): Promise<Buffer> {
   await execFileAsync(
-    'ffmpeg',
+    FFMPEG_PATH,
     [
       '-y',
       '-i',
@@ -289,7 +293,7 @@ async function encodeAnimatedWebpFromVideoFile(
   const quality = effectiveDuration && effectiveDuration > 20 ? 35 : 48;
 
   await execFileAsync(
-    'ffmpeg',
+    FFMPEG_PATH,
     [
       '-y',
       '-t',
@@ -319,7 +323,7 @@ async function encodeAnimatedWebpFromVideoFile(
   let webpBuffer = fs.readFileSync(outPath);
   if (webpBuffer.byteLength > MAX_STICKER_WEBP_BYTES) {
     await execFileAsync(
-      'ffmpeg',
+      FFMPEG_PATH,
       [
         '-y',
         '-t',
@@ -349,7 +353,7 @@ async function encodeAnimatedWebpFromVideoFile(
   }
   if (webpBuffer.byteLength > MAX_STICKER_WEBP_BYTES) {
     await execFileAsync(
-      'ffmpeg',
+      FFMPEG_PATH,
       [
         '-y',
         '-t',
@@ -389,7 +393,7 @@ async function encodeOggOpusAudio(
   let soundBuf = Buffer.alloc(0);
   for (const bitrate of bitrates) {
     await execFileAsync(
-      'ffmpeg',
+      FFMPEG_PATH,
       [
         '-y',
         '-t',
@@ -419,7 +423,7 @@ async function encodeOggOpusAudio(
 
 async function encodeWaveformStickerFromAudio(audioPath: string, outWebpPath: string): Promise<Buffer> {
   await execFileAsync(
-    'ffmpeg',
+    FFMPEG_PATH,
     [
       '-y',
       '-i',
