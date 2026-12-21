@@ -291,10 +291,16 @@ function buildMenuReply(categoryFilter?: string): string {
     return lines.join("\n");
   }
 
-  const matched = all.filter(
-    (c) =>
-      c.category.startsWith(`${categoryFilter}.`) || c.category.includes(categoryFilter),
-  );
+  const sectionNumber = String(categoryFilter).trim().match(/^\\d+/)?.[0];
+  if (!sectionNumber) {
+    return "⚠️ رقم القسم غير صحيح. اكتب .اوامر لعرض الأقسام المتاحة.";
+  }
+  const seen = new Set<string>();
+  const matched = all.filter((c) => {
+    if (!c.category.startsWith(`${sectionNumber}.`) || seen.has(c.name)) return false;
+    seen.add(c.name);
+    return true;
+  });
   if (matched.length === 0) {
     return "⚠️ لم يتم العثور على هذا القسم. اكتب .menu لعرض جميع الأقسام.";
   }
