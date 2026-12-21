@@ -951,11 +951,11 @@ export async function startWhatsappSocket(
       }
 
       const caption =
-        `╭───「 ❤️ ROSSI & HITLAR 」───╮\\n\\n` +
-        `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\\n\\n` +
-        `👤 العضو الجديد: ${mentions}\\n` +
-        `👥 اسم الجروب: ${groupName}\\n\\n` +
-        `نتمنى لكم وقت ممتع معانا ✨\\n` +
+        `╭───「 ❤️ ROSSI & HITLAR 」───╮\n\n` +
+        `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\n\n` +
+        `👤 العضو الجديد: ${mentions}\n` +
+        `👥 اسم الجروب: ${groupName}\n\n` +
+        `نتمنى لكم وقت ممتع معانا ✨\n` +
         `╰──── POWER · INTELLIGENCE · CONTROL ────╯`;
 
       const welcomeImagePath = path.resolve(process.cwd(), 'image', 'welcome_ar.png');
@@ -1195,14 +1195,14 @@ export async function startWhatsappSocket(
               await sock.groupParticipantsUpdate(remoteJid, [targetJid], 'remove');
               const tag = `@${targetJid.split('@')[0].split(':')[0]}`;
               await sock.sendMessage(remoteJid, {
-                text: `🚫 تم طرد ${tag} تلقائيًا بعد وصوله إلى 3 تحذيرات.\\nيمكن للمشرف استخدام .الغا_التحذيرات @العضو لمسح سجل التحذيرات إذا عاد للمجموعة.`,
+                text: `🚫 تم طرد ${tag} تلقائيًا بعد وصوله إلى 3 تحذيرات.\nيمكن للمشرف استخدام .الغا_التحذيرات @العضو لمسح سجل التحذيرات إذا عاد للمجموعة.`,
                 mentions: [targetJid],
               }, { quoted: msg });
               await reactToMessage(sock, remoteJid, msg.key, '✅');
             } catch (err) {
               const detail = err instanceof Error ? err.message : 'تعذر تنفيذ الطرد';
               await sock.sendMessage(remoteJid, {
-                text: `❌ وصل العضو إلى 3 تحذيرات لكن فشل الطرد. تأكد من صلاحيات البوت.\\nالتفاصيل: ${detail.slice(0, 160)}`,
+                text: `❌ وصل العضو إلى 3 تحذيرات لكن فشل الطرد. تأكد من صلاحيات البوت.\nالتفاصيل: ${detail.slice(0, 160)}`,
                 mentions: [targetJid],
               }, { quoted: msg });
               await reactToMessage(sock, remoteJid, msg.key, '❌');
@@ -1221,7 +1221,7 @@ export async function startWhatsappSocket(
                   const batch = chunks[i];
                   const tags = batch.map((jid) => '@' + jid.split('@')[0].split(':')[0]).join(' ');
                   await sock.sendMessage(remoteJid, {
-                    text: (chunks.length > 1 ? `📢 ${action.text || 'منشن جماعي'} (${i + 1}/${chunks.length})\\n` : `📢 ${action.text || 'منشن جماعي'}\\n`) + tags,
+                    text: (chunks.length > 1 ? `📢 ${action.text || 'منشن جماعي'} (${i + 1}/${chunks.length})\n` : `📢 ${action.text || 'منشن جماعي'}\n`) + tags,
                     mentions: batch,
                   }, { quoted: msg });
                 }
@@ -1242,7 +1242,7 @@ export async function startWhatsappSocket(
               } else if (action.type === 'invite') {
                 const code = await sock.groupInviteCode(remoteJid);
                 if (!code) throw new Error('واتساب لم يرجع رابط دعوة للمجموعة.');
-                await sock.sendMessage(remoteJid, { text: `🔗 رابط دعوة المجموعة:\\nhttps://chat.whatsapp.com/${code}` }, { quoted: msg });
+                await sock.sendMessage(remoteJid, { text: `🔗 رابط دعوة المجموعة:\nhttps://chat.whatsapp.com/${code}` }, { quoted: msg });
               }
               await reactToMessage(sock, remoteJid, msg.key, '✅');
             } catch (err) {
@@ -1283,7 +1283,7 @@ export async function startWhatsappSocket(
               await reactToMessage(sock, remoteJid, msg.key, '✅');
             } catch (err) {
               const detail = err instanceof Error ? err.message : 'تعذر تغيير صلاحيات المشرف';
-              await sock.sendMessage(remoteJid, { text: `❌ فشل تنفيذ أمر الإشراف. تأكد من صلاحيات البوت وأن العضو قابل لتغيير رتبته.\\nالتفاصيل: ${detail.slice(0, 180)}` }, { quoted: msg });
+              await sock.sendMessage(remoteJid, { text: `❌ فشل تنفيذ أمر الإشراف. تأكد من صلاحيات البوت وأن العضو قابل لتغيير رتبته.\nالتفاصيل: ${detail.slice(0, 180)}` }, { quoted: msg });
               await reactToMessage(sock, remoteJid, msg.key, '❌');
             }
             continue;
@@ -1338,7 +1338,7 @@ export async function startWhatsappSocket(
               const detail = err instanceof Error ? err.message : 'تعذر تنفيذ الطرد';
               await sock.sendMessage(
                 remoteJid,
-                { text: `❌ فشل طرد العضو. تأكد أن البوت مشرف وأن لديه صلاحية إزالة الأعضاء.\\nالتفاصيل: ${detail.slice(0, 180)}` },
+                { text: `❌ فشل طرد العضو. تأكد أن البوت مشرف وأن لديه صلاحية إزالة الأعضاء.\nالتفاصيل: ${detail.slice(0, 180)}` },
                 { quoted: msg },
               );
               await reactToMessage(sock, remoteJid, msg.key, '❌');
