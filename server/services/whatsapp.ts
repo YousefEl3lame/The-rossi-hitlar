@@ -1354,7 +1354,18 @@ export async function startWhatsappSocket(
             try {
               const meta = await sock.groupMetadata(remoteJid);
               groupParticipantCount = meta.participants.length;
-              const participant = meta.participants.find((p) => jidNormalizedUser(p.id) === senderJid);
+              const senderPhoneDigits = normalizePhone(senderPhone);
+               const participant = meta.participants.find((p) => {
+                 const participantData = p as typeof p & { phoneNumber?: string; lid?: string };
+                 const participantJids = [participantData.id, participantData.phoneNumber, participantData.lid]
+                   .filter((value): value is string => typeof value === 'string' && value.length > 0);
+                 return participantJids.some((jid) => {
+                   const normalizedJid = jidNormalizedUser(jid);
+                   const participantPhone = normalizePhone(extractPhoneFromBaileysJid(normalizedJid));
+                   return normalizedJid === senderJid ||
+                     Boolean(senderPhoneDigits && participantPhone && participantPhone === senderPhoneDigits);
+                 });
+               });
               isGroupAdmin = Boolean(participant?.admin);
               const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
               isBotGroupAdmin = Boolean(meta.participants.find((p) => jidNormalizedUser(p.id) === botJid)?.admin);
