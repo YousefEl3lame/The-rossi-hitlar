@@ -1,90 +1,169 @@
-<div align="center">  <img src="./image/rossi-hitlar.png" alt="ROSSI & HITLAR" width="650" />「 ROSSI 」 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹
 
-Advanced WhatsApp Multi-Device Bot · Smart Automation · Group Management · AI Tools
+<div align="center">
 
-بوت واتساب متطور · إدارة الجروبات · الحماية الذكية · أدوات الذكاء الاصطناعي
+  <img src="./rossi-hitlar.png" alt="ROSSI & HITLAR" width="650" />
 
-  <br />  <img src="https://img.shields.io/badge/BOT-ROSSI%20%26%20HITLAR-dc143c?style=for-the-badge" />
+  # 「 ROSSI 」 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹
+
+  **ROSSI & HITLAR — Advanced WhatsApp Multi-Device Bot**
+  
+  **بوت واتساب متطور · إدارة الجروبات · الحماية الذكية · الذكاء الاصطناعي**
+
+  <br />
+
+  <a href="#english">
+    <img src="https://img.shields.io/badge/Language-English-1d4ed8?style=for-the-badge" alt="English" />
+  </a>
+  <a href="#arabic">
+    <img src="https://img.shields.io/badge/اللغة-العربية-059669?style=for-the-badge" alt="Arabic" />
+  </a>
+
+  <br />
+
+  <img src="https://img.shields.io/badge/BOT-ROSSI%20%26%20HITLAR-dc143c?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Platform-WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
-  <img src="https://img.shields.io/badge/Language-Arabic%20%26%20English-blue?style=for-the-badge" />
-  <img src="https://img.shields.io/badge/Status-Development-success?style=for-the-badge" /></div>---
+  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
+  <img src="https://img.shields.io/badge/Status-Development-success?style=for-the-badge" />
+
+  <br /><br />
+
+  <a href="https://whatsapp.com/channel/0029Vb8We2VKrWR2Z9E5KQ1P">
+    <img src="https://img.shields.io/badge/WhatsApp_Channel-قناة_الواتساب-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" alt="WhatsApp Channel" />
+  </a>
+  <a href="https://t.me/proto_bt">
+    <img src="https://img.shields.io/badge/Telegram_Channel-قناة_التليجرام-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" />
+  </a>
+
+</div>
+
+---
 
 <a id="english"></a>
 
-🌍 English Documentation
+## 🌍 English Documentation
 
-✨ Features
+### ✨ Key Features
 
-Feature| Description
-🧠 AI Intelligence| Smart AI-powered tools and assistant capabilities.
-🛡️ Group Protection| Moderation system and bad-words filtering.
-⚡ Command System| Organized and modular command architecture.
-👑 Owner System| Owner-controlled administrative tools.
-🎮 Entertainment| Interactive group commands and games.
-🌍 Bilingual Support| Arabic and English support.
-📊 Management| Group and bot management utilities.
+| Feature | Description |
+| :--- | :--- |
+| 🧠 **AI Intelligence** | Smart AI assistant and intelligent tools. |
+| 🛡️ **Smart Moderation** | Bad words filtering and group protection. |
+| 🤖 **WhatsApp Multi-Device** | WhatsApp bot management and connectivity. |
+| 👑 **Owner System** | Dedicated owner commands and administrative controls. |
+| 🎮 **Entertainment Engine** | Interactive games and group commands. |
+| 🌍 **Bilingual Support** | Arabic and English commands and responses. |
+| ⚡ **Modular Architecture** | Organized and expandable command system. |
+| 📊 **Management Tools** | Bot and group management utilities. |
 
-🚀 Quick Start
+### 🚀 Quick Start
 
+```bash
+# 1. Clone your repository
 git clone YOUR_REPOSITORY_URL
+
+# 2. Enter the project directory
 cd YOUR_REPOSITORY_FOLDER
 
+# 3. Install dependencies
 npm install
 
-# Configure your environment variables
-# Start the bot using your project's actual start command
+# 4. Configure environment variables
+# Configure your environment using .env or hosting secrets.
+
+# 5. Start the bot
 npm start
+```
 
-📂 Project Identity
+### 📂 Project Structure
 
+```text
 ROSSI-HITLAR/
 ├── assets/
 │   └── moderation/
 │       └── badwords.json
 ├── image/
-│   └── rossi-hitlar.png
 ├── plugins/
-├── config/
+├── src/
+├── server.ts
 ├── index.js
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+├── metadata.json
+├── .env.example
+├── .gitignore
+├── rossi-hitlar.png
 └── README.md
+```
 
 ---
 
 <a id="arabic"></a>
 
-<div dir="rtl">🇪🇬 التوثيق باللغة العربية
+<div dir="rtl">
 
-✨ مميزات ROSSI & HITLAR
+## 🇪🇬 التوثيق باللغة العربية
 
-الميزة| الوصف
-🧠 الذكاء الاصطناعي| أدوات ذكية ومساعد تفاعلي.
-🛡️ الحماية الذكية| نظام مراقبة الكلمات المسيئة وحماية الجروبات.
-⚡ نظام الأوامر| أوامر منظمة وقابلة للتطوير.
-👑 نظام الأونر| تحكم إداري مخصص لمالك البوت.
-🎮 الترفيه| ألعاب وأوامر تفاعلية للجروبات.
-🌍 دعم اللغات| دعم العربية والإنجليزية.
-📊 الإدارة| أدوات لإدارة البوت والجروبات.
+### ✨ مميزات ROSSI & HITLAR
 
-🚀 طريقة التشغيل
+| الميزة | الوصف |
+| :--- | :--- |
+| 🧠 **الذكاء الاصطناعي** | مساعد ذكي وأدوات تفاعلية. |
+| 🛡️ **الحماية الذكية** | فلترة الكلمات المسيئة وحماية الجروبات. |
+| 🤖 **نظام واتساب** | إدارة اتصال البوت ودعم واتساب. |
+| 👑 **نظام الأونر** | أوامر خاصة بمالك البوت وتحكم إداري. |
+| 🎮 **نظام الترفيه** | ألعاب وأوامر تفاعلية للجروبات. |
+| 🌍 **دعم اللغات** | دعم العربية والإنجليزية. |
+| ⚡ **النظام المعياري** | بنية منظمة قابلة للتطوير والإضافة. |
+| 📊 **أدوات الإدارة** | أدوات إدارة البوت والجروبات. |
 
-# تحميل المشروع
+### 🚀 طريقة التشغيل السريع
+
+```bash
+# 1. تحميل المشروع
 git clone YOUR_REPOSITORY_URL
 
-# الدخول للمجلد
+# 2. الدخول إلى مجلد المشروع
 cd YOUR_REPOSITORY_FOLDER
 
-# تثبيت المكتبات
+# 3. تثبيت المكتبات
 npm install
 
-# تشغيل البوت
+# 4. ضبط الإعدادات
+# قم بضبط متغيرات البيئة وملف الإعدادات.
+
+# 5. تشغيل البوت
 npm start
+```
 
-</div>---
+### 🛡️ نظام الحماية
 
-<div align="center">👑 ROSSI & HITLAR
+يحتوي المشروع على نظام فلترة الكلمات المسيئة:
 
-POWER · INTELLIGENCE · CONTROL
+```text
+assets/
+└── moderation/
+    └── badwords.json
+```
 
-  <img src="https://img.shields.io/badge/ROSSI%20%26%20HITLAR-Official-dc143c?style=for-the-badge" />  <br />Developed with ❤️ for ROSSI & HITLAR
+يدعم النظام قوائم الكلمات العربية والإنجليزية.
+
+</div>
+
+---
+
+<div align="center">
+
+  ## 👑 ROSSI & HITLAR
+
+  **POWER · INTELLIGENCE · CONTROL**
+
+  <img src="https://img.shields.io/badge/ROSSI%20%26%20HITLAR-Official-dc143c?style=for-the-badge" />
+
+  <br /><br />
+
+  **Developed with ❤️ for ROSSI & HITLAR**
+
+  <sub>© ROSSI & HITLAR — All Rights Reserved.</sub>
 
 </div>
