@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { BRAND_NAME } from "../config.ts";
 import { formatPhoneDisplay, generateId } from "../crypto.ts";
@@ -902,6 +903,31 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === "ok");
       reply = `💾 حالة قاعدة البيانات: ${healthy ? "سليمة" : "تحتاج مراجعة"}\n👥 المستخدمون: ${usersCount}\n📱 جلسات واتساب المسجلة: ${sessionsCount}\n⚠️ هذا الفحص لا ينشئ ملف نسخة احتياطية؛ لم يتم الادعاء بإنشاء نسخة غير موجودة.`;
       if (!healthy) commandAllowed = false;
+      break;
+    }
+    case "سيرفر": {
+      chargeQuota = false;
+      const mem = process.memoryUsage();
+      const totalMem = os.totalmem();
+      const usedMem = totalMem - os.freemem();
+      const uptimeSeconds = Math.floor(process.uptime());
+      const days = Math.floor(uptimeSeconds / 86400);
+      const hours = Math.floor((uptimeSeconds % 86400) / 3600);
+      const minutes = Math.floor((uptimeSeconds % 3600) / 60);
+      const sessions = db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'connected' THEN 1 ELSE 0 END) AS connected FROM whatsapp_sessions").get() as { total: number; connected: number | null };
+      const usersCount = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
+      const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1) + " MB";
+      reply = [
+        "🖥️ *ROSSI & HITLAR — حالة السيرفر*",
+        `• وقت تشغيل العملية: ${days} يوم، ${hours} ساعة، ${minutes} دقيقة`,
+        `• ذاكرة العملية RSS: ${mb(mem.rss)}`,
+        `• Heap المستخدم: ${mb(mem.heapUsed)} / ${mb(mem.heapTotal)}`,
+        `• ذاكرة النظام المستخدمة: ${mb(usedMem)} / ${mb(totalMem)}`,
+        `• المعالجات: ${os.cpus().length}`,
+        `• المستخدمون: ${usersCount}`,
+        `• جلسات واتساب: ${sessions.connected ?? 0}/${sessions.total} متصلة`,
+        `• Node.js: ${process.version} — ${os.platform()} ${os.arch()}`,
+      ].join("\n");
       break;
     }
     case "كشف_امر": {
