@@ -103,7 +103,37 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    '2. Safe math evaluator works without eval and rejects code injection',
+    '2. All 14 command menus show only their own section with no duplicate command names',
+    async () => {
+      const seenAcrossSections = new Map<string, number>();
+      for (let section = 1; section <= 14; section += 1) {
+        const result = await executeBotCommand({
+          userId: 'own_1',
+          text: `.اوامر ${section}`,
+          channel: 'web',
+          skipRateWindow: true,
+        });
+        assert.equal(result.commandName, 'menu');
+        assert.match(result.reply, new RegExp(`^📂 ${section}\\.`));
+        const names = [...result.reply.matchAll(/^• \.([^ ]+) —/gm)].map((match) => match[1]);
+        assert.ok(names.length > 0, `Section ${section} should contain commands`);
+        assert.equal(new Set(names).size, names.length, `Section ${section} contains duplicate commands`);
+        for (const name of names) {
+          assert.equal(seenAcrossSections.has(name), false, `Command .${name} appears in more than one section`);
+          seenAcrossSections.set(name, section);
+        }
+      }
+      const invalid = await executeBotCommand({
+        userId: 'own_1',
+        text: '.اوامر 15',
+        channel: 'web',
+        skipRateWindow: true,
+      });
+      assert.match(invalid.reply, /من 1 إلى 14/);
+    },
+  ],
+  [
+    '3. Safe math evaluator works without eval and rejects code injection',
     () => {
       assert.equal(evaluateSafeMath('(20 + 5) * 4 / 2'), 50);
       assert.throws(() => evaluateSafeMath('process.exit(1)'));
