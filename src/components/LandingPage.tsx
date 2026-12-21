@@ -142,6 +142,13 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href="#quick-install"
+                className="rh-btn-crimson inline-flex items-center gap-2 rounded-[14px] px-5 py-3 text-sm"
+              >
+                <Smartphone className="h-4 w-4" />
+                🚀 تنصيب البوت الآن
+              </a>
               <button
                 type="button"
                 onClick={() => onNavigateAuth('register')}
@@ -186,7 +193,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rh-surface-elevated overflow-hidden">
+            <div id="quick-install" className="rh-surface-elevated overflow-hidden scroll-mt-24">
               <div className="border-b-[3px] border-[#111111] bg-[#ffd21f] px-5 py-3">
                 <div className="flex items-center justify-between text-xs font-black text-[#111111]">
                   <span>ربط واتساب مباشرة من الموقع</span>
