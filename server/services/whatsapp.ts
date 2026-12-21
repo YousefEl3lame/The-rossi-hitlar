@@ -1409,11 +1409,31 @@ export async function startWhatsappSocket(
                  });
                });
               isGroupAdmin = Boolean(participant?.admin);
-              const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
-              isBotGroupAdmin = Boolean(meta.participants.find((p) => jidNormalizedUser(p.id) === botJid)?.admin);
+              const botUser = sock.user as (typeof sock.user & { lid?: string; phoneNumber?: string }) | undefined;
+              const botJid = botUser?.id ? jidNormalizedUser(botUser.id) : '';
+              const botIds = new Set(
+                [botUser?.id, botUser?.lid, botUser?.phoneNumber]
+                  .filter((value): value is string => typeof value === 'string' && value.length > 0)
+                  .map((value) => jidNormalizedUser(value)),
+              );
+              const botPhoneDigits = normalizePhone(
+                extractPhoneFromBaileysJid(botJid) || botUser?.phoneNumber || '',
+              );
+              const botParticipant = meta.participants.find((p) => {
+                const participantData = p as typeof p & { phoneNumber?: string; lid?: string };
+                const participantIds = [participantData.id, participantData.phoneNumber, participantData.lid]
+                  .filter((value): value is string => typeof value === 'string' && value.length > 0);
+                return participantIds.some((jid) => {
+                  const normalized = jidNormalizedUser(jid);
+                  const phone = normalizePhone(extractPhoneFromBaileysJid(normalized) || jid);
+                  return botIds.has(normalized) ||
+                    Boolean(botPhoneDigits && phone && phone === botPhoneDigits);
+                });
+              });
+              isBotGroupAdmin = Boolean(botParticipant?.admin);
               groupParticipants = meta.participants
                 .map((p) => jidNormalizedUser(p.id))
-                .filter((jid) => Boolean(jid) && jid !== botJid);
+                .filter((jid) => Boolean(jid) && !botIds.has(jid));
               groupAdminJids = meta.participants
                 .filter((p) => Boolean(p.admin))
                 .map((p) => jidNormalizedUser(p.id))
