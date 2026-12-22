@@ -2505,11 +2505,11 @@ export async function startWhatsappSocket(
               .map((line, index) => ({
                 title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
                 description: line.match(/\((\d+)\s+أمر\)/)?.[1]
-                  ? \`عدد الأوامر: \${line.match(/\((\d+)\s+أمر\)/)?.[1]}\`
+                  ? 'عدد الأوامر: ' + line.match(/\((\d+)\s+أمر\)/)[1]
                   : 'عرض أوامر القسم',
-                rowId: \`.menu \${index + 1}\`,
+                rowId: '.menu ' + (index + 1),
               }));
-            const userLabel = senderPhone ? \`\\n👤 المستخدم: +\${senderPhone}\` : '';
+            const userLabel = senderPhone ? '\n👤 المستخدم: +' + senderPhone : '';
             const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
             if (rows.length) {
               const menuMessage = generateWAMessageFromContent(
