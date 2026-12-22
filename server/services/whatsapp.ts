@@ -2502,13 +2502,14 @@ export async function startWhatsappSocket(
               .map((line) => line.trim())
               .filter((line) => /^.+\s+\(\d+\s+أمر\)$/.test(line))
               .slice(0, 14)
-              .map((line, index) => ({
-                title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
-                description: line.match(/\((\d+)\s+أمر\)/)?.[1]
-                  ? 'عدد الأوامر: ' + line.match(/\((\d+)\s+أمر\)/)[1]
-                  : 'عرض أوامر القسم',
-                rowId: '.menu ' + (index + 1),
-              }));
+              .map((line, index) => {
+                const commandCount = line.match(/\((\d+)\s+أمر\)/)?.[1];
+                return {
+                  title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
+                  description: commandCount ? 'عدد الأوامر: ' + commandCount : 'عرض أوامر القسم',
+                  rowId: '.menu ' + (index + 1),
+                };
+              });
             const userLabel = senderPhone ? '\n👤 المستخدم: +' + senderPhone : '';
             const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
             if (rows.length) {
