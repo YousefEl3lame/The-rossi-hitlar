@@ -2507,7 +2507,7 @@ export async function startWhatsappSocket(
                 return {
                   title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
                   description: commandCount ? 'عدد الأوامر: ' + commandCount : 'عرض أوامر القسم',
-                  rowId: '.menu ' + (index + 1),
+                  id: '.menu ' + (index + 1),
                 };
               });
             const userLabel = senderPhone ? '\n👤 المستخدم: +' + senderPhone : '';
