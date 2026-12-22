@@ -49,6 +49,7 @@ import {
   writeSystemLog,
 } from '../db.ts';
 import { buildWelcomeSuccessMessage } from '../messages.ts';
+import { resolveSectionReply, sendSectionsMenu } from '../../sectionsMenu.js';
 import {
   dispatchUserExternalMessage,
   notifyOwnerAboutPayment,
@@ -1156,6 +1157,14 @@ export async function startWhatsappSocket(
         if (!sessionNow || sessionNow.status !== 'connected') continue;
 
         const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
+
+        // Handle WhatsApp section-list selections before normal command dispatch.
+        const selectedSectionReply = resolveSectionReply(msg, text);
+        if (selectedSectionReply) {
+          await sock.sendMessage(remoteJid, { text: selectedSectionReply }, { quoted: msg });
+          await reactToMessage(sock, remoteJid, msg.key, '✅');
+          continue;
+        }
         const unwrapped = unwrapMessageContent(msg.message as unknown as Record<string, unknown>);
         const hasImage = Boolean((unwrapped as { imageMessage?: unknown } | null)?.imageMessage);
         const isGroup = remoteJid.endsWith('@g.us');
@@ -2496,67 +2505,8 @@ export async function startWhatsappSocket(
               Boolean(result.commandName));
 
           if (isMenuOverviewCommand) {
-            // Always deliver a plain-text menu first; interactive list delivery can be
-            // unsupported by some WhatsApp clients or Baileys versions.
-            await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-            const categoryBlock = result.reply.split('الأقسام المتاحة:')[1] || '';
-            const rows = categoryBlock
-              .split('\n')
-              .map((line) => line.trim())
-              .filter((line) => /^.+\s+\(\d+\s+أمر\)$/.test(line))
-              .slice(0, 14)
-              .map((line, index) => {
-                const commandCount = line.match(/\((\d+)\s+أمر\)/)?.[1];
-                return {
-                  title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
-                  description: commandCount ? 'عدد الأوامر: ' + commandCount : 'عرض أوامر القسم',
-                  id: '.menu ' + (index + 1),
-                };
-              });
-            const userLabel = senderPhone ? '\n👤 المستخدم: +' + senderPhone : '';
-            const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
-            if (rows.length) {
-              const menuMessage = generateWAMessageFromContent(
-                remoteJid,
-                {
-                  viewOnceMessage: {
-                    message: {
-                      interactiveMessage: proto.Message.InteractiveMessage.fromObject({
-                        body: proto.Message.InteractiveMessage.Body.fromObject({ text: menuIntro }),
-                        footer: proto.Message.InteractiveMessage.Footer.fromObject({
-                          text: '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 • اختر قسمًا لعرض أوامره فقط',
-                        }),
-                        header: proto.Message.InteractiveMessage.Header.fromObject({
-                          title: 'قائمة أقسام البوت',
-                          hasMediaAttachment: false,
-                        }),
-                        nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
-                          buttons: [
-                            {
-                              name: 'single_select',
-                              buttonParamsJson: JSON.stringify({
-                                title: 'اختر القسم',
-                                sections: [{ title: 'أقسام البوت', rows }],
-                              }),
-                            },
-                          ],
-                        }),
-                      }),
-                    },
-                  },
-                },
-                { userJid: sock.user?.id || remoteJid, quoted: msg },
-              );
-              if (menuMessage.message) {
-                await sock.relayMessage(remoteJid, menuMessage.message, {
-                  messageId: menuMessage.key.id!,
-                });
-              } else {
-                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-              }
-            } else {
-              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
-            }
+            // Send the native WhatsApp single-select list without a duplicate plain-text menu.
+            await sendSectionsMenu(sock, remoteJid, msg);
           } else if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
             try {
               await sock.sendMessage(
