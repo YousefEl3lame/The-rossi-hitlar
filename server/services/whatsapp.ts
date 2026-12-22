@@ -2496,6 +2496,9 @@ export async function startWhatsappSocket(
               Boolean(result.commandName));
 
           if (isMenuOverviewCommand) {
+            // Always deliver a plain-text menu first; interactive list delivery can be
+            // unsupported by some WhatsApp clients or Baileys versions.
+            await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
             const categoryBlock = result.reply.split('الأقسام المتاحة:')[1] || '';
             const rows = categoryBlock
               .split('\n')
