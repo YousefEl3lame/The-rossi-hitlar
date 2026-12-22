@@ -338,6 +338,18 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     };
   }
 
+  // Keep every public menu alias on a dedicated path so the WhatsApp menu
+  // cannot be swallowed by command registry/quota handling.
+  if (["menu", "اوامر", "help", "قائمة"].includes(token.toLowerCase())) {
+    return {
+      handled: true,
+      allowed: true,
+      commandName: "menu",
+      costType: "none",
+      reply: buildMenuReply(argsText || undefined),
+    };
+  }
+
   const def = resolveCommandDefinition(token);
   if (!def) {
     return {
