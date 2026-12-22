@@ -2487,7 +2487,7 @@ export async function startWhatsappSocket(
           const isMenuOverviewCommand =
             result.commandName === 'menu' &&
             /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim());
-          const menuSectionMatch = text.trim().match(/^\\.(?:اوامر|help|قائمة|menu)\\s+(\\d+)\\s*$/i);
+          const menuSectionMatch = text.trim().match(/^\.(?:اوامر|help|قائمة|menu)\s+(\d+)\s*$/i);
           const isMenuSectionCommand = result.commandName === 'menu' && Boolean(menuSectionMatch);
           const shouldShowMenuArtwork =
             !isMenuSectionCommand &&
@@ -2498,18 +2498,18 @@ export async function startWhatsappSocket(
           if (isMenuOverviewCommand) {
             const categoryBlock = result.reply.split('الأقسام المتاحة:')[1] || '';
             const rows = categoryBlock
-              .split('\\n')
+              .split('\n')
               .map((line) => line.trim())
-              .filter((line) => /^.+\\s+\\(\\d+\\s+أمر\\)$/.test(line))
+              .filter((line) => /^.+\s+\(\d+\s+أمر\)$/.test(line))
               .slice(0, 14)
               .map((line, index) => ({
-                title: line.replace(/\\s+\\(\\d+\\s+أمر\\)$/, '').slice(0, 24),
-                description: line.match(/\\((\\d+)\\s+أمر\\)/)?.[1]
-                  ? `عدد الأوامر: ${line.match(/\\((\\d+)\\s+أمر\\)/)?.[1]}`
+                title: line.replace(/\s+\(\d+\s+أمر\)$/, '').slice(0, 24),
+                description: line.match(/\((\d+)\s+أمر\)/)?.[1]
+                  ? \`عدد الأوامر: \${line.match(/\((\d+)\s+أمر\)/)?.[1]}\`
                   : 'عرض أوامر القسم',
-                rowId: `.menu ${index + 1}`,
+                rowId: \`.menu \${index + 1}\`,
               }));
-            const userLabel = senderPhone ? `\\n👤 المستخدم: +${senderPhone}` : '';
+            const userLabel = senderPhone ? \`\\n👤 المستخدم: +\${senderPhone}\` : '';
             const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
             if (rows.length) {
               const menuMessage = generateWAMessageFromContent(
