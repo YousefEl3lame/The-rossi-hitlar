@@ -2513,43 +2513,31 @@ export async function startWhatsappSocket(
             const userLabel = senderPhone ? '\n👤 المستخدم: +' + senderPhone : '';
             const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
             if (rows.length) {
-              const menuMessage = generateWAMessageFromContent(
-                remoteJid,
-                {
-                  viewOnceMessage: {
-                    message: {
-                      interactiveMessage: proto.Message.InteractiveMessage.fromObject({
-                        body: proto.Message.InteractiveMessage.Body.fromObject({ text: menuIntro }),
-                        footer: proto.Message.InteractiveMessage.Footer.fromObject({
-                          text: '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 • اختر قسمًا لعرض أوامره فقط',
-                        }),
-                        header: proto.Message.InteractiveMessage.Header.fromObject({
-                          title: 'قائمة أقسام البوت',
-                          hasMediaAttachment: false,
-                        }),
-                        nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
-                          buttons: [
-                            {
-                              name: 'single_select',
-                              buttonParamsJson: JSON.stringify({
-                                title: 'اختر القسم',
-                                sections: [{ title: 'أقسام البوت', rows }],
-                              }),
-                            },
-                          ],
-                        }),
-                      }),
-                    },
+              // Use Baileys' regular list-message payload instead of a view-once
+              // native-flow wrapper. This is the selectable menu format handled by
+              // WhatsApp clients and its listResponseMessage is parsed above.
+              try {
+                await sock.sendMessage(
+                  remoteJid,
+                  {
+                    text: menuIntro,
+                    title: 'ROSSI & HITLAR',
+                    footer: 'اختر قسمًا لعرض أوامره فقط',
+                    buttonText: '📂 اختر القسم',
+                    sections: [{ title: 'أقسام البوت', rows }],
                   },
-                },
-                { userJid: sock.user?.id || remoteJid, quoted: msg },
-              );
-              if (menuMessage.message) {
-                await sock.relayMessage(remoteJid, menuMessage.message, {
-                  messageId: menuMessage.key.id!,
+                  { quoted: msg },
+                );
+              } catch (menuError) {
+                writeSystemLog('warn', 'whatsapp-command-menu', 'Interactive menu could not be sent; sent a readable fallback.', {
+                  sessionId,
+                  error: menuError instanceof Error ? menuError.message : String(menuError),
                 });
-              } else {
-                await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+                await sock.sendMessage(
+                  remoteJid,
+                  { text: menuIntro + '\\n\\n' + rows.map((row, index) => `${index + 1}. ${row.title} — ${row.description}`).join('\\n') },
+                  { quoted: msg },
+                );
               }
             } else {
               await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
