@@ -2535,7 +2535,7 @@ export async function startWhatsappSocket(
                 });
                 await sock.sendMessage(
                   remoteJid,
-                  { text: menuIntro + '\\n\\n' + rows.map((row, index) => `${index + 1}. ${row.title} — ${row.description}`).join('\\n') },
+                  { text: menuIntro + '\n\n' + rows.map((row, index) => `${index + 1}. ${row.title} — ${row.description}`).join('\n') },
                   { quoted: msg },
                 );
               }
