@@ -2487,10 +2487,10 @@ export async function startWhatsappSocket(
           const isMenuOverviewCommand =
             result.commandName === 'menu' &&
             /^\.(?:اوامر|help|قائمة|menu)\s*$/i.test(text.trim());
-          const menuSectionMatch = text.trim().match(/^\.(?:اوامر|help|قائمة|menu)\s+(\d+)\s*$/i);
-          const isMenuSectionThree = result.commandName === 'menu' && menuSectionMatch?.[1] === '3';
+          const menuSectionMatch = text.trim().match(/^\\.(?:اوامر|help|قائمة|menu)\\s+(\\d+)\\s*$/i);
+          const isMenuSectionCommand = result.commandName === 'menu' && Boolean(menuSectionMatch);
           const shouldShowMenuArtwork =
-            !isMenuSectionThree &&
+            !isMenuSectionCommand &&
             (mediaOnlyCommands.has(commandToken) ||
               result.commandName === 'menu' ||
               Boolean(result.commandName));
