@@ -2495,7 +2495,34 @@ export async function startWhatsappSocket(
               result.commandName === 'menu' ||
               Boolean(result.commandName));
 
-          if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
+          if (isMenuOverviewCommand) {
+            const categoryBlock = result.reply.split('الأقسام المتاحة:')[1] || '';
+            const rows = categoryBlock
+              .split('\\n')
+              .map((line) => line.trim())
+              .filter((line) => /^.+\\s+\\(\\d+\\s+أمر\\)$/.test(line))
+              .slice(0, 14)
+              .map((line, index) => ({
+                title: line.replace(/\\s+\\(\\d+\\s+أمر\\)$/, '').slice(0, 24),
+                description: line.match(/\\((\\d+)\\s+أمر\\)/)?.[1]
+                  ? `عدد الأوامر: ${line.match(/\\((\\d+)\\s+أمر\\)/)?.[1]}`
+                  : 'عرض أوامر القسم',
+                rowId: `.menu ${index + 1}`,
+              }));
+            const userLabel = senderPhone ? `\\n👤 المستخدم: +${senderPhone}` : '';
+            const menuIntro = result.reply.split('الأقسام المتاحة:')[0].trim() + userLabel;
+            if (rows.length) {
+              await sock.sendMessage(remoteJid, {
+                text: menuIntro,
+                title: '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹',
+                footer: 'اختر قسمًا لعرض أوامره فقط',
+                buttonText: 'اختر القسم',
+                sections: [{ title: 'أقسام البوت', rows }],
+              }, { quoted: msg });
+            } else {
+              await sock.sendMessage(remoteJid, { text: result.reply }, { quoted: msg });
+            }
+          } else if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
             try {
               await sock.sendMessage(
                 remoteJid,
