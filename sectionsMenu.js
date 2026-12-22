@@ -1,3 +1,5 @@
+import { generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
+
 export const BOT_NAME = 'ROSSI&HITLAR';
 export const PREFIX = '.';
 
@@ -264,7 +266,7 @@ export const allSectionCommands = {
 };
 
 export async function sendSectionsMenu(sock, jid, quoted) {
-  const text = [
+  const bodyText = [
     `👑 *قائمة أوامر ${BOT_NAME} (210 أمر متكامل)*`,
     '',
     '*أبرز الأوامر السريعة:*',
@@ -274,20 +276,56 @@ export async function sendSectionsMenu(sock, jid, quoted) {
     `• ${PREFIX}احسب <معادلة> — حاسبة رياضية`,
     `• ${PREFIX}بطل / ${PREFIX}تعدين / ${PREFIX}مغامرة — نظام RPG`,
     '',
-    'اضغط على *اختر القسم* لعرض الأقسام واختيار القسم المطلوب.'
-  ].join('\n');
+    'اضغط على زر *اختر القسم* لعرض الأقسام واختيار القسم المطلوب.'
+  ].join('\\n');
 
-  await sock.sendMessage(
+  const interactiveMessage = proto.Message.InteractiveMessage.fromObject({
+    body: proto.Message.InteractiveMessage.Body.fromObject({ text: bodyText }),
+    footer: proto.Message.InteractiveMessage.Footer.fromObject({
+      text: `أقسام ${BOT_NAME}`
+    }),
+    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
+      buttons: [
+        {
+          name: 'single_select',
+          buttonParamsJson: JSON.stringify({
+            title: 'اختر القسم',
+            sections: sections.map((section) => ({
+              title: section.title,
+              rows: section.rows.map((row) => ({
+                title: row.title,
+                description: row.description,
+                id: row.rowId
+              }))
+            }))
+          })
+        }
+      ]
+    })
+  });
+
+  const message = generateWAMessageFromContent(
     jid,
     {
-      text,
-      footer: `أقسام ${BOT_NAME}`,
-      title: 'الأقسام المتاحة',
-      buttonText: 'اختر القسم',
-      sections
+      viewOnceMessage: {
+        message: {
+          interactiveMessage
+        }
+      }
     },
-    { quoted }
+    {
+      userJid: sock.user?.id || jid,
+      quoted
+    }
   );
+
+  if (!message.message) {
+    throw new Error('تعذر إنشاء قائمة الأقسام التفاعلية.');
+  }
+
+  await sock.relayMessage(jid, message.message, {
+    messageId: message.key.id
+  });
 }
 
 export function extractSelectedRowId(msg) {
