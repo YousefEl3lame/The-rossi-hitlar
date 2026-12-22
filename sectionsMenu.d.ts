@@ -6,3 +6,6 @@ export const sections: Array<{
 }>;
 export const allSectionCommands: Record<string, string>;
 export function extractSelectedRowId(msg: unknown): string | null;
+
+export function sendSectionsMenu(sock: unknown, jid: string, quoted?: unknown): Promise<void>;
+export function resolveSectionReply(msg: unknown, body?: string): string | null;
