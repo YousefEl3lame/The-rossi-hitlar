@@ -1549,6 +1549,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         });
         if (!check.ok) {
           chargeQuota = false;
+          commandAllowed = false;
           reply = check.message;
           break;
         }
@@ -1560,6 +1561,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const targetUrl = extractFirstUrl(argsText);
       if (!targetUrl || !validateTiktokUrl(targetUrl).ok) {
         chargeQuota = false;
+        commandAllowed = false;
         reply = "🎵 أرسل رابط تيك توك صالح مع .تيك_توك";
       } else {
         reply = "🎵 جارٍ تنزيل فيديو تيك توك...";
@@ -1570,6 +1572,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const targetUrl = extractFirstUrl(argsText);
       if (!targetUrl || !validateInstagramUrl(targetUrl).ok) {
         chargeQuota = false;
+        commandAllowed = false;
         reply = "📸 أرسل رابط إنستغرام صالح مع .انستا";
       } else {
         reply = "📸 جارٍ تنزيل محتوى إنستغرام...";
@@ -1613,6 +1616,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           reply = buildAiChatSuccessMessage(argsText.trim(), res.answer, `.${token}`);
         } catch (err) {
           chargeQuota = false;
+          commandAllowed = false;
           reply = buildAiChatErrorMessage(
             err instanceof Error ? err.message : "خطأ غير معروف",
             `.${token}`,
