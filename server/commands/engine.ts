@@ -1218,7 +1218,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const celsius = from === "f" || from === "°f" ? (amount-32)*5/9 : amount;
         result = to === "f" || to === "°f" ? celsius*9/5+32 : celsius;
       } else result = amount * units[from].factor / units[to].factor;
-      reply = \`📏 نتيجة التحويل: \${Number(result.toFixed(6))} \${to}\`;
+      reply = `📏 نتيجة التحويل: ${Number(result.toFixed(6))} ${to}`;
       break;
     }
     case "حقيقة":
