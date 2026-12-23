@@ -1358,13 +1358,19 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = getWallet(ecoScope).reply;
       break;
     case "يومي":
-    case "مكافأة_يومية":
-      reply = claimDaily(ecoScope).reply;
+    case "مكافأة_يومية": {
+      const result = claimDaily(ecoScope);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
+    }
     case "اسبوعي":
-    case "مكافأة_اسبوعية":
-      reply = claimWeekly(ecoScope).reply;
+    case "مكافأة_اسبوعية": {
+      const result = claimWeekly(ecoScope);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
+    }
     case "تحويل":
       reply = transferMoney(ecoScope, argsText).reply;
       break;
