@@ -2785,8 +2785,16 @@ export async function sendOtpViaActiveWhatsapp(
   return { sent: false, reason: 'NO_ACTIVE_WHATSAPP_SOCKET' };
 }
 
-export async function restoreSavedWhatsappSessions(): Promise<void> {
-  try {
+let restoreSavedWhatsappSessionsPromise: Promise<void> | null = null;
+
+export function restoreSavedWhatsappSessions(): Promise<void> {
+  // Coalesce startup and watchdog calls so the same saved session is never
+  // initialized twice while its auth state and socket are still loading.
+  if (restoreSavedWhatsappSessionsPromise) {
+    return restoreSavedWhatsappSessionsPromise;
+  }
+
+  const restoreTask = (async () => {
     const db = getDb();
     const rows = db
       .prepare(
@@ -2796,19 +2804,28 @@ export async function restoreSavedWhatsappSessions(): Promise<void> {
       )
       .all() as Array<{ id: string; status: string }>;
 
-    for (const row of rows) {
+    const restoreAttempts = rows.map(async (row) => {
+      if (manuallyDisconnectedSessions.has(row.id)) return;
+      if (sockets.has(row.id) || reconnectTimers.has(row.id)) return;
+      if (!hasRegisteredCredsOnDisk(row.id)) return;
+
       try {
-        if (manuallyDisconnectedSessions.has(row.id)) continue;
-        if (sockets.has(row.id) || reconnectTimers.has(row.id)) continue;
-        if (!hasRegisteredCredsOnDisk(row.id)) continue;
-        void startWhatsappSocket(row.id);
-      } catch {
-        // ignore invalid/missing auth state
+        await startWhatsappSocket(row.id);
+      } catch (err) {
+        writeSystemLog('warn', 'whatsapp-restore', 'Failed to restore a saved WhatsApp session.', {
+          sessionId: row.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
-    }
-  } catch {
-    // ignore startup restore errors
-  }
+    });
+
+    await Promise.all(restoreAttempts);
+  })();
+
+  restoreSavedWhatsappSessionsPromise = restoreTask.finally(() => {
+    restoreSavedWhatsappSessionsPromise = null;
+  });
+  return restoreSavedWhatsappSessionsPromise;
 }
 
 export function initWhatsappBridge(): void {
