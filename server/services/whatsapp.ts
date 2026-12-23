@@ -77,14 +77,10 @@ import {
   extractFirstUrl,
 } from './socialDownloader.ts';
 import {
-  buildSpotifyCaption,
-  buildSpotifyTextFallback,
   downloadSpotifyTrack,
   extractSpotifyTrackUrl,
-  fetchSpotifyCoverBuffer,
   searchSpotifyApi,
   SPOTIFY_BRAND_NAME,
-  SPOTIFY_FOOTER,
   stripAudioMetadata,
 } from './spotify.ts';
 import {
@@ -2373,87 +2369,22 @@ export async function startWhatsappSocket(
                     { quoted: msg },
                   );
                 } else {
-                  const { main, tracks } = await searchSpotifyApi(spQuery);
-                  let sentInteractive = false;
-                  let coverBuffer: Buffer | null = null;
-                  if (main.thumbnail) {
-                    try {
-                      coverBuffer = await fetchSpotifyCoverBuffer(main.thumbnail);
-                    } catch {
-                      coverBuffer = null;
-                    }
+                  const { main } = await searchSpotifyApi(spQuery);
+                  if (!main.url) {
+                    throw new Error('لم يتم العثور على رابط صالح للأغنية.');
                   }
-
-                  if (coverBuffer) {
-                    try {
-                      const media = await prepareWAMessageMedia(
-                        { image: coverBuffer },
-                        { upload: sock.waUploadToServer },
-                      );
-                      const sections = [
-                        {
-                          title: '🎧 تحميل الأغاني MP3',
-                          rows: tracks.map((t) => ({
-                            title: t.title.slice(0, 50),
-                            description: `⏱ ${t.duration} | 🎤 ${t.artist.slice(0, 40)}`,
-                            id: `${usedCmdToken} ${t.url}`,
-                          })),
-                        },
-                      ];
-                      const caption = buildSpotifyCaption(main);
-                      const interactiveMsg = generateWAMessageFromContent(
-                        remoteJid,
-                        {
-                          viewOnceMessage: {
-                            message: {
-                              interactiveMessage: proto.Message.InteractiveMessage.fromObject({
-                                body: proto.Message.InteractiveMessage.Body.fromObject({ text: caption }),
-                                footer: proto.Message.InteractiveMessage.Footer.fromObject({ text: SPOTIFY_FOOTER }),
-                                header: proto.Message.InteractiveMessage.Header.fromObject({
-                                  title: SPOTIFY_BRAND_NAME,
-                                  hasMediaAttachment: true,
-                                  imageMessage: media.imageMessage,
-                                }),
-                                nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
-                                  buttons: [
-                                    {
-                                      name: 'single_select',
-                                      buttonParamsJson: JSON.stringify({
-                                        title: '📥 اختر أغنية للتحميل',
-                                        sections,
-                                      }),
-                                    },
-                                  ],
-                                }),
-                              }),
-                            },
-                          },
-                        },
-                        { userJid: sock.user?.id || remoteJid, quoted: msg },
-                      );
-                      if (interactiveMsg.message) {
-                        await sock.relayMessage(remoteJid, interactiveMsg.message, {
-                          messageId: interactiveMsg.key.id!,
-                        });
-                        sentInteractive = true;
-                      }
-                    } catch {
-                      sentInteractive = false;
-                    }
-                  }
-
-                  if (!sentInteractive) {
-                    const fallbackText = buildSpotifyTextFallback(main, tracks, usedCmdToken);
-                    if (coverBuffer) {
-                      await sock.sendMessage(
-                        remoteJid,
-                        { image: coverBuffer, caption: fallbackText },
-                        { quoted: msg },
-                      );
-                    } else {
-                      await sock.sendMessage(remoteJid, { text: fallbackText }, { quoted: msg });
-                    }
-                  }
+                  const audioData = await downloadSpotifyTrack(main.url);
+                  const cleanBuffer = await stripAudioMetadata(audioData.buffer);
+                  await sock.sendMessage(
+                    remoteJid,
+                    {
+                      audio: cleanBuffer,
+                      mimetype: 'audio/mpeg',
+                      fileName: audioData.fileName,
+                      ptt: false,
+                    },
+                    { quoted: msg },
+                  );
                 }
 
                 if (!isWhatsappOwnerPhone(senderPhone)) {
