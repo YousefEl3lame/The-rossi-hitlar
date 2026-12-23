@@ -1,13 +1,21 @@
+import { createRequire } from 'module';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const require = createRequire(import.meta.url);
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
-const fs = require('fs');
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // ====== إعدادات البوت ======
 const OWNER_NUMBERS = ['201140554100', '201123785198'];
 const OWNER_IDS = OWNER_NUMBERS.map((num) => `${num}@c.us`);
 const DAILY_LIMIT_USER = 1;
 const DAILY_LIMIT_OWNER = 500;
-const USAGE_FILE = './usage.json';
+const USAGE_FILE = path.join(__dirname, '..', 'usage.json');
 const MAX_ADD_COUNT = 100;
 
 // ====== إدارة العداد اليومي ======
