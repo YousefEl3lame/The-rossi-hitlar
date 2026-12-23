@@ -15,7 +15,9 @@ const OWNER_NUMBERS = ['201140554100', '201123785198'];
 const OWNER_IDS = OWNER_NUMBERS.map((num) => `${num}@c.us`);
 const DAILY_LIMIT_USER = 1;
 const DAILY_LIMIT_OWNER = 500;
-const USAGE_FILE = path.join(__dirname, '..', 'usage.json');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..');
+const USAGE_FILE = path.join(DATA_DIR, 'usage.json');
+const AUTH_DIR = path.join(DATA_DIR, '.wwebjs_auth');
 const MAX_ADD_COUNT = 100;
 
 // ====== إدارة العداد اليومي ======
@@ -40,6 +42,7 @@ function loadUsage() {
 }
 
 function saveUsage(data) {
+  fs.mkdirSync(path.dirname(USAGE_FILE), { recursive: true });
   fs.writeFileSync(USAGE_FILE, JSON.stringify(data, null, 2));
 }
 
@@ -84,9 +87,27 @@ function extractInviteCode(input) {
 }
 
 // ====== تهيئة عميل واتساب ======
+const puppeteerConfig = {
+  headless: true,
+  args: [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--no-zygote',
+    '--single-process'
+  ]
+};
+
+if (process.env.PUPPETEER_EXECUTABLE_PATH) {
+  puppeteerConfig.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+}
+
 const client = new Client({
-  authStrategy: new LocalAuth({ clientId: 'rossi_hitlar_session' }),
-  puppeteer: { headless: true }
+  authStrategy: new LocalAuth({
+    clientId: 'rossi_hitlar_session',
+    dataPath: AUTH_DIR
+  }),
+  puppeteer: puppeteerConfig
 });
 
 client.on('qr', (qr) => {
