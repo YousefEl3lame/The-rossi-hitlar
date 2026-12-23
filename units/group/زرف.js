@@ -28,10 +28,10 @@ module.exports = {
 عايز تنصب البوت؟
 ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
 
-𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑯𝒆𝒍𝒎 𝑩𝒐𝒕
+𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
 ↬ the-rossi-hitlar-production.up.railway.app
 
-𖤓 𝑯𝒆𝒍𝒎 𝑪𝒉𝒂𝒏و𝒆𝒍
+𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
 ↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
 
 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
