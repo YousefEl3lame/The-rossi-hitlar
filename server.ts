@@ -10,74 +10,16 @@ import { checkpointDatabase, initDatabase, writeSystemLog } from "./server/db.ts
 import { createApiRouter } from "./server/routes/api.ts";
 import { settleExpiredAuctions } from "./server/services/groupElite.ts";
 import { expireStaleSubscriptions } from "./server/services/subscription.ts";
-import { ensureTelegramBotHealthy, startTelegramBot, stopTelegramBot } from "./server/services/telegram.ts";
+import {
+  ensureTelegramBotHealthy,
+  startTelegramBot,
+  stopTelegramBot,
+} from "./server/services/telegram.ts";
 import {
   initWhatsappBridge,
   registerCommandExecutor,
   restoreSavedWhatsappSessions,
 } from "./server/services/whatsapp.ts";
-
-const OWNER_NUMBERS = new Set(["201140554100", "201123785198"]);
-const DAILY_LIMIT_USER = 1;
-const DAILY_LIMIT_OWNER = 500;
-const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), "data");
-const USAGE_FILE = path.join(DATA_DIR, "usage.json");
-
-function getTodayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function normalizePhone(input: unknown): string {
-  return String(input || "").split("@")[0].split(":")[0].replace(/\D/g, "");
-}
-
-function loadUsageStore(): { date: string; users: Record<string, number> } {
-  const today = getTodayKey();
-  if (!fs.existsSync(USAGE_FILE)) {
-    return { date: today, users: {} };
-  }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(USAGE_FILE, "utf8"));
-    if (!parsed || parsed.date !== today || typeof parsed.users !== "object") {
-      return { date: today, users: {} };
-    }
-    return { date: today, users: parsed.users };
-  } catch {
-    return { date: today, users: {} };
-  }
-}
-
-function saveUsageStore(store: { date: string; users: Record<string, number> }): void {
-  fs.mkdirSync(path.dirname(USAGE_FILE), { recursive: true });
-  fs.writeFileSync(USAGE_FILE, JSON.stringify(store, null, 2));
-}
-
-function checkAndConsumeGroupRaidQuota(senderId: unknown): {
-  allowed: boolean;
-  current: number;
-  limit: number;
-  isOwner: boolean;
-} {
-  const key = normalizePhone(senderId) || String(senderId || "");
-  const isOwner = OWNER_NUMBERS.has(key);
-  const limit = isOwner ? DAILY_LIMIT_OWNER : DAILY_LIMIT_USER;
-  const store = loadUsageStore();
-  const current = Number(store.users[key] || 0);
-
-  if (current >= limit) {
-    return { allowed: false, current, limit, isOwner };
-  }
-
-  const next = current + 1;
-  store.users[key] = next;
-  saveUsageStore(store);
-  return { allowed: true, current: next, limit, isOwner };
-}
-
-function extractInviteCode(text: string): string | null {
-  const match = text.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/);
-  return match ? match[1] : null;
-}
 
 async function bootstrap() {
   const cfg = getEnvConfig();
@@ -85,50 +27,8 @@ async function bootstrap() {
   syncCommandsToDatabase();
   initWhatsappBridge();
   void restoreSavedWhatsappSessions();
+
   registerCommandExecutor(async (ctx) => {
-    const rawBody = String((ctx as { body?: string; text?: string; message?: string }).body ??
-      (ctx as { text?: string }).text ??
-      (ctx as { message?: string }).message ??
-      "").trim();
-
-    if (rawBody.startsWith(".تطير-جروبات")) {
-      const sender =
-        (ctx as { sender?: string; participant?: string; author?: string; from?: string }).sender ??
-        (ctx as { participant?: string }).participant ??
-        (ctx as { author?: string }).author ??
-        (ctx as { from?: string }).from;
-
-      const quota = checkAndConsumeGroupRaidQuota(sender);
-      if (!quota.allowed) {
-        return {
-          reply: `تم استنفاد الحد اليومي (${quota.current}/${quota.limit}). سيتم التجديد غداً تلقائياً.`,
-          allowed: false,
-          commandName: "تطير-جروبات",
-        };
-      }
-
-      const inviteCode = extractInviteCode(rawBody);
-      if (!inviteCode) {
-        return {
-          reply: "صيغة الرابط غير صحيحة. أرسل رابط دعوة واتساب صالح.",
-          allowed: false,
-          commandName: "تطير-جروبات",
-        };
-      }
-
-      return {
-        reply: `جاري تجهيز تنفيذ أمر تطير الجروبات للكود ${inviteCode} (استخدامك اليوم: ${quota.current}/${quota.limit}).`,
-        allowed: true,
-        commandName: "تطير-جروبات",
-        whatsappAction: {
-          type: "random_group_raid",
-          inviteCode,
-          maxAddCount: 100,
-          quota,
-        },
-      };
-    }
-
     const res = await executeBotCommand(ctx);
     return {
       reply: res.reply,
