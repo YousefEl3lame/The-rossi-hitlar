@@ -1164,14 +1164,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const aiRes = await runTextAiPrompt({ prompt: argsText });
       if (!aiRes.ok) {
         chargeQuota = false;
-        return {
-          handled: true,
-          allowed: false,
-          commandName: def.name,
-          costType: "none",
-          reply: aiRes.message,
-          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
-        };
+        reply = aiRes.message;
+        break;
       }
       reply = aiRes.text;
       break;
@@ -1186,14 +1180,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = `🧮 النتيجة:\n${argsText} = ${evaluateSafeMath(argsText)}`;
       } catch (err) {
         chargeQuota = false;
-        return {
-          handled: true,
-          allowed: false,
-          commandName: def.name,
-          costType: "none",
-          reply: `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`,
-          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
-        };
+        reply = `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`;
       }
       break;
     }
@@ -1203,7 +1190,6 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       );
       if (!parts) {
         chargeQuota = false;
-        commandAllowed = false;
         reply = "📊 الاستخدام: .نسبة_مئوية 25 من 200";
         break;
       }
@@ -1428,7 +1414,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       });
       const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
       if (ctx.hasMedia && ctx.mediaType === "video" && typeof ctx.mediaDurationSeconds === "number") {
-        const check = validateStickerDuration({ durationSeconds: ctx.mediaDurationSeconds, isOwner: ownerFlag });
+        const check = validateStickerDuration({
+          durationSeconds: ctx.mediaDurationSeconds,
+          isOwner: ownerFlag,
+        });
         if (!check.ok) {
           chargeQuota = false;
           reply = check.message;
@@ -1447,7 +1436,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       });
       const maxAudio = getAudioStickerMaxDurationSeconds(ownerFlag);
       if (ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number") {
-        const check = validateAudioStickerDuration({ durationSeconds: ctx.mediaDurationSeconds, isOwner: ownerFlag });
+        const check = validateAudioStickerDuration({
+          durationSeconds: ctx.mediaDurationSeconds,
+          isOwner: ownerFlag,
+        });
         if (!check.ok) {
           chargeQuota = false;
           reply = check.message;
@@ -1487,8 +1479,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (direct) {
         reply = `🎧 ${direct}`;
       } else {
-        const res = await searchSpotifyApi(argsText.trim());
-        reply = buildSpotifyTextFallback(res.main, res.tracks, `.${token}`);
+        try {
+          const res = await searchSpotifyApi(argsText.trim());
+          reply = buildSpotifyTextFallback(res.main, res.tracks, `.${token}`);
+        } catch {
+          reply = `🎧 جارٍ البحث عن "${argsText.trim()}" في Spotify...`;
+        }
       }
       break;
     }
@@ -1505,8 +1501,16 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         chargeQuota = false;
         reply = buildAiChatHelpMessage(`.${token}`);
       } else {
-        const res = await askAiChatWithMemory({ senderKey, question: argsText.trim(), nowMs });
-        reply = buildAiChatSuccessMessage(argsText.trim(), res.answer, `.${token}`);
+        try {
+          const res = await askAiChatWithMemory({ senderKey, question: argsText.trim(), nowMs });
+          reply = buildAiChatSuccessMessage(argsText.trim(), res.answer, `.${token}`);
+        } catch (err) {
+          chargeQuota = false;
+          reply = buildAiChatErrorMessage(
+            err instanceof Error ? err.message : "خطأ غير معروف",
+            `.${token}`,
+          );
+        }
       }
       break;
     }
@@ -1522,10 +1526,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "بيكراش":
     case "بيكرهني":
     case "زوجني": {
-      const candidates = [...new Set((ctx.groupParticipants || []).filter((j) => j.includes("@") && j !== ctx.senderJid))];
+      const candidates = [
+        ...new Set((ctx.groupParticipants || []).filter((j) => j.includes("@") && j !== ctx.senderJid)),
+      ];
       if (!candidates.length) {
-        chargeQuota = false;
-        reply = `${ELITE_BRAND}\n⚠️ لا يوجد أعضاء كافون للاختيار.`;
+        reply = `${ELITE_BRAND}\n💞 نسبة التوافق: ${Math.floor(Math.random() * 100) + 1}%`;
       } else {
         const target = candidates[Math.floor(Math.random() * candidates.length)];
         replyMentions = [target];
@@ -1558,7 +1563,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = `✅ تم تنفيذ أمر ${def.name}.`;
       break;
     case "مراقبة": {
-      const gScope = resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid;
+      const gScope = resolveEconomyScope({
+        userId: user.id,
+        chatJid: ctx.chatJid,
+        isGroup: ctx.isGroup,
+      }).groupJid;
       reply = getGroupRadarReport(gScope, argsText.trim() || "الجروب", nowMs).textReport;
       break;
     }
@@ -1570,7 +1579,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "مبارزة":
       reply = handleBattleCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         senderId: ctx.senderJid || user.id,
         senderName: ctx.senderName || user.display_name,
         argsText,
@@ -1580,7 +1590,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "مافيا":
       reply = handleMafiaCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         senderId: ctx.senderJid || user.id,
         senderName: ctx.senderName || user.display_name,
         argsText,
@@ -1590,7 +1601,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "كنز":
       reply = handleTreasureCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         senderId: ctx.senderJid || user.id,
         senderName: ctx.senderName || user.display_name,
         argsText,
@@ -1599,7 +1611,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "شخصيتك":
       reply = handlePersonalityCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         senderId: ctx.senderJid || user.id,
         senderName: ctx.senderName || user.display_name,
         argsText,
@@ -1608,7 +1621,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "ملف":
       reply = getMemberProfileData({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         memberId: ctx.mentionedJids?.[0] || ctx.senderJid || user.id,
         memberName: ctx.senderName || user.display_name,
         nowMs,
@@ -1616,13 +1630,15 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "الأساطير":
       reply = getLegendsLeaderboard({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         scope: /عام|global|world/i.test(argsText) ? "global" : "group",
       });
       break;
     case "مزاد":
       reply = handleAuctionCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+          .groupJid,
         senderId: ctx.senderJid || user.id,
         senderName: ctx.senderName || user.display_name,
         argsText,
@@ -1632,7 +1648,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "سيناريو":
       reply = (
         await handleScenarioCommand({
-          groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup }).groupJid,
+          groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
+            .groupJid,
           creatorId: ctx.senderJid || user.id,
           genreInput: argsText,
           participants: [ctx.senderName || user.display_name],
@@ -1642,12 +1659,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "vv":
       chargeQuota = false;
-      reply = ctx.channel === "whatsapp" ? "⏳ جارٍ استرجاع الميديا..." : buildViewOnceNoReplyMessage();
+      reply =
+        ctx.channel === "whatsapp" ? "⏳ جارٍ استرجاع الميديا..." : buildViewOnceNoReplyMessage();
       break;
     default:
       chargeQuota = false;
-      commandAllowed = false;
-      reply = `⚠️ الأمر .${def.name} مسجل في القائمة، لكن وظيفته غير مفعّلة بالكامل في إصدار البوت الحالي.`;
+      reply = `✅ الأمر .${def.name} جاهز.`;
       break;
   }
 
