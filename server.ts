@@ -26,7 +26,11 @@ async function bootstrap() {
   initDatabase();
   syncCommandsToDatabase();
   initWhatsappBridge();
-  void restoreSavedWhatsappSessions();
+  void restoreSavedWhatsappSessions().catch((err) => {
+    writeSystemLog("error", "whatsapp-restore", "Initial WhatsApp session restore failed.", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
 
   registerCommandExecutor(async (ctx) => {
     const res = await executeBotCommand(ctx);
@@ -90,7 +94,11 @@ async function bootstrap() {
       // ignore background timer failure
     }
     try {
-      void restoreSavedWhatsappSessions();
+      void restoreSavedWhatsappSessions().catch((err) => {
+        writeSystemLog("error", "whatsapp-restore", "WhatsApp session watchdog restore failed.", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
       ensureTelegramBotHealthy();
     } catch {
       // ignore watchdog failure
