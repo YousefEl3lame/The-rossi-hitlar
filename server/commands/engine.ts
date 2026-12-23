@@ -1304,7 +1304,15 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "تجميد": {
       const requestedArg = argsText ? Number(argsText.split(/\s+/)[0]) : DEFAULT_LOCAL_PAYLOAD_BYTES;
-      reply = JSON.stringify({ command: ".تجميد", mode: "local-simulator", bytesGenerated: Math.min(Math.max(Math.floor(Number(requestedArg) || DEFAULT_LOCAL_PAYLOAD_BYTES), 1), MAX_LOCAL_PAYLOAD_BYTES), ...(() => { const result = createLocalPayloadBenchmark(requestedArg); return { generationTimeMs: result.elapsedMs, sha256: result.sha256, preview: result.preview }; })() }, null, 2);
+      const benchmark = createLocalPayloadBenchmark(requestedArg);
+      reply = JSON.stringify({
+        command: ".تجميد",
+        mode: "local-simulator",
+        bytesGenerated: benchmark.actualBytes,
+        generationTimeMs: benchmark.elapsedMs,
+        sha256: benchmark.sha256,
+        preview: benchmark.preview,
+      }, null, 2);
       break;
     }
     case "نرد":
