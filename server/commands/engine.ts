@@ -1198,6 +1198,44 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
+    case "تحويل_وحدة": {
+      const m = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*(?:إلى|الى|to)\\s*(km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*$/i);
+      if (!m) { chargeQuota = false; commandAllowed = false; reply = "📏 الاستخدام: .تحويل_وحدة 5 km إلى متر"; break; }
+      const units: Record<string,{kind:string;factor:number}> = {
+        km:{kind:"length",factor:1000},m:{kind:"length",factor:1},cm:{kind:"length",factor:.01},mm:{kind:"length",factor:.001},
+        kg:{kind:"weight",factor:1000},g:{kind:"weight",factor:1},lb:{kind:"weight",factor:453.59237},
+        c:{kind:"temp",factor:1},"°c":{kind:"temp",factor:1},f:{kind:"temp",factor:1},"°f":{kind:"temp",factor:1}
+      };
+      const from=m[2].toLowerCase(), to=m[3].toLowerCase(), amount=Number(m[1].replace(",","."));
+      if (units[from].kind !== units[to].kind || !Number.isFinite(amount)) {
+        chargeQuota = false; commandAllowed = false; reply = "⚠️ الوحدات غير متوافقة أو الرقم غير صالح."; break;
+      }
+      let result:number;
+      if (units[from].kind === "temp") {
+        const celsius = from === "f" || from === "°f" ? (amount-32)*5/9 : amount;
+        result = to === "f" || to === "°f" ? celsius*9/5+32 : celsius;
+      } else result = amount * units[from].factor / units[to].factor;
+      reply = `📏 نتيجة التحويل: ${Number(result.toFixed(6))} ${to}`;
+      break;
+    }
+    case "حقيقة":
+      reply = "🔬 حقيقة علمية: الضوء أسرع من الصوت؛ لذلك نرى البرق قبل أن نسمع الرعد.";
+      break;
+    case "شعر":
+      reply = "📜 بيتَان من الشعر:\\nإذا غامَرْتَ في شرفٍ مرومِ — فلا تقنعْ بما دونَ النجومِ\\nفطعمُ الموتِ في أمرٍ حقيرٍ — كطعمِ الموتِ في أمرٍ عظيمِ";
+      break;
+    case "توافق": {
+      const names = argsText.split("|").map((part) => part.trim()).filter(Boolean);
+      if (names.length !== 2) { chargeQuota = false; commandAllowed = false; reply = "💞 الاستخدام: .توافق الاسم الأول | الاسم الثاني"; break; }
+      const score = (Array.from(names.join("")).reduce((sum,ch)=>sum+ch.charCodeAt(0),0) % 101);
+      reply = `💞 نسبة التوافق بين ${names[0]} و${names[1]}: *${score}%*`;
+      break;
+    }
+    case "تحدي_الرياضيات": {
+      const x = Math.floor(Math.random()*20)+1, y = Math.floor(Math.random()*20)+1;
+      reply = `🧠 تحدي الرياضيات: كم يساوي ${x} + ${y}؟`;
+      break;
+    }
     case "نسبة_مئوية": {
       const parts = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(?:من|\\/)\\s*(-?\\d+(?:[.,]\\d+)?)\\s*$/);
       if (!parts) { chargeQuota = false; commandAllowed = false; reply = "📊 الاستخدام: .نسبة_مئوية 25 من 200"; break; }
