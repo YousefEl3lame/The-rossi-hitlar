@@ -618,7 +618,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false; reply = "⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات."; break;
       }
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
-      const textTargetDigits = argsText.match(/(?:^|\\s)@?(\\d{8,15})(?:\\s|$)/)?.[1];
+      const textTargetDigits = argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1];
       const target = (ctx.mentionedJids?.[0] || (textTargetDigits
         ? participants.find((jid) => jid.split("@")[0].split(":")[0].endsWith(textTargetDigits))
         : undefined))?.replace(/:\\d+(?=@)/, "");
@@ -1243,7 +1243,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
     case "نسبة_مئوية": {
-      const parts = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(?:من|\\/)\\s*(-?\\d+(?:[.,]\\d+)?)\\s*$/);
+      const parts = argsText.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*(?:من|\/)\s*(-?\d+(?:[.,]\d+)?)\s*$/);
       if (!parts) { chargeQuota = false; commandAllowed = false; reply = "📊 الاستخدام: .نسبة_مئوية 25 من 200"; break; }
       const value = Number(parts[1].replace(",", "."));
       const total = Number(parts[2].replace(",", "."));
