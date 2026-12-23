@@ -1304,7 +1304,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "تجميد": {
       const requestedArg = argsText ? Number(argsText.split(/\s+/)[0]) : DEFAULT_LOCAL_PAYLOAD_BYTES;
-      reply = JSON.stringify(createLocalPayloadBenchmark(requestedArg), null, 2);
+      reply = JSON.stringify({ command: ".تجميد", mode: "local-simulator", bytesGenerated: Math.min(Math.max(Math.floor(Number(requestedArg) || DEFAULT_LOCAL_PAYLOAD_BYTES), 1), MAX_LOCAL_PAYLOAD_BYTES), ...(() => { const result = createLocalPayloadBenchmark(requestedArg); return { generationTimeMs: result.elapsedMs, sha256: result.sha256, preview: result.preview }; })() }, null, 2);
       break;
     }
     case "نرد":
@@ -1473,9 +1473,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         channel: ctx.channel,
       });
       const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
-      if (ctx.hasMedia && ctx.mediaType === "video" && typeof ctx.mediaDurationSeconds === "number") {
+      const requestedDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
+        ? ctx.mediaDurationSeconds
+        : (argsText.trim() ? Number(argsText.trim().split(/\\s+/)[0]) : null);
+      if (requestedDuration !== null) {
         const check = validateStickerDuration({
-          durationSeconds: ctx.mediaDurationSeconds,
+          durationSeconds: requestedDuration,
           isOwner: ownerFlag,
         });
         if (!check.ok) {
@@ -1495,9 +1498,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         channel: ctx.channel,
       });
       const maxAudio = getAudioStickerMaxDurationSeconds(ownerFlag);
-      if (ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number") {
+      const requestedAudioDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
+        ? ctx.mediaDurationSeconds
+        : (argsText.trim() ? Number(argsText.trim().split(/\\s+/)[0]) : null);
+      if (requestedAudioDuration !== null) {
         const check = validateAudioStickerDuration({
-          durationSeconds: ctx.mediaDurationSeconds,
+          durationSeconds: requestedAudioDuration,
           isOwner: ownerFlag,
         });
         if (!check.ok) {
