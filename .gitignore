@@ -7,3 +7,10 @@ data/
 *.log
 .env*
 !.env.example
+
+# WhatsApp Web auth & cache
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Bot daily usage counter
+usage.json
