@@ -638,7 +638,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = `⚠️ منشن عضوًا موجودًا في المجموعة. مثال: .${def.name} @العضو`;
         break;
       }
-      const targetJid = targetJid;
+      const targetJid = target;
       if (def.name === "حذر" || def.name === "انذار") {
         const row = db.prepare(`INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
           VALUES (?, ?, 1, ?, ?)
