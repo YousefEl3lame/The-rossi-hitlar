@@ -1491,6 +1491,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         });
         if (!check.ok) {
           chargeQuota = false;
+          commandAllowed = false;
           reply = check.message;
           break;
         }
