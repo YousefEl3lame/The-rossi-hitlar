@@ -1371,15 +1371,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
     }
-    case "تحويل":
-      reply = transferMoney(ecoScope, argsText).reply;
+    case "تحويل": {
+      const result = transferMoney(ecoScope, argsText);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
-    case "عمل":
-      reply = doWork(ecoScope).reply;
+    }
+    case "عمل": {
+      const result = doWork(ecoScope);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
-    case "استثمار":
-      reply = doInvest(ecoScope, argsText).reply;
+    }
+    case "استثمار": {
+      const result = doInvest(ecoScope, argsText);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
+    }
     case "مستواي":
       chargeQuota = false;
       reply = getLevelCard(ecoScope).reply;
@@ -1392,9 +1401,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       chargeQuota = false;
       reply = getGroupRank(ecoScope).reply;
       break;
-    case "مهام":
-      reply = getAndClaimMissions(ecoScope).reply;
+    case "مهام": {
+      const result = getAndClaimMissions(ecoScope);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
+    }
     case "إنجازاتي":
       chargeQuota = false;
       reply = getAchievements(ecoScope).reply;
@@ -1407,12 +1419,18 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       chargeQuota = false;
       reply = getInventory(ecoScope).reply;
       break;
-    case "بيع":
-      reply = sellStoreItem(ecoScope, argsText).reply;
+    case "بيع": {
+      const result = sellStoreItem(ecoScope, argsText);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
-    case "هدية":
-      reply = giftStoreItem(ecoScope, argsText).reply;
+    }
+    case "هدية": {
+      const result = giftStoreItem(ecoScope, argsText);
+      reply = result.reply;
+      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
+    }
     case "ملفي":
       chargeQuota = false;
       reply = getMemberProfileCard(ecoScope).reply;
