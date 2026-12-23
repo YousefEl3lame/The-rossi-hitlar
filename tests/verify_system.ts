@@ -1918,7 +1918,12 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         imgStkPath,
       ]);
       const originalStickerBytes = fs.readFileSync(imgStkPath);
-      const voiceBytes = fs.readFileSync(path.join(tmpDir, 'voice.ogg'));
+      const voicePath = path.join(tmpDir, 'voice.ogg');
+      await execFileAsync('ffmpeg', [
+        '-y', '-f', 'lavfi', '-i', 'sine=frequency=660:duration=5',
+        '-c:a', 'libopus', '-b:a', '48k', '-ar', '48000', '-ac', '1', '-f', 'ogg', voicePath,
+      ]);
+      const voiceBytes = fs.readFileSync(voicePath);
       const mergedStk = await convertMediaToAudioSticker({
         visualBuffer: originalStickerBytes,
         visualType: 'sticker',
