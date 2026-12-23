@@ -1199,8 +1199,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
     case "تحويل_وحدة": {
-      const m = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*(?:إلى|الى|to)\\s*(km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*$/i);
+      const m = argsText.match(/^\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(كيلومتر|كم|متر|سم|مم|كيلوجرام|كجم|جرام|جم|رطل|km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*(?:إلى|الى|to)\\s*(كيلومتر|كم|متر|سم|مم|كيلوجرام|كجم|جرام|جم|رطل|km|m|cm|mm|kg|g|lb|c|°c|f|°f)\\s*$/i);
       if (!m) { chargeQuota = false; commandAllowed = false; reply = "📏 الاستخدام: .تحويل_وحدة 5 km إلى متر"; break; }
+      const aliases: Record<string,string> = {كيلومتر:"km",كم:"km",متر:"m",سم:"cm",مم:"mm",كيلوجرام:"kg",كجم:"kg",جرام:"g",جم:"g",رطل:"lb"};
+      const from = aliases[m[2]] || m[2].toLowerCase(), to = aliases[m[3]] || m[3].toLowerCase();
       const units: Record<string,{kind:string;factor:number}> = {
         km:{kind:"length",factor:1000},m:{kind:"length",factor:1},cm:{kind:"length",factor:.01},mm:{kind:"length",factor:.001},
         kg:{kind:"weight",factor:1000},g:{kind:"weight",factor:1},lb:{kind:"weight",factor:453.59237},
