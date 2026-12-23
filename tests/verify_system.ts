@@ -1877,8 +1877,16 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         assert.ok(parsedLong.seconds >= 29 && parsedLong.seconds <= 30);
       }
 
-      // 4. Silent video fallback -> normal WebP sticker without sound
-      const silentVid = fs.readFileSync(path.join(tmpDir, 'sample18.mp4'));
+      // 4. Silent video fallback -> normal WebP sticker without sound.
+      // Keep this fixture self-contained so an earlier test failure cannot cascade here.
+      const silentVideoFixture = path.join(tmpDir, 'sample18.mp4');
+      if (!fs.existsSync(silentVideoFixture)) {
+        await execFileAsync('ffmpeg', [
+          '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=3',
+          '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', silentVideoFixture,
+        ]);
+      }
+      const silentVid = fs.readFileSync(silentVideoFixture);
       const silentFallback = await convertMediaToAudioSticker({
         visualBuffer: silentVid,
         visualType: 'video',
