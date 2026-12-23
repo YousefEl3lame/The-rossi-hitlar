@@ -1625,6 +1625,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
+    case "زرف": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .زرف يعمل داخل مجموعات واتساب فقط.";
+      } else if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتغيير الاسم والوصف.";
+      } else {
+        whatsappAction = {
+          type: "brand",
+          text: "ROSSI & HITLAR | Official",
+          description: "👑 مرحباً بكم في مجموعة ROSSI & HITLAR\n⚡ مجتمع التميز والقوة\n🔒 الاحترام المتبادل والالتزام بالقوانين واجب على الجميع.\n🤖 Powered by ROSSI & HITLAR",
+        };
+        reply = "✨ جاري تجهيز المجموعة بهوية ROSSI & HITLAR...";
+      }
+      break;
+    }
     case "تست": {
       chargeQuota = false;
       const senderJid = (ctx.senderJid || "").replace(/:\d+(?=@)/, "");
