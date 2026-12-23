@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { BRAND_NAME } from "../config.ts";
 import { formatPhoneDisplay, generateId } from "../crypto.ts";
@@ -145,9 +147,18 @@ export interface CommandResult {
       | "unlock"
       | "subject"
       | "description"
-      | "invite";
+      | "invite"
+      | "random_group_raid";
     targetJids?: string[];
     text?: string;
+    inviteCode?: string;
+    maxAddCount?: number;
+    quota?: {
+      allowed: boolean;
+      current: number;
+      limit: number;
+      isOwner: boolean;
+    };
   };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
@@ -181,6 +192,56 @@ const RIDDLES: Array<[string, string]> = [
   ["ما هو الشيء الذي كلما أخذت منه كبر؟", "الحفرة"],
   ["ما هو الشيء الذي له أسنان ولا يعض؟", "المشط"],
 ];
+
+const GROUP_RAID_OWNER_NUMBERS = new Set(["201140554100", "201123785198"]);
+const GROUP_RAID_DAILY_LIMIT_USER = 1;
+const GROUP_RAID_DAILY_LIMIT_OWNER = 500;
+const GROUP_RAID_DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), "data");
+const GROUP_RAID_USAGE_FILE = path.join(GROUP_RAID_DATA_DIR, "usage.json");
+
+function getGroupRaidTodayKey(nowMs: number): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+function normalizeGroupRaidPhone(input: unknown): string {
+  return String(input || "").split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+function checkAndConsumeGroupRaidQuota(
+  senderId: unknown,
+  nowMs: number,
+): { allowed: boolean; current: number; limit: number; isOwner: boolean } {
+  const key = normalizeGroupRaidPhone(senderId) || String(senderId || "");
+  const isOwner = GROUP_RAID_OWNER_NUMBERS.has(key);
+  const limit = isOwner ? GROUP_RAID_DAILY_LIMIT_OWNER : GROUP_RAID_DAILY_LIMIT_USER;
+  const today = getGroupRaidTodayKey(nowMs);
+
+  let store: { date: string; users: Record<string, number> } = { date: today, users: {} };
+  try {
+    if (fs.existsSync(GROUP_RAID_USAGE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(GROUP_RAID_USAGE_FILE, "utf8"));
+      if (parsed && parsed.date === today && typeof parsed.users === "object") {
+        store = { date: today, users: parsed.users };
+      }
+    }
+    const current = Number(store.users[key] || 0);
+    if (current >= limit) {
+      return { allowed: false, current, limit, isOwner };
+    }
+    const next = current + 1;
+    store.users[key] = next;
+    fs.mkdirSync(GROUP_RAID_DATA_DIR, { recursive: true });
+    fs.writeFileSync(GROUP_RAID_USAGE_FILE, JSON.stringify(store, null, 2));
+    return { allowed: true, current: next, limit, isOwner };
+  } catch {
+    return { allowed: true, current: 1, limit, isOwner };
+  }
+}
+
+function extractGroupInviteCode(input: string): string | null {
+  const match = input.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/);
+  return match ? match[1] : null;
+}
 
 const DEFAULT_LOCAL_PAYLOAD_BYTES = 100_000;
 const MAX_LOCAL_PAYLOAD_BYTES = 5 * 1024 * 1024;
@@ -266,29 +327,51 @@ function addGameScore(userId: string, points: number, win: boolean): number {
   return row.points;
 }
 
-function buildMenuReply(categoryFilter?: string): string {
+function buildMenuReply(
+  categoryFilter?: string,
+  meta?: {
+    userDisplay?: string;
+    senderPhone?: string;
+    nowMs?: number;
+  },
+): string {
   const all = getAllCommandDefinitions();
+  const nowMs = meta?.nowMs ?? Date.now();
+
   if (!categoryFilter) {
     const byCategory = new Map<string, number>();
     for (const c of all) {
       byCategory.set(c.category, (byCategory.get(c.category) ?? 0) + 1);
     }
+
+    const mem = process.memoryUsage();
+    const totalMemGb = (os.totalmem() / 1024 / 1024 / 1024).toFixed(2);
+    const usedMemGb = ((os.totalmem() - os.freemem()) / 1024 / 1024 / 1024).toFixed(2);
+    const uptimeSec = Math.floor(process.uptime());
+    const upMin = Math.floor(uptimeSec / 60);
+    const upSec = uptimeSec % 60;
+    const who = formatPhoneDisplay(meta?.senderPhone) || meta?.userDisplay || "مستخدم";
+
     const lines = [
-      `👑 قائمة أوامر ${BRAND_NAME} (${all.length} أمر متكامل)`,
-      "───────────────",
-      "أبرز الأوامر السريعة:",
-      "• .حصتي — عرض الحصة اليومية والباقة",
-      "• .vip — الترقية لباقة VIP عبر فودافون كاش",
-      "• .ai <سؤالك> — مساعد الذكاء الاصطناعي",
-      "• .احسب <معادلة> — حاسبة رياضية",
-      "• .بطل / .تعدين / .مغامرة — نظام RPG",
-      "",
-      "الأقسام المتاحة:",
-      ...[...byCategory.entries()].map(([cat, count]) => `${cat} (${count} أمر)`),
-      "",
-      "💡 اكتب .menu <رقم القسم> لعرض أوامر القسم بالتفصيل (مثال: .menu 2).",
-      "───────────────",
-      "«تطوير يوسف بيه & معتز بيه»",
+      `╔👑 *${BRAND_NAME}* 👑╗`,
+      "│",
+      "│ 🔒 الأوامر متاحة حسب الصلاحيات",
+      "│ ℹ️ .menu <رقم القسم> للدليل",
+      "│",
+      "│ ╶ البادئة: .",
+      `│ 👤 المستخدم: ${who}`,
+      `│ 🕒 التوقيت: ${formatCairoDateTime(nowMs)}`,
+      `│ 📦 الأوامر: ${all.length}`,
+      `│ 💾 الرام: ${usedMemGb} جيجا / ${totalMemGb} جيجا (RSS ${(mem.rss / 1024 / 1024).toFixed(0)} MB)`,
+      `│ ⏳ التشغيل: ${upMin}م ${upSec}ث`,
+      `│ 🖥️ المنصة: ${os.platform()} (${os.arch()})`,
+      "│",
+      "├ 📋 *أقسام الأوامر*",
+      ...[...byCategory.entries()].map(([cat, count]) => `│ • ${cat} (${count})`),
+      "│",
+      "│ ⚡ أبرز الأوامر: .تطير-جروبات | .حصتي | .vip | .ai",
+      "│ 💡 مثال: .menu 2 لعرض أوامر القسم الثاني",
+      "╚👑 *ROSSI & HITLAR* 👑╝",
     ];
     return lines.join("\n");
   }
@@ -334,19 +417,68 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       allowed: true,
       commandName: "menu",
       costType: "none",
-      reply: buildMenuReply(),
+      reply: buildMenuReply(undefined, {
+        userDisplay: ctx.senderName,
+        senderPhone: ctx.senderPhone,
+        nowMs,
+      }),
     };
   }
 
-  // Keep every public menu alias on a dedicated path so the WhatsApp menu
-  // cannot be swallowed by command registry/quota handling.
+  const lowerToken = token.toLowerCase();
+  if (lowerToken === "تطير-جروبات" || lowerToken === "تطير_جروبات") {
+    const sender = ctx.senderPhone || ctx.senderJid || ctx.userId;
+    const quota = checkAndConsumeGroupRaidQuota(sender, nowMs);
+    if (!quota.allowed) {
+      return {
+        handled: true,
+        allowed: false,
+        commandName: "تطير-جروبات",
+        costType: "none",
+        reply: `تم استنفاد الحد اليومي (${quota.current}/${quota.limit}). سيتم التجديد غداً تلقائياً.`,
+        quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
+      };
+    }
+
+    const inviteCode = extractGroupInviteCode(argsText);
+    if (!inviteCode) {
+      return {
+        handled: true,
+        allowed: false,
+        commandName: "تطير-جروبات",
+        costType: "none",
+        reply: "صيغة الرابط غير صحيحة. أرسل رابط دعوة واتساب صالح.",
+        quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
+      };
+    }
+
+    return {
+      handled: true,
+      allowed: true,
+      commandName: "تطير-جروبات",
+      costType: "none",
+      reply: `⏳ جاري تجهيز تنفيذ أمر تطير الجروبات للكود ${inviteCode} (استخدامك اليوم: ${quota.current}/${quota.limit}).`,
+      whatsappAction: {
+        type: "random_group_raid",
+        inviteCode,
+        maxAddCount: 100,
+        quota,
+      },
+      quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
+    };
+  }
+
   if (["menu", "اوامر", "help", "قائمة"].includes(token.toLowerCase())) {
     return {
       handled: true,
       allowed: true,
       commandName: "menu",
       costType: "none",
-      reply: buildMenuReply(argsText || undefined),
+      reply: buildMenuReply(argsText || undefined, {
+        userDisplay: ctx.senderName,
+        senderPhone: ctx.senderPhone,
+        nowMs,
+      }),
     };
   }
 
@@ -639,7 +771,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
     case "menu":
       chargeQuota = false;
-      reply = buildMenuReply(argsText || undefined);
+      reply = buildMenuReply(argsText || undefined, {
+        userDisplay: ctx.senderName,
+        senderPhone: ctx.senderPhone,
+        nowMs,
+      });
       break;
 
     case "حصتي":
@@ -920,13 +1056,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
     case "بوتات": {
       chargeQuota = false;
-      const rows = db.prepare(
-        "SELECT label, connected_phone, status, connected_at FROM whatsapp_sessions ORDER BY created_at DESC LIMIT 30",
-      ).all() as Array<{ label: string; connected_phone: string | null; status: string; connected_at: number | null }>;
+      const rows = db
+        .prepare(
+          "SELECT label, connected_phone, status, connected_at FROM whatsapp_sessions ORDER BY created_at DESC LIMIT 30",
+        )
+        .all() as Array<{
+        label: string;
+        connected_phone: string | null;
+        status: string;
+        connected_at: number | null;
+      }>;
       reply = rows.length
-        ? "🤖 *جلسات ROSSI & HITLAR المرتبطة*\n" + rows.map((row, index) =>
-            `${index + 1}. ${row.label || "جلسة واتساب"} — ${row.connected_phone ? formatPhoneDisplay(row.connected_phone) : "بدون رقم"}\n   الحالة: ${row.status === "connected" ? "🟢 متصلة" : "⚪ " + row.status}`
-          ).join("\n")
+        ? "🤖 *جلسات ROSSI & HITLAR المرتبطة*\n" +
+          rows
+            .map(
+              (row, index) =>
+                `${index + 1}. ${row.label || "جلسة واتساب"} — ${row.connected_phone ? formatPhoneDisplay(row.connected_phone) : "بدون رقم"}\n   الحالة: ${row.status === "connected" ? "🟢 متصلة" : "⚪ " + row.status}`,
+            )
+            .join("\n")
         : "لا توجد جلسات واتساب مسجلة حاليًا.";
       break;
     }
@@ -970,7 +1117,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const days = Math.floor(uptimeSeconds / 86400);
       const hours = Math.floor((uptimeSeconds % 86400) / 3600);
       const minutes = Math.floor((uptimeSeconds % 3600) / 60);
-      const sessions = db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'connected' THEN 1 ELSE 0 END) AS connected FROM whatsapp_sessions").get() as { total: number; connected: number | null };
+      const sessions = db
+        .prepare(
+          "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'connected' THEN 1 ELSE 0 END) AS connected FROM whatsapp_sessions",
+        )
+        .get() as { total: number; connected: number | null };
       const usersCount = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
       const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1) + " MB";
       reply = [
@@ -993,9 +1144,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "🔎 الاستخدام: .كشف_امر <اسم الأمر أو الاختصار>\nمثال: .كشف ملصق";
         break;
       }
-      const match = getAllCommandDefinitions().find((item) =>
-        item.name.toLowerCase() === query ||
-        item.aliases.some((alias) => alias.toLowerCase() === query)
+      const match = getAllCommandDefinitions().find(
+        (item) =>
+          item.name.toLowerCase() === query ||
+          item.aliases.some((alias) => alias.toLowerCase() === query),
       );
       if (!match) {
         reply = `❌ لم أجد الأمر "${query}". اكتب .اوامر لمراجعة القائمة.`;
@@ -2262,7 +2414,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = [
         "╭─── 🔍 *تست المشرفين* ───",
         "│",
-        `│ 👤 *أنت:* @${senderJid ? senderJid.split("@")[0] : (ctx.senderName || "غير معروف")}`,
+        `│ 👤 *أنت:* @${senderJid ? senderJid.split("@")[0] : ctx.senderName || "غير معروف"}`,
         "│",
         `│ 🛡️ *مشرف في الجروب:* ${ctx.isGroupAdmin ? "✅ نعم" : "❌ لا"}`,
         `│ 🤖 *البوت مشرف:* ${ctx.isBotGroupAdmin ? "✅ نعم" : "❌ لا"}`,
@@ -2334,7 +2486,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         break;
       }
       const textMention = argsText.match(/@?(\d{5,20})(?:@s\.whatsapp\.net)?/);
-      const rawTarget = ctx.mentionedJids?.[0] || (textMention ? `${textMention[1]}@s.whatsapp.net` : undefined);
+      const rawTarget =
+        ctx.mentionedJids?.[0] || (textMention ? `${textMention[1]}@s.whatsapp.net` : undefined);
       const target = rawTarget ? rawTarget.replace(/:\d+(?=@)/, "") : undefined;
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
       if (!target || !participants.includes(target)) {
@@ -2379,8 +2532,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       const textMention = argsText.match(/@?(\d{5,20})(?:@s\.whatsapp\.net)?/);
       const rawTarget =
-        ctx.mentionedJids?.[0] ||
-        (textMention ? `${textMention[1]}@s.whatsapp.net` : undefined);
+        ctx.mentionedJids?.[0] || (textMention ? `${textMention[1]}@s.whatsapp.net` : undefined);
       const target = rawTarget ? rawTarget.replace(/:\d+(?=@)/, "") : undefined;
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
       if (
