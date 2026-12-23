@@ -1164,8 +1164,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const aiRes = await runTextAiPrompt({ prompt: argsText });
       if (!aiRes.ok) {
         chargeQuota = false;
-        reply = aiRes.message;
-        break;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: "none",
+          reply: aiRes.message,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
       }
       reply = aiRes.text;
       break;
@@ -1180,7 +1186,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = `🧮 النتيجة:\n${argsText} = ${evaluateSafeMath(argsText)}`;
       } catch (err) {
         chargeQuota = false;
-        reply = `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`;
+        return {
+          handled: true,
+          allowed: false,
+          commandName: def.name,
+          costType: "none",
+          reply: `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`,
+          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
+        };
       }
       break;
     }
@@ -1190,6 +1203,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       );
       if (!parts) {
         chargeQuota = false;
+        commandAllowed = false;
         reply = "📊 الاستخدام: .نسبة_مئوية 25 من 200";
         break;
       }
@@ -1664,7 +1678,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     default:
       chargeQuota = false;
-      reply = `✅ الأمر .${def.name} جاهز.`;
+      commandAllowed = false;
+      reply = `⚠️ الأمر .${def.name} مسجل في القائمة، لكن وظيفته غير مفعّلة بالكامل في إصدار البوت الحالي.`;
       break;
   }
 
