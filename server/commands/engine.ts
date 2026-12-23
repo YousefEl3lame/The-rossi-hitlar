@@ -618,7 +618,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false; reply = "⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات."; break;
       }
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
-      const target = ctx.mentionedJids?.[0]?.replace(/:\d+(?=@)/, "");
+      const textTargetDigits = argsText.match(/(?:^|\\s)@?(\\d{8,15})(?:\\s|$)/)?.[1];
+      const target = (ctx.mentionedJids?.[0] || (textTargetDigits
+        ? participants.find((jid) => jid.split("@")[0].split(":")[0].endsWith(textTargetDigits))
+        : undefined))?.replace(/:\\d+(?=@)/, "");
       if (def.name === "المتحذرين") {
         const rows = db.prepare("SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC").all(ctx.chatJid) as Array<{member_jid:string;count:number}>;
         replyMentions = rows.map((row) => row.member_jid);
