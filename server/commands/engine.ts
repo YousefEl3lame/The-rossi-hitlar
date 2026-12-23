@@ -1253,12 +1253,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "تحويل_تاريخ": {
       const inputDate = argsText.trim();
       const date = inputDate ? new Date(`${inputDate}T12:00:00Z`) : new Date(nowMs);
-      if (Number.isNaN(date.getTime()) || (inputDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(inputDate))) {
+      if (Number.isNaN(date.getTime()) || (inputDate && !/^\d{4}-\d{2}-\d{2}$/.test(inputDate))) {
         chargeQuota = false; commandAllowed = false; reply = "⚠️ اكتب التاريخ بصيغة YYYY-MM-DD."; break;
       }
       const gregorian = new Intl.DateTimeFormat("ar-EG-u-ca-gregory", {year:"numeric",month:"long",day:"numeric",timeZone:"UTC"}).format(date);
       const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {year:"numeric",month:"long",day:"numeric",timeZone:"UTC"}).format(date);
-      reply = `📅 التاريخ الميلادي: ${gregorian}\\n🌙 التاريخ الهجري: ${hijri}`;
+      reply = `📅 التاريخ الميلادي: ${gregorian}\n🌙 التاريخ الهجري: ${hijri}`;
       break;
     }
     case "كلمة_سر": {
