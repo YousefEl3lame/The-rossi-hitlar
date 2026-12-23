@@ -121,7 +121,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand'; targetJids?: string[]; text?: string; description?: string }; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string }; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -1533,11 +1533,16 @@ export async function startWhatsappSocket(
                 await sock.sendMessage(remoteJid, { text: '✅ تم تغيير اسم المجموعة.' }, { quoted: msg });
               } else if (action.type === 'description') {
                 await sock.groupUpdateDescription(remoteJid, action.text || '');
-                await sock.sendMessage(remoteJid, { text: '✅ تم تغيير وصف المجموعة.' }, { quoted: msg });
-              } else if (action.type === 'brand') {
-                await sock.groupUpdateSubject(remoteJid, action.text || 'ROSSI & HITLAR');
+                await sock.sendMessage(remoteJid, { text: '              } else if (action.type === 'brand') {
+                await sock.groupUpdateSubject(remoteJid, action.text || '𓆩 rossi&hitar 𓆪');
                 await sock.groupUpdateDescription(remoteJid, action.description || 'مجموعة ROSSI & HITLAR');
-                await sock.sendMessage(remoteJid, { text: '👑 تم تجهيز اسم ووصف المجموعة بهوية ROSSI & HITLAR بنجاح.' }, { quoted: msg });
+                if (action.firstMessage) {
+                  await sock.sendMessage(remoteJid, { text: action.firstMessage });
+                }
+                if (action.secondMessage) {
+                  await sock.sendMessage(remoteJid, { text: action.secondMessage });
+                }
+ية ROSSI & HITLAR بنجاح.' }, { quoted: msg });
               } else if (action.type === 'invite') {
                 const code = await sock.groupInviteCode(remoteJid);
                 if (!code) throw new Error('واتساب لم يرجع رابط دعوة للمجموعة.');
