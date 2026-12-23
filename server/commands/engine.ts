@@ -628,36 +628,41 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = rows.length ? "⚠️ *أعضاء عليهم تحذيرات:*\\n" + rows.map((row) => `• @${row.member_jid.split("@")[0]} — ${row.count}/3`).join("\\n") : "✅ لا توجد تحذيرات مسجلة في المجموعة.";
         break;
       }
-      if (def.name !== "الغا_التحذيرات" && (!target || !participants.includes(target))) {
-        commandAllowed = false; reply = `⚠️ منشن عضوًا موجودًا في المجموعة. مثال: .${def.name} @العضو`; break;
+      if (def.name === "الغا_التحذيرات") {
+        db.prepare("DELETE FROM group_warnings WHERE group_jid = ?").run(ctx.chatJid);
+        reply = "✅ تم مسح جميع تحذيرات المجموعة.";
+        break;
       }
+      if (!target || !participants.includes(target)) {
+        commandAllowed = false;
+        reply = `⚠️ منشن عضوًا موجودًا في المجموعة. مثال: .${def.name} @العضو`;
+        break;
+      }
+      const targetJid = targetJid;
       if (def.name === "حذر" || def.name === "انذار") {
         const row = db.prepare(`INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
           VALUES (?, ?, 1, ?, ?)
           ON CONFLICT(group_jid, member_jid) DO UPDATE SET count = MIN(group_warnings.count + 1, 3), last_reason = excluded.last_reason, updated_at = excluded.updated_at
-          RETURNING count`).get(ctx.chatJid, target, argsText || null, nowMs) as {count:number};
-        replyMentions = [target];
-        reply = `⚠️ تم تسجيل تحذير لـ @${target.split("@")[0]}. العدد: *${row.count}/3*.`;
-        if (row.count === 3) { kickTargetJid = target; reply += "\\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد."; }
+          RETURNING count`).get(ctx.chatJid, targetJid, argsText || null, nowMs) as {count:number};
+        replyMentions = [targetJid];
+        reply = `⚠️ تم تسجيل تحذير لـ @${targetJid.split("@")[0]}. العدد: *${row.count}/3*.`;
+        if (row.count === 3) { kickTargetJid = targetJid; reply += "\\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد."; }
         break;
       }
       if (def.name === "انذارات") {
-        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, target) as {count:number}|undefined;
-        replyMentions = [target];
-        reply = row ? `⚠️ @${target.split("@")[0]} عليه *${row.count}/3* تحذيرات في المجموعة.` : `✅ @${target.split("@")[0]} ليس عليه أي تحذيرات مسجلة.`;
+        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
+        replyMentions = [targetJid];
+        reply = row ? `⚠️ @${targetJid.split("@")[0]} عليه *${row.count}/3* تحذيرات في المجموعة.` : `✅ @${targetJid.split("@")[0]} ليس عليه أي تحذيرات مسجلة.`;
         break;
       }
       if (def.name === "ازالة_انذار") {
-        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, target) as {count:number}|undefined;
+        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
         if (!row || row.count <= 0) { commandAllowed = false; reply = "ℹ️ العضو ده مفيش عليه إنذارات لإزالتها."; break; }
         const next = row.count - 1;
-        if (!next) db.prepare("DELETE FROM group_warnings WHERE group_jid = ? AND member_jid = ?").run(ctx.chatJid, target);
-        else db.prepare("UPDATE group_warnings SET count = ?, updated_at = ? WHERE group_jid = ? AND member_jid = ?").run(next, nowMs, ctx.chatJid, target);
-        replyMentions = [target]; reply = `✅ تم حذف إنذار واحد عن @${target.split("@")[0]}. المتبقي: *${next}/3*.`; break;
+        if (!next) db.prepare("DELETE FROM group_warnings WHERE group_jid = ? AND member_jid = ?").run(ctx.chatJid, targetJid);
+        else db.prepare("UPDATE group_warnings SET count = ?, updated_at = ? WHERE group_jid = ? AND member_jid = ?").run(next, nowMs, ctx.chatJid, targetJid);
+        replyMentions = [targetJid]; reply = `✅ تم حذف إنذار واحد عن @${targetJid.split("@")[0]}. المتبقي: *${next}/3*.`; break;
       }
-      db.prepare("DELETE FROM group_warnings WHERE group_jid = ?").run(ctx.chatJid);
-      reply = "✅ تم مسح جميع تحذيرات المجموعة.";
-      break;
     }
     case "رفع":
     case "رفع-مشرف":
