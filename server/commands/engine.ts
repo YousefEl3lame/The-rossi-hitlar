@@ -145,9 +145,11 @@ export interface CommandResult {
       | "unlock"
       | "subject"
       | "description"
-      | "invite";
+      | "invite"
+      | "brand";
     targetJids?: string[];
     text?: string;
+    description?: string;
   };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
