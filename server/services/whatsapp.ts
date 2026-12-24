@@ -1173,107 +1173,112 @@ export async function startWhatsappSocket(
       }
     };
 
+    const handledRevocations = new Map<string, number>();
+    const handleRevocation = async (protocol: any, fallbackRemoteJid?: string): Promise<void> => {
+      if (!protocol || Number(protocol.type) !== 0 || !protocol.key?.id) return;
+      const deletedKey = {
+        ...protocol.key,
+        remoteJid: protocol.key.remoteJid || fallbackRemoteJid,
+      };
+      const groupJid = deletedKey.remoteJid || '';
+      if (!groupJid.endsWith('@g.us')) return;
+
+      const dedupeKey = `${sessionId}:${groupJid}:${deletedKey.id}`;
+      const now = Date.now();
+      for (const [key, at] of handledRevocations) {
+        if (now - at > 60_000) handledRevocations.delete(key);
+      }
+      if (handledRevocations.has(dedupeKey)) return;
+      handledRevocations.set(dedupeKey, now);
+
+      const subscribers = db.prepare(
+        'SELECT user_jid FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ?',
+      ).all(sessionId, groupJid) as Array<{ user_jid: string }>;
+      if (subscribers.length === 0) return;
+
+      const original = getStoredWAMessage(sessionId, deletedKey);
+      if (!original) {
+        writeSystemLog('info', 'whatsapp-anti-delete', 'Deleted message was not in the message cache.', {
+          sessionId, messageId: deletedKey.id, remoteJid: groupJid, subscriberCount: subscribers.length,
+        });
+        return;
+      }
+
+      const senderJid = deletedKey.participant || '';
+      const senderPhone = extractPhoneFromBaileysJid(senderJid);
+      const summary = extractMessageText(original as unknown as Record<string, unknown>).trim();
+      const header = [
+        '🗑️ *رسالة محذوفة من جروب*',
+        `📍 الجروب: ${groupJid}`,
+        `👤 المرسل: ${senderPhone || senderJid || 'غير معروف'}`,
+        `🆔 المعرف: ${deletedKey.id}`,
+        summary ? `\n💬 النص: ${summary.slice(0, 2500)}` : '',
+      ].filter(Boolean).join('\n');
+
+      const normalized = normalizeMessageContent(original as proto.IMessage) || original;
+      const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+      const mediaKind = root?.imageMessage ? 'image'
+        : root?.videoMessage ? 'video'
+        : root?.audioMessage ? 'audio'
+        : root?.documentMessage ? 'document'
+        : root?.stickerMessage ? 'sticker'
+        : null;
+      let mediaPayload: Record<string, unknown> | null = null;
+      let mediaFailure = '';
+
+      if (mediaKind) {
+        try {
+          const buffer = getStoredWAMediaBuffer(sessionId, deletedKey) || await downloadMediaMessage(
+            { key: deletedKey as WAMessageKey, message: normalized as proto.IMessage },
+            'buffer',
+            {},
+            { logger, reuploadRequest: (message) => sock.updateMediaMessage(message) },
+          ) as Buffer;
+          if (buffer?.length) {
+            const mediaNode = (root as Record<string, any>)[`${mediaKind}Message`] || {};
+            const caption = typeof mediaNode.caption === 'string' ? mediaNode.caption : undefined;
+            mediaPayload = mediaKind === 'image' ? { image: buffer, caption }
+              : mediaKind === 'video' ? { video: buffer, caption, mimetype: mediaNode.mimetype }
+              : mediaKind === 'audio' ? { audio: buffer, mimetype: mediaNode.mimetype || 'audio/ogg', ptt: Boolean(mediaNode.ptt) }
+              : mediaKind === 'document' ? { document: buffer, mimetype: mediaNode.mimetype || 'application/octet-stream', fileName: mediaNode.fileName || 'deleted-file' }
+              : { sticker: buffer };
+          } else {
+            mediaFailure = '⚠️ الرسالة كانت تحتوي على ميديا، لكن تعذر تنزيل الملف.';
+          }
+        } catch (mediaError) {
+          mediaFailure = '⚠️ الرسالة المحذوفة كانت تحتوي على ميديا، لكن واتساب لم يسمح بتنزيل الملف.';
+          writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not retrieve deleted message media.', {
+            sessionId, messageId: deletedKey.id,
+            error: mediaError instanceof Error ? mediaError.message : String(mediaError),
+          });
+        }
+      }
+
+      const recipients = [...new Set(subscribers.map((row) => jidNormalizedUser(row.user_jid)).filter(Boolean))];
+      for (const recipientJid of recipients) {
+        try {
+          await sock.sendMessage(recipientJid, { text: header });
+          if (mediaPayload) await sock.sendMessage(recipientJid, mediaPayload as any);
+          else if (mediaFailure) await sock.sendMessage(recipientJid, { text: mediaFailure });
+        } catch (sendError) {
+          writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not send deleted message to subscriber.', {
+            sessionId, recipientJid, messageId: deletedKey.id,
+            error: sendError instanceof Error ? sendError.message : String(sendError),
+          });
+        }
+      }
+    };
+
+    // Baileys can report revocations through messages.update or messages.upsert,
+    // depending on the WhatsApp event path. Listen to both and deduplicate.
     sock.ev.on('messages.update', async (updates) => {
       for (const item of updates) {
-        const protocol = item.update?.message?.protocolMessage;
-        // Baileys ProtocolMessage.Type.REVOKE is enum value 0.
-        if (!protocol || Number(protocol.type) !== 0 || !protocol.key?.id) continue;
-
-        const deletedKey = {
-          ...protocol.key,
-          remoteJid: protocol.key.remoteJid || item.key.remoteJid,
-        };
-        const groupJid = deletedKey.remoteJid || '';
-        // This feature is intentionally scoped to group chats only.
-        if (!groupJid.endsWith('@g.us')) continue;
-
-        const subscribers = db.prepare(
-          'SELECT user_jid FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ?',
-        ).all(sessionId, groupJid) as Array<{ user_jid: string }>;
-        if (subscribers.length === 0) continue;
-
-        const original = getStoredWAMessage(sessionId, deletedKey);
-        if (!original) {
-          writeSystemLog('info', 'whatsapp-anti-delete', 'A deleted message was not in the temporary message cache.', {
-            sessionId,
-            messageId: deletedKey.id,
-            remoteJid: groupJid,
-            subscriberCount: subscribers.length,
-          });
-          continue;
-        }
-
-        const senderJid = deletedKey.participant || '';
-        const senderPhone = extractPhoneFromBaileysJid(senderJid);
-        const summary = extractMessageText(original as unknown as Record<string, unknown>).trim();
-        const header = [
-          '🗑️ *رسالة محذوفة من جروب*',
-          `📍 الجروب: ${groupJid}`,
-          `👤 المرسل: ${senderPhone || senderJid || 'غير معروف'}`,
-          `🆔 المعرف: ${deletedKey.id}`,
-          summary ? `\n💬 النص: ${summary.slice(0, 2500)}` : '',
-        ].filter(Boolean).join('\n');
-
-        const normalized = normalizeMessageContent(original as proto.IMessage) || original;
-        const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
-        const mediaKind = root?.imageMessage ? 'image'
-          : root?.videoMessage ? 'video'
-          : root?.audioMessage ? 'audio'
-          : root?.documentMessage ? 'document'
-          : root?.stickerMessage ? 'sticker'
-          : null;
-        let mediaPayload: Record<string, unknown> | null = null;
-        let mediaFailure = '';
-
-        if (mediaKind) {
-          try {
-            const buffer = getStoredWAMediaBuffer(sessionId, deletedKey) || await downloadMediaMessage(
-              { key: deletedKey as WAMessageKey, message: normalized as proto.IMessage },
-              'buffer',
-              {},
-              { logger, reuploadRequest: (message) => sock.updateMediaMessage(message) },
-            ) as Buffer;
-            if (buffer?.length) {
-              const mediaNode = (root as Record<string, any>)[`${mediaKind}Message`] || {};
-              const caption = typeof mediaNode.caption === 'string' ? mediaNode.caption : undefined;
-              mediaPayload = mediaKind === 'image' ? { image: buffer, caption }
-                : mediaKind === 'video' ? { video: buffer, caption, mimetype: mediaNode.mimetype }
-                : mediaKind === 'audio' ? { audio: buffer, mimetype: mediaNode.mimetype || 'audio/ogg', ptt: Boolean(mediaNode.ptt) }
-                : mediaKind === 'document' ? { document: buffer, mimetype: mediaNode.mimetype || 'application/octet-stream', fileName: mediaNode.fileName || 'deleted-file' }
-                : { sticker: buffer };
-            } else {
-              mediaFailure = '⚠️ الرسالة كانت تحتوي على ميديا، لكن تعذر تنزيل الملف.';
-            }
-          } catch (mediaError) {
-            mediaFailure = '⚠️ الرسالة المحذوفة كانت تحتوي على ميديا، لكن واتساب لم يسمح بتنزيل الملف.';
-            writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not download deleted message media.', {
-              sessionId,
-              messageId: deletedKey.id,
-              error: mediaError instanceof Error ? mediaError.message : String(mediaError),
-            });
-          }
-        }
-
-        // Each person receives the deleted message privately only if they enabled
-        // recovery in this exact group. Deduplicate JIDs defensively.
-        const recipients = [...new Set(subscribers.map((row) => jidNormalizedUser(row.user_jid)).filter(Boolean))];
-        for (const recipientJid of recipients) {
-          try {
-            await sock.sendMessage(recipientJid, { text: header });
-            if (mediaPayload) {
-              await sock.sendMessage(recipientJid, mediaPayload as any);
-            } else if (mediaFailure) {
-              await sock.sendMessage(recipientJid, { text: mediaFailure });
-            }
-          } catch (sendError) {
-            writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not send deleted message to subscriber.', {
-              sessionId,
-              recipientJid,
-              messageId: deletedKey.id,
-              error: sendError instanceof Error ? sendError.message : String(sendError),
-            });
-          }
-        }
+        await handleRevocation(item.update?.message?.protocolMessage, item.key.remoteJid);
+      }
+    });
+    sock.ev.on('messages.upsert', async ({ messages }) => {
+      for (const message of messages) {
+        await handleRevocation(message.message?.protocolMessage, message.key.remoteJid);
       }
     });
 
