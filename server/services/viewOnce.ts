@@ -33,6 +33,65 @@ const CLEANUP_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const messageStore = new Map<string, StoredMessageEntry>();
 const altKeyIndex = new Map<string, string>();
 
+interface StoredMediaBufferEntry {
+  buffer: Buffer;
+  storedAt: number;
+}
+const mediaBufferStore = new Map<string, StoredMediaBufferEntry>();
+const MAX_STORED_MEDIA_BUFFERS = 120;
+const MEDIA_BUFFER_TTL_MS = 6 * 60 * 60 * 1000;
+
+function makeMediaBufferKey(sessionId: string, key: Partial<WAMessageKey>): string {
+  return `${sessionId}:${key.remoteJid || key.remoteJidAlt || ''}:${key.id || ''}`;
+}
+
+export function storeWAMediaBuffer(
+  sessionId: string,
+  key: Partial<WAMessageKey> | null | undefined,
+  buffer: Buffer | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!sessionId || !key?.id || !buffer?.length) return false;
+  const cacheKey = makeMediaBufferKey(sessionId, key);
+  mediaBufferStore.delete(cacheKey);
+  mediaBufferStore.set(cacheKey, { buffer: Buffer.from(buffer), storedAt: nowMs });
+  while (mediaBufferStore.size > MAX_STORED_MEDIA_BUFFERS) {
+    const oldest = mediaBufferStore.keys().next().value;
+    if (!oldest) break;
+    mediaBufferStore.delete(oldest);
+  }
+  return true;
+}
+
+export function getStoredWAMediaBuffer(
+  sessionId: string,
+  key: Partial<WAMessageKey> | null | undefined,
+  nowMs: number = Date.now(),
+): Buffer | null {
+  if (!sessionId || !key?.id) return null;
+  const candidates = [key.remoteJid, key.remoteJidAlt]
+    .filter((jid): jid is string => Boolean(jid))
+    .map((jid) => makeMediaBufferKey(sessionId, { ...key, remoteJid: jid }));
+  for (const candidate of candidates) {
+    const entry = mediaBufferStore.get(candidate);
+    if (!entry) continue;
+    if (nowMs - entry.storedAt > MEDIA_BUFFER_TTL_MS) {
+      mediaBufferStore.delete(candidate);
+      continue;
+    }
+    return Buffer.from(entry.buffer);
+  }
+  for (const [cacheKey, entry] of mediaBufferStore.entries()) {
+    if (!cacheKey.startsWith(`${sessionId}:`) || !cacheKey.endsWith(`:${key.id}`)) continue;
+    if (nowMs - entry.storedAt > MEDIA_BUFFER_TTL_MS) {
+      mediaBufferStore.delete(cacheKey);
+      continue;
+    }
+    return Buffer.from(entry.buffer);
+  }
+  return null;
+}
+
 const cleanupTimer = setInterval(() => {
   cleanupExpiredWAMessages();
 }, CLEANUP_INTERVAL_MS);
@@ -164,6 +223,7 @@ export function getStoredWAMessageCount(): number {
 export function clearStoredWAMessagesForTest(): void {
   messageStore.clear();
   altKeyIndex.clear();
+  mediaBufferStore.clear();
 }
 
 export function unwrapViewOnce(message: any): UnwrappedViewOnce {
