@@ -1484,6 +1484,78 @@ export async function startWhatsappSocket(
             channel: 'whatsapp',
           });
 
+          if (result.allowed && result.commandName === 'اسرق_الحالة') {
+            try {
+              const messageContent = normalizeMessageContent(msg.message) || msg.message || {};
+              const contextInfo =
+                messageContent.extendedTextMessage?.contextInfo ||
+                messageContent.imageMessage?.contextInfo ||
+                messageContent.videoMessage?.contextInfo ||
+                messageContent.audioMessage?.contextInfo ||
+                {};
+              let quotedMessage = contextInfo.quotedMessage;
+              while (quotedMessage) {
+                const nested =
+                  quotedMessage.ephemeralMessage?.message ||
+                  quotedMessage.viewOnceMessage?.message ||
+                  quotedMessage.viewOnceMessageV2?.message ||
+                  quotedMessage.viewOnceMessageV2Extension?.message;
+                if (!nested) break;
+                quotedMessage = nested;
+              }
+              if (!quotedMessage || !contextInfo.stanzaId) {
+                throw new Error('رد على الحالة نفسها أولاً ثم اكتب .اسرق.');
+              }
+
+              const statusKey = {
+                remoteJid: contextInfo.remoteJid || 'status@broadcast',
+                fromMe: false,
+                id: contextInfo.stanzaId,
+                ...(contextInfo.participant ? { participant: contextInfo.participant } : {}),
+              };
+              const textContent =
+                quotedMessage.conversation ||
+                quotedMessage.extendedTextMessage?.text ||
+                quotedMessage.imageMessage?.caption ||
+                quotedMessage.videoMessage?.caption ||
+                '';
+
+              if (quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage) {
+                const buffer = await downloadMediaMessage(
+                  { key: statusKey, message: quotedMessage } as proto.IWebMessageInfo,
+                  'buffer',
+                  {},
+                  { reuploadRequest: sock.updateMediaMessage },
+                );
+                const caption = textContent ? `📥 *حالة محفوظة*\n${textContent}` : '📥 *حالة محفوظة*';
+                if (quotedMessage.imageMessage) {
+                  await sock.sendMessage(remoteJid, { image: buffer, caption }, { quoted: msg });
+                } else if (quotedMessage.videoMessage) {
+                  await sock.sendMessage(remoteJid, { video: buffer, caption }, { quoted: msg });
+                } else {
+                  await sock.sendMessage(remoteJid, {
+                    audio: buffer,
+                    mimetype: quotedMessage.audioMessage.mimetype || 'audio/ogg; codecs=opus',
+                    ptt: Boolean(quotedMessage.audioMessage.ptt),
+                  }, { quoted: msg });
+                }
+              } else if (textContent) {
+                await sock.sendMessage(remoteJid, { text: `📥 *حالة محفوظة*\n${textContent}` }, { quoted: msg });
+              } else {
+                throw new Error('نوع الحالة ده غير مدعوم.');
+              }
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              await sock.sendMessage(
+                remoteJid,
+                { text: `❌ تعذر حفظ الحالة: ${err instanceof Error ? err.message : 'خطأ غير معروف'}` },
+                { quoted: msg },
+              );
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (result.allowed && (result.commandName === 'حذر' || result.commandName === 'انذار') && result.kickTargetJid) {
             const targetJid = result.kickTargetJid;
             try {
