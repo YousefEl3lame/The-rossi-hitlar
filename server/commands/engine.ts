@@ -146,7 +146,8 @@ export interface CommandResult {
       | "subject"
       | "description"
       | "invite"
-      | "brand";
+      | "brand"
+       | "anti_delete";
     targetJids?: string[];
     text?: string;
     description?: string;
@@ -762,6 +763,28 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         text: argsText.slice(0, def.name === "تغيير_الاسم" ? 25 : 2048),
       };
       reply = "⏳ جاري تحديث بيانات المجموعة...";
+      break;
+    }
+    case "استرجاع": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ استخدم أمر .استرجاع داخل جروب واتساب.";
+        break;
+      }
+      const mode = argsText.trim() || "تشغيل";
+      if (!/^(تشغيل|ايقاف|إيقاف|off|حالة|status)$/i.test(mode)) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .استرجاع أو .استرجاع حالة أو .استرجاع ايقاف";
+        break;
+      }
+      if (!ctx.senderJid) {
+        commandAllowed = false;
+        reply = "❌ مقدرتش أحدد حسابك على واتساب.";
+        break;
+      }
+      whatsappAction = { type: "anti_delete", text: mode };
+      reply = "⏳ جاري تحديث إعداد استرجاع الرسائل المحذوفة...";
       break;
     }
     case "اسرق_الحالة": {
