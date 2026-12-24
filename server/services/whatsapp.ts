@@ -77,6 +77,7 @@ import {
   extractFirstUrl,
 } from './socialDownloader.ts';
 import {
+  buildSpotifyTextFallback,
   downloadSpotifyTrack,
   extractSpotifyTrackUrl,
   searchSpotifyApi,
@@ -2637,8 +2638,9 @@ export async function startWhatsappSocket(
             const usedCmdToken = spSpace === -1 ? text : text.slice(0, spSpace);
             const spQuery = spSpace === -1 ? '' : text.slice(spSpace + 1).trim();
             if (spQuery) {
+              let fallbackTrackUrl = extractSpotifyTrackUrl(spQuery);
               try {
-                const directTrackUrl = extractSpotifyTrackUrl(spQuery);
+                const directTrackUrl = fallbackTrackUrl;
                 if (directTrackUrl) {
                   const audioData = await downloadSpotifyTrack(directTrackUrl);
                   const cleanBuffer = await stripAudioMetadata(audioData.buffer);
@@ -2654,6 +2656,7 @@ export async function startWhatsappSocket(
                   );
                 } else {
                   const { main } = await searchSpotifyApi(spQuery);
+                  fallbackTrackUrl = main.url || '';
                   if (!main.url) {
                     throw new Error('لم يتم العثور على رابط صالح للأغنية.');
                   }
@@ -2676,13 +2679,18 @@ export async function startWhatsappSocket(
                 }
                 await reactToMessage(sock, remoteJid, msg.key, '✅');
               } catch (err) {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    text: `❌ *${SPOTIFY_BRAND_NAME}*\n\nحدث خطأ أثناء المعالجة:\n${err instanceof Error ? err.message : 'خطأ غير معروف'}`,
-                  },
-                  { quoted: msg },
-                );
+                const errorText = err instanceof Error ? err.message : 'خطأ غير معروف';
+                if (/HTTP 5(?:02|03|04)|timeout|timed out|abort/i.test(errorText) && fallbackTrackUrl) {
+                  await sock.sendMessage(remoteJid, {
+                    text: `⚠️ خدمة تنزيل Spotify متوقفة مؤقتًا. ده رابط الأغنية بدل ما الأمر يفشل:\n${fallbackTrackUrl}\n\nجرّب الأمر مرة تانية بعد شوية.`,
+                  }, { quoted: msg });
+                } else {
+                  await sock.sendMessage(
+                    remoteJid,
+                    { text: `❌ *${SPOTIFY_BRAND_NAME}*\n\nحدث خطأ أثناء المعالجة:\n${errorText}` },
+                    { quoted: msg },
+                  );
+                }
                 await reactToMessage(sock, remoteJid, msg.key, '❌');
               }
               continue;
