@@ -1984,6 +1984,13 @@ export async function startWhatsappSocket(
                   continue;
                 }
 
+                // Prefer the media bytes cached when the original message arrived.
+                const cachedBuffer = getStoredWAMediaBuffer(sessionId, targetKey);
+                if (cachedBuffer?.length) {
+                  recovered = { buffer: cachedBuffer, type: unwrappedVo.type, media: unwrappedVo.media };
+                  break;
+                }
+
                 // Attempt 1: downloadMediaMessage with reuploadRequest
                 try {
                   const buf = (await downloadMediaMessage(
