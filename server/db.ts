@@ -285,6 +285,16 @@ CREATE TABLE IF NOT EXISTS command_registry (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS whatsapp_anti_delete_subscriptions (
+  session_id TEXT NOT NULL,
+  group_jid TEXT NOT NULL,
+  user_jid TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (session_id, group_jid, user_jid)
+);
+CREATE INDEX IF NOT EXISTS idx_wa_anti_delete_group
+  ON whatsapp_anti_delete_subscriptions (session_id, group_jid);
+
 CREATE TABLE IF NOT EXISTS group_settings (
   group_jid TEXT PRIMARY KEY,
   welcome_enabled INTEGER NOT NULL DEFAULT 0,
