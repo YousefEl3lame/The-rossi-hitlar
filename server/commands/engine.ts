@@ -151,6 +151,8 @@ export interface CommandResult {
     targetJids?: string[];
     text?: string;
     description?: string;
+    firstMessage?: string;
+    secondMessage?: string;
   };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
