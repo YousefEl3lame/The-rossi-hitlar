@@ -1137,6 +1137,101 @@ export async function startWhatsappSocket(
       }
     });
 
+    sock.ev.on('messages.update', async (updates) => {
+      for (const item of updates) {
+        const protocol = item.update?.message?.protocolMessage;
+        // Baileys ProtocolMessage.Type.REVOKE is enum value 0.
+        if (!protocol || Number(protocol.type) !== 0 || !protocol.key?.id) continue;
+
+        const enabled = db.prepare(
+          "SELECT value FROM system_settings WHERE key = 'whatsapp_deleted_message_recovery'",
+        ).get() as { value: string } | undefined;
+        if (enabled?.value !== '1') continue;
+
+        const deletedKey = {
+          ...protocol.key,
+          remoteJid: protocol.key.remoteJid || item.key.remoteJid,
+        };
+        const original = getStoredWAMessage(sessionId, deletedKey);
+        if (!original) {
+          writeSystemLog('info', 'whatsapp-anti-delete', 'A deleted message was not in the temporary message cache.', {
+            sessionId,
+            messageId: deletedKey.id,
+            remoteJid: deletedKey.remoteJid,
+          });
+          continue;
+        }
+
+        const remoteJid = deletedKey.remoteJid || '';
+        const isGroupMessage = remoteJid.endsWith('@g.us');
+        const senderJid = deletedKey.participant || (isGroupMessage ? '' : remoteJid);
+        const senderPhone = extractPhoneFromBaileysJid(senderJid);
+        const chatLabel = isGroupMessage ? remoteJid : 'محادثة خاصة';
+        const summary = extractMessageText(original as unknown as Record<string, unknown>).trim();
+        const header = [
+          '🗑️ *رسالة محذوفة*',
+          `📍 المكان: ${chatLabel}`,
+          `👤 المرسل: ${senderPhone || senderJid || 'غير معروف'}`,
+          `🆔 المعرف: ${deletedKey.id}`,
+          summary ? `\n💬 النص: ${summary.slice(0, 2500)}` : '',
+        ].filter(Boolean).join('\n');
+
+        const cfg = getEnvConfig();
+        for (const ownerPhone of cfg.whatsappOwnerPhones) {
+          const ownerJid = `${ownerPhone}@s.whatsapp.net`;
+          try {
+            await sock.sendMessage(ownerJid, { text: header });
+
+            const normalized = normalizeMessageContent(original as proto.IMessage) || original;
+            const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+            const mediaKind = root?.imageMessage ? 'image'
+              : root?.videoMessage ? 'video'
+              : root?.audioMessage ? 'audio'
+              : root?.documentMessage ? 'document'
+              : root?.stickerMessage ? 'sticker'
+              : null;
+
+            if (mediaKind) {
+              try {
+                const buffer = await downloadMediaMessage(
+                  { key: deletedKey as WAMessageKey, message: normalized as proto.IMessage },
+                  'buffer',
+                  {},
+                  { logger, reuploadRequest: (message) => sock.updateMediaMessage(message) },
+                ) as Buffer;
+                if (buffer?.length) {
+                  const mediaNode = (root as Record<string, any>)[`${mediaKind}Message`] || {};
+                  const caption = typeof mediaNode.caption === 'string' ? mediaNode.caption : undefined;
+                  const payload = mediaKind === 'image' ? { image: buffer, caption }
+                    : mediaKind === 'video' ? { video: buffer, caption, mimetype: mediaNode.mimetype }
+                    : mediaKind === 'audio' ? { audio: buffer, mimetype: mediaNode.mimetype || 'audio/ogg', ptt: Boolean(mediaNode.ptt) }
+                    : mediaKind === 'document' ? { document: buffer, mimetype: mediaNode.mimetype || 'application/octet-stream', fileName: mediaNode.fileName || 'deleted-file' }
+                    : { sticker: buffer };
+                  await sock.sendMessage(ownerJid, payload as any);
+                } else {
+                  await sock.sendMessage(ownerJid, { text: '⚠️ الرسالة كانت تحتوي على ميديا، لكن تعذر تنزيل الملف قبل انتهاء صلاحية رابطها.' });
+                }
+              } catch (mediaError) {
+                writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not download deleted message media.', {
+                  sessionId,
+                  messageId: deletedKey.id,
+                  error: mediaError instanceof Error ? mediaError.message : String(mediaError),
+                });
+                await sock.sendMessage(ownerJid, { text: '⚠️ الرسالة المحذوفة كانت تحتوي على ميديا، لكن واتساب لم يسمح بتنزيل الملف.' });
+              }
+            }
+          } catch (sendError) {
+            writeSystemLog('warn', 'whatsapp-anti-delete', 'Could not forward deleted message to owner.', {
+              sessionId,
+              ownerPhone,
+              messageId: deletedKey.id,
+              error: sendError instanceof Error ? sendError.message : String(sendError),
+            });
+          }
+        }
+      }
+    });
+
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       for (const msg of messages) {
         if (!msg.message) continue;
@@ -1161,6 +1256,33 @@ export async function startWhatsappSocket(
         if (!sessionNow || sessionNow.status !== 'connected') continue;
 
         const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
+
+        // Owner-only switch for forwarding deleted messages to the configured owner numbers.
+        if (/^\\.استرجاع(?:\\s+(ايقاف|إيقاف|off|حالة|status))?$/i.test(text)) {
+          if (!isWhatsappOwnerPhone(senderPhone)) {
+            await sock.sendMessage(remoteJid, { text: '❌ الأمر ده متاح للمالك فقط.' }, { quoted: msg });
+            continue;
+          }
+          const mode = text.trim().split(/\\s+/)[1] || 'تشغيل';
+          if (/^(ايقاف|إيقاف|off)$/i.test(mode)) {
+            db.prepare(
+              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '0', ?) ON CONFLICT(key) DO UPDATE SET value = '0', updated_at = excluded.updated_at",
+            ).run(Date.now());
+            await sock.sendMessage(remoteJid, { text: '🔕 تم إيقاف إرسال الرسائل المحذوفة إلى خاص المالك.' }, { quoted: msg });
+          } else if (/^(حالة|status)$/i.test(mode)) {
+            const state = db.prepare(
+              "SELECT value FROM system_settings WHERE key = 'whatsapp_deleted_message_recovery'",
+            ).get() as { value: string } | undefined;
+            await sock.sendMessage(remoteJid, { text: state?.value === '1' ? '🟢 استرجاع الرسائل المحذوفة مفعّل.' : '🔴 استرجاع الرسائل المحذوفة متوقف.' }, { quoted: msg });
+          } else {
+            db.prepare(
+              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '1', ?) ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at",
+            ).run(Date.now());
+            await sock.sendMessage(remoteJid, { text: '✅ تم تفعيل استرجاع الرسائل المحذوفة. أي رسالة جديدة يحذفها صاحبها بعد التفعيل هتتبعت على خاص المالك إذا كانت محفوظة مؤقتاً.' }, { quoted: msg });
+          }
+          await reactToMessage(sock, remoteJid, msg.key, '✅');
+          continue;
+        }
 
         // Handle WhatsApp section-list selections before normal command dispatch.
         const selectedSectionReply = resolveSectionReply(msg, text);
