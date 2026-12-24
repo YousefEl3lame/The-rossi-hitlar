@@ -1711,7 +1711,7 @@ export async function startWhatsappSocket(
             const action = result.whatsappAction;
             try {
               if (action.type === 'anti_delete') {
-                const normalizedSenderJid = jidNormalizedUser(senderJid).replace(/:\\d+(?=@)/, '');
+                const normalizedSenderJid = jidNormalizedUser(senderJid).replace(/:\d+(?=@)/, '');
                 if (!normalizedSenderJid.endsWith('@s.whatsapp.net')) {
                   throw new Error('تعذر تحديد رقم واتساب الخاص بك.');
                 }
