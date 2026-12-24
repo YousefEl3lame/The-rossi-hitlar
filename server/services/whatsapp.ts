@@ -1148,7 +1148,8 @@ export async function startWhatsappSocket(
     const cacheIncomingMedia = async (message: proto.IWebMessageInfo, remoteJid: string): Promise<void> => {
       try {
         const original = message.message as proto.IMessage | null | undefined;
-        if (!original || !message.key?.id || !message.key.remoteJid) return;
+        const messageKey = message.key;
+        if (!original || !messageKey?.id || !messageKey.remoteJid) return;
 
         // View-once payloads need their own unwrapping path. normalizeMessageContent
         // can remove the wrapper metadata, while V2Extension is not covered by the
@@ -1179,12 +1180,12 @@ export async function startWhatsappSocket(
           { logger, reuploadRequest: (target) => sock.updateMediaMessage(target) },
         ) as Buffer;
         if (buffer?.length) {
-          storeWAMediaBuffer(sessionId, { ...message.key, remoteJid }, buffer);
+          storeWAMediaBuffer(sessionId, { ...messageKey, remoteJid }, buffer);
         }
       } catch (error) {
         writeSystemLog('info', 'whatsapp-media-cache', 'Could not pre-cache incoming media.', {
           sessionId,
-          messageId: message.key.id,
+          messageId: messageKey?.id,
           remoteJid,
           error: error instanceof Error ? error.message : String(error),
         });
