@@ -88,6 +88,8 @@ import {
   buildViewOnceNoReplyMessage,
   extractReplyContext,
   getStoredWAMessage,
+  getStoredWAMediaBuffer,
+  storeWAMediaBuffer,
   storeWAMessage,
   unwrapViewOnce,
 } from './viewOnce.ts';
@@ -1137,6 +1139,40 @@ export async function startWhatsappSocket(
       }
     });
 
+    const hasViewOncePayload = (message: proto.IMessage): boolean => {
+      const raw = message as unknown as Record<string, any>;
+      return Boolean(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension);
+    };
+
+    const cacheIncomingMedia = async (message: proto.IWebMessageInfo, remoteJid: string): Promise<void> => {
+      try {
+        const normalized = normalizeMessageContent(message.message as proto.IMessage) || message.message;
+        if (!normalized) return;
+        const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+        const hasMedia = Boolean(
+          root?.imageMessage || root?.videoMessage || root?.audioMessage ||
+          root?.documentMessage || root?.stickerMessage
+        );
+        if (!hasMedia) return;
+        const buffer = await downloadMediaMessage(
+          message,
+          'buffer',
+          {},
+          { logger, reuploadRequest: (target) => sock.updateMediaMessage(target) },
+        ) as Buffer;
+        if (buffer?.length) {
+          storeWAMediaBuffer(sessionId, { ...message.key, remoteJid }, buffer);
+        }
+      } catch (error) {
+        writeSystemLog('debug', 'whatsapp-media-cache', 'Could not pre-cache incoming media.', {
+          sessionId,
+          messageId: message.key.id,
+          remoteJid,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+
     sock.ev.on('messages.update', async (updates) => {
       for (const item of updates) {
         const protocol = item.update?.message?.protocolMessage;
@@ -1191,7 +1227,7 @@ export async function startWhatsappSocket(
 
         if (mediaKind) {
           try {
-            const buffer = await downloadMediaMessage(
+            const buffer = getStoredWAMediaBuffer(sessionId, deletedKey) || await downloadMediaMessage(
               { key: deletedKey as WAMessageKey, message: normalized as proto.IMessage },
               'buffer',
               {},
@@ -1251,13 +1287,18 @@ export async function startWhatsappSocket(
         // before filtering event types so quoted status media can be recovered.
         if (remoteJid === 'status@broadcast') {
           storeWAMessage(sessionId, msg.key, msg.message);
+          void cacheIncomingMedia(msg, remoteJid);
           continue;
         }
 
         if (type !== 'notify') continue;
 
-        // Preserve original incoming message (incl. view-once mediaKey/directPath) for .vv recovery
+        // Preserve original incoming message and pre-download group/view-once media while
+        // WhatsApp's media URL and directPath are still valid.
         storeWAMessage(sessionId, msg.key, msg.message);
+        if (remoteJid.endsWith('@g.us') || hasViewOncePayload(msg.message)) {
+          void cacheIncomingMedia(msg, remoteJid);
+        }
 
         const sessionNow = db
           .prepare('SELECT * FROM whatsapp_sessions WHERE id = ?')
@@ -1651,11 +1692,11 @@ export async function startWhatsappSocket(
                   key: statusKey,
                   message: quotedMessage,
                 } as proto.IWebMessageInfo;
-                const buffer = await downloadMediaMessage(
+                const buffer = getStoredWAMediaBuffer(sessionId, statusKey) || await downloadMediaMessage(
                   statusMessage,
                   'buffer',
                   {},
-                  { reuploadRequest: (message) => sock.updateMediaMessage(message) },
+                  { logger, reuploadRequest: (message) => sock.updateMediaMessage(message) },
                 );
                 const caption = textContent ? `📥 *حالة محفوظة*\n${textContent}` : '📥 *حالة محفوظة*';
                 if (quotedMessage.imageMessage) {
