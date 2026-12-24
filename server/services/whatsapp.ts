@@ -1185,7 +1185,7 @@ export async function startWhatsappSocket(
       } catch (error) {
         writeSystemLog('info', 'whatsapp-media-cache', 'Could not pre-cache incoming media.', {
           sessionId,
-          messageId: messageKey?.id,
+          messageId: message.key?.id,
           remoteJid,
           error: error instanceof Error ? error.message : String(error),
         });
