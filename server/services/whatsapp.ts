@@ -1691,7 +1691,7 @@ export async function startWhatsappSocket(
               if (quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage) {
                 const mediaNode =
                   quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage;
-                if (!mediaNode.url && !mediaNode.directPath) {
+                if (!mediaNode.url && !mediaNode.directPath && !getStoredWAMediaBuffer(sessionId, statusKey)) {
                   throw new Error('واتساب لم يرسل بيانات تنزيل الميديا مع الحالة. جرّب الرد على الحالة مباشرة ثم أعد الأمر.');
                 }
                 const statusMessage = {
