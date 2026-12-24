@@ -1148,7 +1148,7 @@ export async function startWhatsappSocket(
     const cacheIncomingMedia = async (message: proto.IWebMessageInfo, remoteJid: string): Promise<void> => {
       try {
         const original = message.message as proto.IMessage | null | undefined;
-        if (!original) return;
+        if (!original || !message.key?.id || !message.key.remoteJid) return;
 
         // View-once payloads need their own unwrapping path. normalizeMessageContent
         // can remove the wrapper metadata, while V2Extension is not covered by the
@@ -1173,7 +1173,7 @@ export async function startWhatsappSocket(
           message: root as proto.IMessage,
         } as proto.IWebMessageInfo;
         const buffer = await downloadMediaMessage(
-          downloadableMessage,
+          downloadableMessage as any,
           'buffer',
           {},
           { logger, reuploadRequest: (target) => sock.updateMediaMessage(target) },
@@ -1182,7 +1182,7 @@ export async function startWhatsappSocket(
           storeWAMediaBuffer(sessionId, { ...message.key, remoteJid }, buffer);
         }
       } catch (error) {
-        writeSystemLog('debug', 'whatsapp-media-cache', 'Could not pre-cache incoming media.', {
+        writeSystemLog('info', 'whatsapp-media-cache', 'Could not pre-cache incoming media.', {
           sessionId,
           messageId: message.key.id,
           remoteJid,
@@ -1291,12 +1291,12 @@ export async function startWhatsappSocket(
     // depending on the WhatsApp event path. Listen to both and deduplicate.
     sock.ev.on('messages.update', async (updates) => {
       for (const item of updates) {
-        await handleRevocation(item.update?.message?.protocolMessage, item.key.remoteJid);
+        await handleRevocation(item.update?.message?.protocolMessage, item.key.remoteJid ?? undefined);
       }
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const message of messages) {
-        await handleRevocation(message.message?.protocolMessage, message.key.remoteJid);
+        await handleRevocation(message.message?.protocolMessage, message.key?.remoteJid ?? undefined);
       }
     });
 
@@ -1711,7 +1711,7 @@ export async function startWhatsappSocket(
               if (quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage) {
                 const mediaNode =
                   quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage;
-                if (!mediaNode.url && !mediaNode.directPath && !getStoredWAMediaBuffer(sessionId, statusKey)) {
+                if (!mediaNode || (!mediaNode.url && !mediaNode.directPath && !getStoredWAMediaBuffer(sessionId, statusKey))) {
                   throw new Error('واتساب لم يرسل بيانات تنزيل الميديا مع الحالة. جرّب الرد على الحالة مباشرة ثم أعد الأمر.');
                 }
                 const statusMessage = {
@@ -1719,7 +1719,7 @@ export async function startWhatsappSocket(
                   message: quotedMessage,
                 } as proto.IWebMessageInfo;
                 const buffer = getStoredWAMediaBuffer(sessionId, statusKey) || await downloadMediaMessage(
-                  statusMessage,
+                  statusMessage as any,
                   'buffer',
                   {},
                   { logger, reuploadRequest: (message) => sock.updateMediaMessage(message) },
@@ -1732,8 +1732,8 @@ export async function startWhatsappSocket(
                 } else {
                   await sock.sendMessage(remoteJid, {
                     audio: buffer,
-                    mimetype: quotedMessage.audioMessage.mimetype || 'audio/ogg; codecs=opus',
-                    ptt: Boolean(quotedMessage.audioMessage.ptt),
+                    mimetype: quotedMessage.audioMessage?.mimetype || 'audio/ogg; codecs=opus',
+                    ptt: Boolean(quotedMessage.audioMessage?.ptt),
                   }, { quoted: msg });
                 }
               } else if (textContent) {
