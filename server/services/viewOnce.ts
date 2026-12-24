@@ -39,7 +39,17 @@ interface StoredMediaBufferEntry {
 }
 const mediaBufferStore = new Map<string, StoredMediaBufferEntry>();
 const MAX_STORED_MEDIA_BUFFERS = 120;
+const MAX_STORED_MEDIA_BYTES = 96 * 1024 * 1024;
+const MAX_SINGLE_MEDIA_BUFFER_BYTES = 20 * 1024 * 1024;
 const MEDIA_BUFFER_TTL_MS = 6 * 60 * 60 * 1000;
+let storedMediaBytes = 0;
+
+function deleteStoredMediaBuffer(key: string): void {
+  const existing = mediaBufferStore.get(key);
+  if (!existing) return;
+  storedMediaBytes -= existing.buffer.length;
+  mediaBufferStore.delete(key);
+}
 
 function makeMediaBufferKey(sessionId: string, key: Partial<WAMessageKey>): string {
   return `${sessionId}:${key.remoteJid || key.remoteJidAlt || ''}:${key.id || ''}`;
@@ -51,14 +61,16 @@ export function storeWAMediaBuffer(
   buffer: Buffer | null | undefined,
   nowMs: number = Date.now(),
 ): boolean {
-  if (!sessionId || !key?.id || !buffer?.length) return false;
+  if (!sessionId || !key?.id || !buffer?.length || buffer.length > MAX_SINGLE_MEDIA_BUFFER_BYTES) return false;
   const cacheKey = makeMediaBufferKey(sessionId, key);
-  mediaBufferStore.delete(cacheKey);
-  mediaBufferStore.set(cacheKey, { buffer: Buffer.from(buffer), storedAt: nowMs });
-  while (mediaBufferStore.size > MAX_STORED_MEDIA_BUFFERS) {
+  deleteStoredMediaBuffer(cacheKey);
+  const copy = Buffer.from(buffer);
+  mediaBufferStore.set(cacheKey, { buffer: copy, storedAt: nowMs });
+  storedMediaBytes += copy.length;
+  while (mediaBufferStore.size > MAX_STORED_MEDIA_BUFFERS || storedMediaBytes > MAX_STORED_MEDIA_BYTES) {
     const oldest = mediaBufferStore.keys().next().value;
     if (!oldest) break;
-    mediaBufferStore.delete(oldest);
+    deleteStoredMediaBuffer(oldest);
   }
   return true;
 }
@@ -76,7 +88,7 @@ export function getStoredWAMediaBuffer(
     const entry = mediaBufferStore.get(candidate);
     if (!entry) continue;
     if (nowMs - entry.storedAt > MEDIA_BUFFER_TTL_MS) {
-      mediaBufferStore.delete(candidate);
+      deleteStoredMediaBuffer(candidate);
       continue;
     }
     return Buffer.from(entry.buffer);
@@ -84,7 +96,7 @@ export function getStoredWAMediaBuffer(
   for (const [cacheKey, entry] of mediaBufferStore.entries()) {
     if (!cacheKey.startsWith(`${sessionId}:`) || !cacheKey.endsWith(`:${key.id}`)) continue;
     if (nowMs - entry.storedAt > MEDIA_BUFFER_TTL_MS) {
-      mediaBufferStore.delete(cacheKey);
+      deleteStoredMediaBuffer(cacheKey);
       continue;
     }
     return Buffer.from(entry.buffer);
@@ -224,6 +236,7 @@ export function clearStoredWAMessagesForTest(): void {
   messageStore.clear();
   altKeyIndex.clear();
   mediaBufferStore.clear();
+  storedMediaBytes = 0;
 }
 
 export function unwrapViewOnce(message: any): UnwrappedViewOnce {
