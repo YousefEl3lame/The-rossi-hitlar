@@ -1494,17 +1494,23 @@ export async function startWhatsappSocket(
                 messageContent.audioMessage?.contextInfo ||
                 {};
               let quotedMessage = contextInfo.quotedMessage;
+              if (!quotedMessage || !contextInfo.stanzaId) {
+                throw new Error('رد على الحالة نفسها أولاً ثم اكتب .اسرق.');
+              }
+
+              // Status quotes can arrive wrapped differently from ordinary quoted messages.
+              // Normalize Baileys wrappers before looking for the actual media node.
+              quotedMessage =
+                normalizeMessageContent(quotedMessage as proto.IMessage) || quotedMessage;
               while (quotedMessage) {
                 const nested =
                   quotedMessage.ephemeralMessage?.message ||
                   quotedMessage.viewOnceMessage?.message ||
                   quotedMessage.viewOnceMessageV2?.message ||
-                  quotedMessage.viewOnceMessageV2Extension?.message;
+                  quotedMessage.viewOnceMessageV2Extension?.message ||
+                  quotedMessage.documentWithCaptionMessage?.message;
                 if (!nested) break;
-                quotedMessage = nested;
-              }
-              if (!quotedMessage || !contextInfo.stanzaId) {
-                throw new Error('رد على الحالة نفسها أولاً ثم اكتب .اسرق.');
+                quotedMessage = normalizeMessageContent(nested) || nested;
               }
 
               const statusKey = {
@@ -1521,11 +1527,20 @@ export async function startWhatsappSocket(
                 '';
 
               if (quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage) {
+                const mediaNode =
+                  quotedMessage.imageMessage || quotedMessage.videoMessage || quotedMessage.audioMessage;
+                if (!mediaNode.url && !mediaNode.directPath) {
+                  throw new Error('واتساب لم يرسل بيانات تنزيل الميديا مع الحالة. جرّب الرد على الحالة مباشرة ثم أعد الأمر.');
+                }
+                const statusMessage = {
+                  key: statusKey,
+                  message: quotedMessage,
+                } as proto.IWebMessageInfo;
                 const buffer = await downloadMediaMessage(
-                  { key: statusKey, message: quotedMessage } as proto.IWebMessageInfo,
+                  statusMessage,
                   'buffer',
                   {},
-                  { reuploadRequest: sock.updateMediaMessage },
+                  { reuploadRequest: (message) => sock.updateMediaMessage(message) },
                 );
                 const caption = textContent ? `📥 *حالة محفوظة*\n${textContent}` : '📥 *حالة محفوظة*';
                 if (quotedMessage.imageMessage) {
