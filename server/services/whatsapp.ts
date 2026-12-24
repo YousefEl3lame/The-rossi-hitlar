@@ -1605,7 +1605,8 @@ export async function startWhatsappSocket(
                 await sock.sendMessage(remoteJid, { text: '✅ تم تغيير اسم المجموعة.' }, { quoted: msg });
               } else if (action.type === 'description') {
                 await sock.groupUpdateDescription(remoteJid, action.text || '');
-                await sock.sendMessage(remoteJid, { text: '              } else if (action.type === 'brand') {
+                await sock.sendMessage(remoteJid, { text: '✅ تم تحديث وصف المجموعة بنجاح.' }, { quoted: msg });
+              } else if (action.type === 'brand') {
                 await sock.groupUpdateSubject(remoteJid, action.text || '𓆩 rossi&hitar 𓆪');
                 await sock.groupUpdateDescription(remoteJid, action.description || 'مجموعة ROSSI & HITLAR');
                 if (action.firstMessage) {
@@ -1614,7 +1615,6 @@ export async function startWhatsappSocket(
                 if (action.secondMessage) {
                   await sock.sendMessage(remoteJid, { text: action.secondMessage });
                 }
-ية ROSSI & HITLAR بنجاح.' }, { quoted: msg });
               } else if (action.type === 'invite') {
                 const code = await sock.groupInviteCode(remoteJid);
                 if (!code) throw new Error('واتساب لم يرجع رابط دعوة للمجموعة.');
