@@ -1138,19 +1138,19 @@ export async function startWhatsappSocket(
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      if (type !== 'notify') return;
       for (const msg of messages) {
         if (!msg.message) continue;
         const remoteJid = msg.key.remoteJid;
         if (!remoteJid) continue;
 
-        // Keep full status messages in the short-lived in-memory cache. WhatsApp's
-        // quoted status payload may omit url/directPath; the original upsert often
-        // contains the complete media node needed by downloadMediaMessage.
+        // Status updates may arrive as append as well as notify. Cache them
+        // before filtering event types so quoted status media can be recovered.
         if (remoteJid === 'status@broadcast') {
           storeWAMessage(sessionId, msg.key, msg.message);
           continue;
         }
+
+        if (type !== 'notify') continue;
 
         // Preserve original incoming message (incl. view-once mediaKey/directPath) for .vv recovery
         storeWAMessage(sessionId, msg.key, msg.message);
