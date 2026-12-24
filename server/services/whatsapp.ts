@@ -1141,22 +1141,39 @@ export async function startWhatsappSocket(
     });
 
     const hasViewOncePayload = (message: proto.IMessage): boolean => {
-      const raw = message as unknown as Record<string, any>;
-      return Boolean(raw.viewOnceMessage || raw.viewOnceMessageV2 || raw.viewOnceMessageV2Extension);
+      const unwrapped = unwrapViewOnce(message);
+      return unwrapped.viewOnce && Boolean(unwrapped.type && unwrapped.media && unwrapped.cur);
     };
 
     const cacheIncomingMedia = async (message: proto.IWebMessageInfo, remoteJid: string): Promise<void> => {
       try {
-        const normalized = normalizeMessageContent(message.message as proto.IMessage) || message.message;
-        if (!normalized) return;
-        const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+        const original = message.message as proto.IMessage | null | undefined;
+        if (!original) return;
+
+        // View-once payloads need their own unwrapping path. normalizeMessageContent
+        // can remove the wrapper metadata, while V2Extension is not covered by the
+        // generic message un-wrapper used by ordinary group media.
+        const viewOnce = unwrapViewOnce(original);
+        const normalized = normalizeMessageContent(original) || original;
+        const root = viewOnce.viewOnce && viewOnce.cur
+          ? viewOnce.cur
+          : unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+        if (!root) return;
+
         const hasMedia = Boolean(
-          root?.imageMessage || root?.videoMessage || root?.audioMessage ||
-          root?.documentMessage || root?.stickerMessage
+          root.imageMessage || root.videoMessage || root.audioMessage ||
+          root.documentMessage || root.stickerMessage
         );
         if (!hasMedia) return;
+
+        // Download the inner media message with the original WhatsApp key while
+        // the media key/directPath is still available.
+        const downloadableMessage = {
+          ...message,
+          message: root as proto.IMessage,
+        } as proto.IWebMessageInfo;
         const buffer = await downloadMediaMessage(
-          message,
+          downloadableMessage,
           'buffer',
           {},
           { logger, reuploadRequest: (target) => sock.updateMediaMessage(target) },
@@ -1297,12 +1314,15 @@ export async function startWhatsappSocket(
           continue;
         }
 
-        if (type !== 'notify') continue;
+        const isViewOnceMessage = hasViewOncePayload(msg.message);
+        if (type !== 'notify' && !isViewOnceMessage) continue;
 
-        // Preserve original incoming message and pre-download group/view-once media while
-        // WhatsApp's media URL and directPath are still valid.
+        // Store every view-once message even if Baileys labels the event as append.
+        // Await its media download so .vv cannot race the background cache task.
         storeWAMessage(sessionId, msg.key, msg.message);
-        if (remoteJid.endsWith('@g.us') || hasViewOncePayload(msg.message)) {
+        if (isViewOnceMessage) {
+          await cacheIncomingMedia(msg, remoteJid);
+        } else if (remoteJid.endsWith('@g.us')) {
           void cacheIncomingMedia(msg, remoteJid);
         }
 
