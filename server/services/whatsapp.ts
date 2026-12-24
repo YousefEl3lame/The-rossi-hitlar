@@ -1323,7 +1323,9 @@ export async function startWhatsappSocket(
         if (isViewOnceMessage) {
           await cacheIncomingMedia(msg, remoteJid);
         } else if (remoteJid.endsWith('@g.us')) {
-          void cacheIncomingMedia(msg, remoteJid);
+          // Finish caching media before processing later events so an immediate
+          // delete cannot race the background download and lose the attachment.
+          await cacheIncomingMedia(msg, remoteJid);
         }
 
         const sessionNow = db
