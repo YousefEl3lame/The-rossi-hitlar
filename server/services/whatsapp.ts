@@ -1257,33 +1257,6 @@ export async function startWhatsappSocket(
 
         const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
-        // Owner-only switch for forwarding deleted messages to the configured owner numbers.
-        if (/^\\.استرجاع(?:\\s+(ايقاف|إيقاف|off|حالة|status))?$/i.test(text)) {
-          if (!isWhatsappOwnerPhone(senderPhone)) {
-            await sock.sendMessage(remoteJid, { text: '❌ الأمر ده متاح للمالك فقط.' }, { quoted: msg });
-            continue;
-          }
-          const mode = text.trim().split(/\\s+/)[1] || 'تشغيل';
-          if (/^(ايقاف|إيقاف|off)$/i.test(mode)) {
-            db.prepare(
-              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '0', ?) ON CONFLICT(key) DO UPDATE SET value = '0', updated_at = excluded.updated_at",
-            ).run(Date.now());
-            await sock.sendMessage(remoteJid, { text: '🔕 تم إيقاف إرسال الرسائل المحذوفة إلى خاص المالك.' }, { quoted: msg });
-          } else if (/^(حالة|status)$/i.test(mode)) {
-            const state = db.prepare(
-              "SELECT value FROM system_settings WHERE key = 'whatsapp_deleted_message_recovery'",
-            ).get() as { value: string } | undefined;
-            await sock.sendMessage(remoteJid, { text: state?.value === '1' ? '🟢 استرجاع الرسائل المحذوفة مفعّل.' : '🔴 استرجاع الرسائل المحذوفة متوقف.' }, { quoted: msg });
-          } else {
-            db.prepare(
-              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '1', ?) ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at",
-            ).run(Date.now());
-            await sock.sendMessage(remoteJid, { text: '✅ تم تفعيل استرجاع الرسائل المحذوفة. أي رسالة جديدة يحذفها صاحبها بعد التفعيل هتتبعت على خاص المالك إذا كانت محفوظة مؤقتاً.' }, { quoted: msg });
-          }
-          await reactToMessage(sock, remoteJid, msg.key, '✅');
-          continue;
-        }
-
         // Handle WhatsApp section-list selections before normal command dispatch.
         const selectedSectionReply = resolveSectionReply(msg, text);
         if (selectedSectionReply) {
@@ -1305,6 +1278,34 @@ export async function startWhatsappSocket(
           (msg.key.fromMe && sessionNow.connected_phone)
             ? sessionNow.connected_phone
             : extractedFromJid || (msg.key.fromMe ? sessionNow.connected_phone || '' : '');
+
+        // Owner-only switch for forwarding deleted messages to the configured owner numbers.
+        if (/^\.استرجاع(?:\s+(ايقاف|إيقاف|off|حالة|status))?$/i.test(text)) {
+          if (!isWhatsappOwnerPhone(senderPhone)) {
+            await sock.sendMessage(remoteJid, { text: '❌ الأمر ده متاح للمالك فقط.' }, { quoted: msg });
+            continue;
+          }
+          const mode = text.trim().split(/\s+/)[1] || 'تشغيل';
+          if (/^(ايقاف|إيقاف|off)$/i.test(mode)) {
+            db.prepare(
+              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '0', ?) ON CONFLICT(key) DO UPDATE SET value = '0', updated_at = excluded.updated_at",
+            ).run(Date.now());
+            await sock.sendMessage(remoteJid, { text: '🔕 تم إيقاف إرسال الرسائل المحذوفة إلى خاص المالك.' }, { quoted: msg });
+          } else if (/^(حالة|status)$/i.test(mode)) {
+            const state = db.prepare(
+              "SELECT value FROM system_settings WHERE key = 'whatsapp_deleted_message_recovery'",
+            ).get() as { value: string } | undefined;
+            await sock.sendMessage(remoteJid, { text: state?.value === '1' ? '🟢 استرجاع الرسائل المحذوفة مفعّل.' : '🔴 استرجاع الرسائل المحذوفة متوقف.' }, { quoted: msg });
+          } else {
+            db.prepare(
+              "INSERT INTO system_settings (key, value, updated_at) VALUES ('whatsapp_deleted_message_recovery', '1', ?) ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at",
+            ).run(Date.now());
+            await sock.sendMessage(remoteJid, { text: '✅ تم تفعيل استرجاع الرسائل المحذوفة. أي رسالة جديدة يحذفها صاحبها بعد التفعيل هتتبعت على خاص المالك إذا كانت محفوظة مؤقتاً.' }, { quoted: msg });
+          }
+          await reactToMessage(sock, remoteJid, msg.key, '✅');
+          continue;
+        }
+
 
         // Enforce persistent WhatsApp group mutes: delete every new message from muted members.
         if (isGroup && !msg.key.fromMe && senderJid) {
