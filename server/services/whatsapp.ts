@@ -1288,44 +1288,6 @@ export async function startWhatsappSocket(
             ? sessionNow.connected_phone
             : extractedFromJid || (msg.key.fromMe ? sessionNow.connected_phone || '' : '');
 
-        // Per-member anti-delete subscription for the current WhatsApp group.
-        if (/^\.استرجاع(?:\s+(?:ايقاف|إيقاف|off|حالة|status))?$/i.test(text)) {
-          if (!isGroup) {
-            await sock.sendMessage(remoteJid, { text: '❌ استخدم الأمر داخل الجروب اللي عايز تفعّل فيه الاسترجاع.' }, { quoted: msg });
-            continue;
-          }
-          if (!senderJid || !senderJid.endsWith('@s.whatsapp.net')) {
-            await sock.sendMessage(remoteJid, { text: '❌ مقدرتش أحدد حسابك. جرّب تاني.' }, { quoted: msg });
-            continue;
-          }
-
-          const mode = text.trim().split(/\s+/)[1] || 'تشغيل';
-          const subscription = db.prepare(
-            'SELECT 1 FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ? AND user_jid = ?',
-          );
-          if (/^(ايقاف|إيقاف|off)$/i.test(mode)) {
-            db.prepare(
-              'DELETE FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ? AND user_jid = ?',
-            ).run(sessionId, remoteJid, senderJid);
-            await sock.sendMessage(remoteJid, { text: '🔕 تم إيقاف استرجاع الرسائل المحذوفة ليك في الجروب ده.' }, { quoted: msg });
-          } else if (/^(حالة|status)$/i.test(mode)) {
-            const active = Boolean(subscription.get(sessionId, remoteJid, senderJid));
-            await sock.sendMessage(remoteJid, {
-              text: active ? '🟢 استرجاع الرسائل المحذوفة مفعّل ليك في الجروب ده.' : '🔴 استرجاع الرسائل المحذوفة مش مفعّل ليك في الجروب ده.',
-            }, { quoted: msg });
-          } else {
-            db.prepare(
-              'INSERT OR IGNORE INTO whatsapp_anti_delete_subscriptions (session_id, group_jid, user_jid, created_at) VALUES (?, ?, ?, ?)',
-            ).run(sessionId, remoteJid, senderJid, Date.now());
-            await sock.sendMessage(remoteJid, {
-              text: '✅ تم تفعيل استرجاع الرسائل المحذوفة ليك في الجروب ده. أي رسالة جديدة تتحذف هنا هتوصلك على الخاص طالما البوت شغال والرسالة اتحفظت في ذاكرته.',
-            }, { quoted: msg });
-          }
-          await reactToMessage(sock, remoteJid, msg.key, '✅');
-          continue;
-        }
-
-
         // Enforce persistent WhatsApp group mutes: delete every new message from muted members.
         if (isGroup && !msg.key.fromMe && senderJid) {
           const muted = db.prepare(
@@ -1748,7 +1710,34 @@ export async function startWhatsappSocket(
           if (result.allowed && result.whatsappAction) {
             const action = result.whatsappAction;
             try {
-              if (action.type === 'tagall') {
+              if (action.type === 'anti_delete') {
+                const normalizedSenderJid = jidNormalizedUser(senderJid).replace(/:\\d+(?=@)/, '');
+                if (!normalizedSenderJid.endsWith('@s.whatsapp.net')) {
+                  throw new Error('تعذر تحديد رقم واتساب الخاص بك.');
+                }
+                const mode = (action.text || 'تشغيل').trim();
+                const lookup = db.prepare(
+                  'SELECT 1 FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ? AND user_jid = ?',
+                );
+                if (/^(ايقاف|إيقاف|off)$/i.test(mode)) {
+                  db.prepare(
+                    'DELETE FROM whatsapp_anti_delete_subscriptions WHERE session_id = ? AND group_jid = ? AND user_jid = ?',
+                  ).run(sessionId, remoteJid, normalizedSenderJid);
+                  await sock.sendMessage(remoteJid, { text: '🔕 تم إيقاف استرجاع الرسائل المحذوفة ليك في الجروب ده.' }, { quoted: msg });
+                } else if (/^(حالة|status)$/i.test(mode)) {
+                  const active = Boolean(lookup.get(sessionId, remoteJid, normalizedSenderJid));
+                  await sock.sendMessage(remoteJid, {
+                    text: active ? '🟢 استرجاع الرسائل المحذوفة مفعّل ليك في الجروب ده.' : '🔴 استرجاع الرسائل المحذوفة مش مفعّل ليك في الجروب ده.',
+                  }, { quoted: msg });
+                } else {
+                  db.prepare(
+                    'INSERT OR IGNORE INTO whatsapp_anti_delete_subscriptions (session_id, group_jid, user_jid, created_at) VALUES (?, ?, ?, ?)',
+                  ).run(sessionId, remoteJid, normalizedSenderJid, Date.now());
+                  await sock.sendMessage(remoteJid, {
+                    text: '✅ تم تفعيل استرجاع الرسائل المحذوفة ليك في الجروب ده. أي رسالة جديدة تتحذف هنا هتوصلك على الخاص طالما البوت شغال والرسالة اتحفظت في ذاكرته.',
+                  }, { quoted: msg });
+                }
+              } else if (action.type === 'tagall') {
                 const targets = action.targetJids || [];
                 const chunks: string[][] = [];
                 for (let i = 0; i < targets.length; i += 80) chunks.push(targets.slice(i, i + 80));
