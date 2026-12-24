@@ -764,6 +764,16 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = "⏳ جاري تحديث بيانات المجموعة...";
       break;
     }
+    case "اسرق_الحالة": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp") {
+        commandAllowed = false;
+        reply = "⚠️ أمر .اسرق متاح من واتساب فقط.";
+      } else {
+        reply = "⏳ جاري حفظ الحالة...";
+      }
+      break;
+    }
     case "تعاله": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp") {
