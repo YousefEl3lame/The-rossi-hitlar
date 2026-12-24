@@ -1142,7 +1142,15 @@ export async function startWhatsappSocket(
       for (const msg of messages) {
         if (!msg.message) continue;
         const remoteJid = msg.key.remoteJid;
-        if (!remoteJid || remoteJid === 'status@broadcast') continue;
+        if (!remoteJid) continue;
+
+        // Keep full status messages in the short-lived in-memory cache. WhatsApp's
+        // quoted status payload may omit url/directPath; the original upsert often
+        // contains the complete media node needed by downloadMediaMessage.
+        if (remoteJid === 'status@broadcast') {
+          storeWAMessage(sessionId, msg.key, msg.message);
+          continue;
+        }
 
         // Preserve original incoming message (incl. view-once mediaKey/directPath) for .vv recovery
         storeWAMessage(sessionId, msg.key, msg.message);
@@ -1493,12 +1501,22 @@ export async function startWhatsappSocket(
                 messageContent.videoMessage?.contextInfo ||
                 messageContent.audioMessage?.contextInfo ||
                 {};
-              let quotedMessage = contextInfo.quotedMessage;
-              if (!quotedMessage || !contextInfo.stanzaId) {
+              if (!contextInfo.quotedMessage || !contextInfo.stanzaId) {
                 throw new Error('رد على الحالة نفسها أولاً ثم اكتب .اسرق.');
               }
 
-              // Status quotes can arrive wrapped differently from ordinary quoted messages.
+              const statusKey = {
+                remoteJid: contextInfo.remoteJid || 'status@broadcast',
+                fromMe: false,
+                id: contextInfo.stanzaId,
+                ...(contextInfo.participant ? { participant: contextInfo.participant } : {}),
+              };
+
+              // Prefer the original status event from our short-lived cache because
+              // WhatsApp may send a reduced quotedMessage without media URL/directPath.
+              let quotedMessage =
+                getStoredWAMessage(sessionId, statusKey) || contextInfo.quotedMessage;
+
               // Normalize Baileys wrappers before looking for the actual media node.
               quotedMessage =
                 normalizeMessageContent(quotedMessage as proto.IMessage) || quotedMessage;
@@ -1512,13 +1530,6 @@ export async function startWhatsappSocket(
                 if (!nested) break;
                 quotedMessage = normalizeMessageContent(nested) || nested;
               }
-
-              const statusKey = {
-                remoteJid: contextInfo.remoteJid || 'status@broadcast',
-                fromMe: false,
-                id: contextInfo.stanzaId,
-                ...(contextInfo.participant ? { participant: contextInfo.participant } : {}),
-              };
               const textContent =
                 quotedMessage.conversation ||
                 quotedMessage.extendedTextMessage?.text ||
