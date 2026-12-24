@@ -127,6 +127,17 @@ export function getStoredWAMessage(
     return entry.message;
   }
 
+  // Status quote metadata can report a different JID than the original
+  // status upsert. Fall back to the unique message ID within this session.
+  for (const [primaryKey, entry] of messageStore.entries()) {
+    if (entry.sessionId !== sessionId || entry.id !== key.id) continue;
+    if (nowMs - entry.storedAt > MESSAGE_TTL_MS) {
+      deleteEntry(primaryKey);
+      continue;
+    }
+    return entry.message;
+  }
+
   return null;
 }
 
