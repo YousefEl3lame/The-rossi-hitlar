@@ -57,14 +57,8 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     'اختر القسم لعرض أقسام البوت، أو اختر المطور لعرض بيانات فريق التطوير.',
   ].join('\n');
 
-  const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
-  if (fs.existsSync(logoPath)) {
-    await sock.sendMessage(jid, {
-      image: fs.readFileSync(logoPath),
-      caption: introText,
-    }, { quoted });
-  }
-
+  // Send one interactive list only. Sending the same intro as both an image
+  // caption and a list message made .اوامر appear twice and could hide the picker.
   await sendList(sock, jid, quoted, {
     text: introText,
     buttonText: 'اختر من هنا',
