@@ -35,12 +35,35 @@ function formatSection(section) {
 }
 
 async function sendList(sock, jid, quoted, { text, buttonText, sections }) {
-  await sock.sendMessage(jid, {
-    text,
-    title: BOT_NAME,
-    buttonText,
-    sections,
-  }, { quoted });
+  try {
+    await sock.sendMessage(jid, {
+      text,
+      title: BOT_NAME,
+      buttonText,
+      sections,
+    }, { quoted });
+  } catch (error) {
+    // Some WhatsApp clients reject native list messages. Keep the menu usable
+    // by showing explicit text commands instead of leaving the user with nothing.
+    const choices = (sections || []).flatMap((section) =>
+      (section.rows || []).map((item) => {
+        const rowId = String(item.rowId || '');
+        const command = rowId === DEVELOPER_ROWS.menu
+          ? '.اقسام'
+          : rowId === DEVELOPER_ROWS.developer
+            ? '.المطور'
+            : /^\\.sec_(\\d+)$/.test(rowId)
+              ? '.اوامر ' + rowId.match(/^\\.sec_(\\d+)$/)[1]
+              : /^\\.confirm_sec_(\\d+)$/.test(rowId)
+                ? '.اوامر ' + rowId.match(/^\\.confirm_sec_(\\d+)$/)[1]
+                : rowId;
+        return '• ' + item.title + ' — ' + command;
+      }),
+    );
+    await sock.sendMessage(jid, {
+      text: [text, '', 'الاختيار التفاعلي غير مدعوم على هذا العميل. استخدم الأوامر التالية:', ...choices].join('\\n'),
+    }, { quoted });
+  }
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
