@@ -83,13 +83,21 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
   // Send one interactive list only. Sending the same intro as both an image
   // caption and a list message made .اوامر appear twice and could hide the picker.
   await sendList(sock, jid, quoted, {
-    text: introText,
-    buttonText: 'اختر من هنا',
+    text: introText + '\n\n📚 اختر القسم المطلوب من القائمة لعرض أوامره.',
+    buttonText: 'اختر القسم',
     sections: [{
-      title: 'القائمة الرئيسية',
+      title: 'جميع أقسام البوت',
       rows: [
-        { title: 'اختر القسم', description: 'تصفح أقسام وأوامر البوت', rowId: DEVELOPER_ROWS.menu },
-        { title: 'المطور', description: 'بيانات مطوري ROSSI & HITLAR', rowId: DEVELOPER_ROWS.developer },
+        ...liveSections.map((section) => ({
+          title: section.title.slice(0, 24),
+          description: section.commands.length + ' أمر',
+          rowId: section.rowId,
+        })),
+        {
+          title: 'المطور',
+          description: 'بيانات مطوري ROSSI & HITLAR',
+          rowId: DEVELOPER_ROWS.developer,
+        },
       ],
     }],
   });
