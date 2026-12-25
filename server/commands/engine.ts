@@ -1721,6 +1721,43 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = `🔍 مشرف: ${ctx.isGroupAdmin ? "✅" : "❌"} | البوت مشرف: ${ctx.isBotGroupAdmin ? "✅" : "❌"} | الأعضاء: ${ctx.groupParticipantCount ?? (ctx.groupParticipants || []).length}`;
       break;
     }
+    case "طلاق": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .طلاق يعمل داخل جروبات واتساب فقط.";
+        break;
+      }
+      const normalizeJid = (jid: string) => jid.replace(/:\\d+(?=@)/, "");
+      const sender = ctx.senderJid ? normalizeJid(ctx.senderJid) : "";
+      const target = ctx.mentionedJids?.[0] ? normalizeJid(ctx.mentionedJids[0]) : "";
+      const participants = new Set((ctx.groupParticipants || []).map(normalizeJid));
+      if (!sender || !target || !participants.has(target)) {
+        commandAllowed = false;
+        reply = "⚠️ لازم تعمل منشن لعضو موجود في المجموعة. مثال: .طلاق @العضو نتطلق";
+        break;
+      }
+      if (sender === target) {
+        commandAllowed = false;
+        reply = "😂 مش هينفع تطلق نفسك! اعمل منشن لشخص تاني.";
+        break;
+      }
+      replyMentions = [sender, target];
+      reply = [
+        "*محكمة الأحوال الشخصية*",
+        "",
+        "تم إعلان الطلاق بين:",
+        "",
+        `💔 @${sender.split("@")[0]}`,
+        "",
+        "و",
+        "",
+        `💔 @${target.split("@")[0]}`,
+        "",
+        "نتمنى للطرفين حياة سعيدة بعيدًا عن بعض! 😂",
+      ].join("\\n");
+      break;
+    }
     case "بيحبني":
     case "بيكراش":
     case "بيكرهني":
