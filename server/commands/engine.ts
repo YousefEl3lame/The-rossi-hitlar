@@ -378,16 +378,12 @@ function buildMenuReply(
   }
 
   const sectionNumber = Number(String(categoryFilter).trim());
-  if (!Number.isInteger(sectionNumber) || sectionNumber < 1 || sectionNumber > 14) {
-    return "⚠️ رقم القسم غير صحيح. الأقسام المتاحة من 1 إلى 14. اكتب .اوامر لعرض القائمة.";
+  const categories = [...new Set(all.map((command) => command.category))];
+  if (!Number.isInteger(sectionNumber) || sectionNumber < 1 || sectionNumber > categories.length) {
+    return `⚠️ رقم القسم غير صحيح. الأقسام المتاحة من 1 إلى ${categories.length}. اكتب .اوامر لعرض القائمة.`;
   }
-  const sectionPrefix = `${sectionNumber}.`;
-  const seen = new Set<string>();
-  const matched = all.filter((command) => {
-    if (!command.category.startsWith(sectionPrefix) || seen.has(command.name)) return false;
-    seen.add(command.name);
-    return true;
-  });
+  const selectedCategory = categories[sectionNumber - 1];
+  const matched = all.filter((command) => command.category === selectedCategory);
   if (matched.length === 0) {
     return "⚠️ لم يتم العثور على هذا القسم. اكتب .menu لعرض جميع الأقسام.";
   }
