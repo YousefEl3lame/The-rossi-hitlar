@@ -1406,9 +1406,8 @@ export async function startWhatsappSocket(
         const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
         // Handle WhatsApp section-list selections before normal command dispatch.
-        const selectedSectionReply = resolveSectionReply(msg, text);
-        if (selectedSectionReply) {
-          await sock.sendMessage(remoteJid, { text: selectedSectionReply }, { quoted: msg });
+        const handledSectionMenu = await resolveSectionReply(sock, remoteJid, msg, text);
+        if (handledSectionMenu) {
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
         }
