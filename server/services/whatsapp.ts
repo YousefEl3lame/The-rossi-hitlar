@@ -2834,7 +2834,7 @@ export async function startWhatsappSocket(
 
           if (isMenuOverviewCommand) {
             // Send the native WhatsApp single-select list without a duplicate plain-text menu.
-            await sendSectionsMenu(sock, remoteJid, msg);
+            await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
           } else if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
             try {
               await sock.sendMessage(
