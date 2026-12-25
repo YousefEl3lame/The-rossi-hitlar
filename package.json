@@ -8,6 +8,8 @@
     "build": "vite build",
     "start": "tsx server.ts",
     "bot": "node src/bot.js",
+    "bot:wweb": "node src/wweb-bot.js",
+    "install-bot": "node src/install.js",
     "preview": "vite preview",
     "test:system": "tsx tests/verify_system.ts",
     "clean": "rm -rf dist server.js",
