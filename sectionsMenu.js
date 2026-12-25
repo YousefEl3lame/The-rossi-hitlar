@@ -25,7 +25,7 @@ function formatSection(section) {
   return [
     `*${section.title} (${section.commands.length} أمر)*`,
     ...section.commands.map((command) => `• .${command.name} — ${command.description}`),
-  ].join('\\n');
+  ].join('\n');
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
@@ -38,7 +38,7 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
     '',
     'اختار القسم اللي عايز تشوف أوامره من القائمة بالأسفل.',
-  ].join('\\n');
+  ].join('\n');
 
   const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
   if (fs.existsSync(logoPath)) {
