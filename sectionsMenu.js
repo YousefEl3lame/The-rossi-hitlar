@@ -175,13 +175,17 @@ export function extractSelectedRowId(msg) {
 
 export async function resolveSectionReply(sock, jid, msg, body = '') {
   const rowId = extractSelectedRowId(msg) || String(body || '').trim();
+  const typedCommand = String(body || '').trim().replace(/^\./, '').toLowerCase();
   const sections = getLiveSections();
 
-  if (rowId === DEVELOPER_ROWS.menu || ['اقسام', 'الأقسام', 'sections'].includes(typedCommand)) {
+  if (
+    rowId === DEVELOPER_ROWS.menu ||
+    ['اقسام', 'الأقسام', 'sections'].includes(typedCommand)
+  ) {
     await sendSectionsPicker(sock, jid, msg);
     return true;
   }
-  const typedCommand = String(body || '').trim().replace(/^\\./, '').toLowerCase();
+
   if (
     rowId === DEVELOPER_ROWS.developer ||
     ['المطور', 'developers', 'developer'].includes(typedCommand)
@@ -190,7 +194,9 @@ export async function resolveSectionReply(sock, jid, msg, body = '') {
     return true;
   }
 
-  const sectionMatch = String(rowId).match(/^\.sec_(\d+)$/);
+  const typedSectionMatch = String(body || '').trim().match(/^\.(?:اوامر|أوامر|help|menu)\s+(\d+)$/i);
+  const sectionMatch = String(rowId).match(/^\.sec_(\d+)$/) ||
+    (typedSectionMatch ? [typedSectionMatch[0], typedSectionMatch[1]] : null);
   if (sectionMatch) {
     const section = sections.find((item) => item.number === Number(sectionMatch[1]));
     if (section) await sendSectionConfirmation(sock, jid, msg, section);
