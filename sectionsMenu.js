@@ -158,7 +158,11 @@ export async function resolveSectionReply(sock, jid, msg, body = '') {
     await sendSectionsPicker(sock, jid, msg);
     return true;
   }
-  if (rowId === DEVELOPER_ROWS.developer) {
+  const typedCommand = String(body || '').trim().replace(/^\\./, '').toLowerCase();
+  if (
+    rowId === DEVELOPER_ROWS.developer ||
+    ['المطور', 'developers', 'developer'].includes(typedCommand)
+  ) {
     await sendDeveloperCard(sock, jid, msg);
     return true;
   }
