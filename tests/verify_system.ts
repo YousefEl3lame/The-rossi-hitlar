@@ -1637,6 +1637,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       for (const alias of ['سبورتيفاي', 'سبوتيفاي', 'سبوتفي', 'spotify']) {
         assert.equal(resolveCommandDefinition(alias)?.name, 'سبوتيفاي', `Alias failed: ${alias}`);
       }
+      assert.equal(resolveCommandDefinition('سبورت_فاي')?.name, 'سبورت_فاي', 'New Spotify search command failed');
 
       // 2. Track URL extraction (standard + intl + invalid)
       assert.equal(
