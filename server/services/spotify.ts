@@ -199,7 +199,8 @@ export async function searchSpotifyApi(query: string): Promise<SpotifySearchResu
 
   for (const baseUrl of SPOTIFY_SEARCH_URLS) {
     try {
-      const target = `${baseUrl}?q=${encodeURIComponent(cleanQuery)}`;
+      const encodedQuery = encodeURIComponent(cleanQuery);
+      const target = `${baseUrl}?query=${encodedQuery}&q=${encodedQuery}`;
       const res = await fetchFn(target, {
         method: 'GET',
         headers: {
