@@ -61,7 +61,7 @@ async function sendList(sock, jid, quoted, { text, buttonText, sections }) {
       }),
     );
     await sock.sendMessage(jid, {
-      text: [text, '', 'الاختيار التفاعلي غير مدعوم على هذا العميل. استخدم الأوامر التالية:', ...choices].join('\\n'),
+      text: [text, '', 'الاختيار التفاعلي غير مدعوم على هذا العميل. استخدم الأوامر التالية:', ...choices].join('\n'),
     }, { quoted });
   }
 }
