@@ -1616,6 +1616,15 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       break;
     }
+    case "سبورت_فاي": {
+      if (!argsText.trim()) {
+        chargeQuota = false;
+        reply = `🎧 *${SPOTIFY_BRAND_NAME}* — اكتب اسم الأغنية بعد .سبورت_فاي`;
+      } else {
+        reply = `🎧 جارٍ البحث عن "${argsText.trim()}" في Spotify...`;
+      }
+      break;
+    }
     case "سبوتيفاي": {
       if (!argsText.trim()) {
         chargeQuota = false;
