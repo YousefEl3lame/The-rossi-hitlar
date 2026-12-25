@@ -347,7 +347,7 @@ function buildMenuReply(
     const uptimeSec = Math.floor(process.uptime());
     const upMin = Math.floor(uptimeSec / 60);
     const upSec = uptimeSec % 60;
-    const who = formatPhoneDisplay(meta?.senderPhone) || meta?.userDisplay || "مستخدم";
+    const who = String(meta?.userDisplay || "").trim() || "مستخدم";
     const cairoDt = new Date(nowMs);
     const dayName = new Intl.DateTimeFormat("ar-EG", {
       weekday: "long",
@@ -361,7 +361,7 @@ function buildMenuReply(
       "ℹ️ .مساعدة للدليل — .menu <رقم القسم>",
       "┌────────────────────",
       "│ ╶ البادئة : .",
-      `│ 👤 المستخدم : @${who}`,
+      `│ 👤 المستخدم : ${who}`,
       `│ 🕒 التوقيت : ${formatCairoDateTime(nowMs)}`,
       `│ 📆 اليوم : ${dayName}`,
       `│ 📦 الأوامر : ${all.length}`,
