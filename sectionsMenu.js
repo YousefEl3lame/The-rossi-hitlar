@@ -77,7 +77,7 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     '📦 إجمالي الأوامر: ' + totalCommands,
     '⌨️ بادئة الأوامر: ' + PREFIX,
     '',
-    'اختر القسم لعرض أقسام البوت، أو اختر المطور لعرض بيانات فريق التطوير.',
+    'اختر القسم المطلوب من القائمة لعرض أوامره. لعرض فريق التطوير اكتب .المطور.',
   ].join('\n');
 
   // Send one interactive list only. Sending the same intro as both an image
@@ -93,11 +93,6 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
           description: section.commands.length + ' أمر',
           rowId: section.rowId,
         })),
-        {
-          title: 'المطور',
-          description: 'بيانات مطوري ROSSI & HITLAR',
-          rowId: DEVELOPER_ROWS.developer,
-        },
       ],
     }],
   });
