@@ -98,14 +98,14 @@ export function extractSelectedRowId(msg) {
 export function resolveSectionReply(msg, body = '') {
   const rowId = extractSelectedRowId(msg);
   const liveSections = getLiveSections();
-  const rowMatch = String(rowId || '').match(/^\\.sec_(\\d+)$/);
+  const rowMatch = String(rowId || '').match(/^\.sec_(\d+)$/);
   if (rowMatch) {
     const section = liveSections.find((item) => item.number === Number(rowMatch[1]));
     return section ? formatSection(section) : null;
   }
 
   const trimmed = body.trim();
-  const match = trimmed.match(/^\\.(?:اوامر|menu|help|قائمة)\\s*(\\d{1,2})$/i);
+  const match = trimmed.match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
   if (match) {
     const section = liveSections.find((item) => item.number === Number(match[1]));
     return section ? formatSection(section) : null;
