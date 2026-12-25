@@ -1,4 +1,3 @@
-import { generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BRAND_NAME } from './server/config.ts';
@@ -32,58 +31,37 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
   const liveSections = getLiveSections();
   const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
   const displayName = String(userName || '').trim() || 'صديقي';
-  const bodyText = [
+  const introText = [
     `👋 أهلاً ${displayName}`,
     `👑 *قائمة أوامر ${BOT_NAME}*`,
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
     '',
-    'اختار القسم اللي عايز تشوف أوامره من القائمة بالأسفل.',
+    'قائمة الأقسام وأرقامها هتظهر في الرسالة التالية.',
+    'لعرض أوامر أي قسم اكتب: .اوامر ثم رقم القسم.',
   ].join('\n');
 
   const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
   if (fs.existsSync(logoPath)) {
     await sock.sendMessage(jid, {
       image: fs.readFileSync(logoPath),
-      caption: bodyText,
+      caption: introText,
     }, { quoted });
   } else {
-    await sock.sendMessage(jid, { text: bodyText }, { quoted });
+    await sock.sendMessage(jid, { text: introText }, { quoted });
   }
 
-  const interactiveMessage = proto.Message.InteractiveMessage.fromObject({
-    body: proto.Message.InteractiveMessage.Body.fromObject({
-      text: `👑 أقسام ${BOT_NAME} — اختر القسم لعرض الأوامر الموجودة فعلياً.`,
-    }),
-    footer: proto.Message.InteractiveMessage.Footer.fromObject({
-      text: `© ${BOT_NAME}`,
-    }),
-    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
-      buttons: [
-        {
-          name: 'single_select',
-          buttonParamsJson: JSON.stringify({
-            title: 'اختر القسم',
-            sections: liveSections.length ? [{
-              title: `الأقسام المتاحة (${liveSections.length} قسم)`,
-              rows: liveSections.map((section) => ({
-                title: section.title,
-                description: `${section.commands.length} أمر فعلي`,
-                id: section.rowId,
-              })),
-            }] : [],
-          }),
-        },
-      ],
-    }),
-  });
+  // Use a regular text menu: native single_select lists are not rendered
+  // consistently across WhatsApp clients and can silently disappear.
+  const sectionsText = [
+    `👑 *أقسام ${BOT_NAME}*`,
+    ...liveSections.map((section) =>
+      `${section.number}. ${section.title} — ${section.commands.length} أمر`
+    ),
+    '',
+    '📌 لعرض أوامر قسم معيّن اكتب مثالاً: *.اوامر 1*',
+  ].join('\n');
 
-  const message = generateWAMessageFromContent(
-    jid,
-    { viewOnceMessage: { message: { interactiveMessage } } },
-    { userJid: sock.user?.id || jid, quoted },
-  );
-  if (!message.message) throw new Error('تعذر إنشاء قائمة الأقسام التفاعلية.');
-  await sock.relayMessage(jid, message.message, { messageId: message.key.id });
+  await sock.sendMessage(jid, { text: sectionsText }, { quoted });
 }
 
 export function extractSelectedRowId(msg) {
@@ -112,8 +90,7 @@ export function resolveSectionReply(msg, body = '') {
   }
 
   const trimmed = body.trim();
-  const match =
-    trimmed.match(/^\\.(?:اوامر|menu|help|قائمة)\\s*(\\d{1,2})$/i);
+  const match = trimmed.match(/^\\.(?:اوامر|menu|help|قائمة)\\s*(\\d{1,2})$/i);
   if (match) {
     const section = liveSections.find((item) => item.number === Number(match[1]));
     return section ? formatSection(section) : null;
