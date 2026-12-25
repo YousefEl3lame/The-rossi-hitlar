@@ -177,7 +177,7 @@ export async function resolveSectionReply(sock, jid, msg, body = '') {
   const rowId = extractSelectedRowId(msg) || String(body || '').trim();
   const sections = getLiveSections();
 
-  if (rowId === DEVELOPER_ROWS.menu) {
+  if (rowId === DEVELOPER_ROWS.menu || ['اقسام', 'الأقسام', 'sections'].includes(typedCommand)) {
     await sendSectionsPicker(sock, jid, msg);
     return true;
   }
