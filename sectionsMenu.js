@@ -6,6 +6,11 @@ import { getAllCommandDefinitions } from './server/commands/catalog.ts';
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = '.';
 
+const DEVELOPER_ROWS = {
+  menu: '.menu_sections',
+  developer: '.developer_card',
+};
+
 function getLiveSections() {
   const grouped = new Map();
   for (const command of getAllCommandDefinitions()) {
@@ -16,15 +21,26 @@ function getLiveSections() {
     number: index + 1,
     title: category,
     commands,
-    rowId: `${PREFIX}sec_${index + 1}`,
+    rowId: `.sec_${index + 1}`,
   }));
 }
 
 function formatSection(section) {
   return [
-    `*${section.title} (${section.commands.length} أمر)*`,
+    `👑 *${section.title}*`,
+    `📦 عدد الأوامر: ${section.commands.length}`,
+    '',
     ...section.commands.map((command) => `• .${command.name} — ${command.description}`),
-  ].join('\n');
+  ].join('\\n');
+}
+
+async function sendList(sock, jid, quoted, { text, buttonText, sections }) {
+  await sock.sendMessage(jid, {
+    text,
+    title: BOT_NAME,
+    buttonText,
+    sections,
+  }, { quoted });
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
@@ -33,12 +49,13 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
   const displayName = String(userName || '').trim() || 'صديقي';
   const introText = [
     `👋 أهلاً ${displayName}`,
-    `👑 *قائمة أوامر ${BOT_NAME}*`,
-    `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
+    `👑 *${BOT_NAME}*`,
+    'مساعدك الذكي للأوامر والإدارة والترفيه.',
+    `📦 إجمالي الأوامر: ${totalCommands}`,
+    `⌨️ بادئة الأوامر: ${PREFIX}`,
     '',
-    'قائمة الأقسام وأرقامها هتظهر في الرسالة التالية.',
-    'لعرض أوامر أي قسم اكتب: .اوامر ثم رقم القسم.',
-  ].join('\n');
+    'اختر القسم لعرض أقسام البوت، أو اختر المطور لعرض بيانات فريق التطوير.',
+  ].join('\\n');
 
   const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
   if (fs.existsSync(logoPath)) {
@@ -46,22 +63,69 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
       image: fs.readFileSync(logoPath),
       caption: introText,
     }, { quoted });
-  } else {
-    await sock.sendMessage(jid, { text: introText }, { quoted });
   }
 
-  // Use a regular text menu: native single_select lists are not rendered
-  // consistently across WhatsApp clients and can silently disappear.
-  const sectionsText = [
-    `👑 *أقسام ${BOT_NAME}*`,
-    ...liveSections.map((section) =>
-      `${section.number}. ${section.title} — ${section.commands.length} أمر`
-    ),
-    '',
-    '📌 لعرض أوامر قسم معيّن اكتب مثالاً: *.اوامر 1*',
-  ].join('\n');
+  await sendList(sock, jid, quoted, {
+    text: introText,
+    buttonText: 'اختر من هنا',
+    sections: [{
+      title: 'القائمة الرئيسية',
+      rows: [
+        { title: 'اختر القسم', description: 'تصفح أقسام وأوامر البوت', rowId: DEVELOPER_ROWS.menu },
+        { title: 'المطور', description: 'بيانات مطوري ROSSI & HITLAR', rowId: DEVELOPER_ROWS.developer },
+      ],
+    }],
+  });
+}
 
-  await sock.sendMessage(jid, { text: sectionsText }, { quoted });
+async function sendSectionsPicker(sock, jid, quoted) {
+  const sections = getLiveSections();
+  await sendList(sock, jid, quoted, {
+    text: `📚 *أقسام ${BOT_NAME}*\\nاختر القسم الذي تريد استعراض أوامره.`,
+    buttonText: 'اختر القسم',
+    sections: [{
+      title: 'أقسام البوت',
+      rows: sections.map((section) => ({
+        title: section.title.slice(0, 24),
+        description: `${section.commands.length} أمر`,
+        rowId: section.rowId,
+      })),
+    }],
+  });
+}
+
+async function sendSectionConfirmation(sock, jid, quoted, section) {
+  await sendList(sock, jid, quoted, {
+    text: `تم اختيار قسم: *${section.title}*\\nاضغط بالأسفل لعرض أوامر هذا القسم.`,
+    buttonText: 'تأكيد الاختيار',
+    sections: [{
+      title: 'تأكيد القسم',
+      rows: [{
+        title: 'اختر هذا القسم',
+        description: `عرض ${section.commands.length} أمر`,
+        rowId: `.confirm_sec_${section.number}`,
+      }],
+    }],
+  });
+}
+
+async function sendDeveloperCard(sock, jid, quoted) {
+  const text = [
+    `👑 *${BOT_NAME}*`,
+    '*DEVELOPERS TEAM*',
+    '',
+    '👤 *Yousef*',
+    'Age: 15',
+    'WhatsApp: +201140554100',
+    '',
+    '👤 *Motaz*',
+    'Age: 16',
+    'WhatsApp: +201123785198',
+    '',
+    '© ROSSI & HITLAR',
+  ].join('\\n');
+
+  await sock.sendMessage(jid, { text }, { quoted });
 }
 
 export function extractSelectedRowId(msg) {
@@ -80,20 +144,32 @@ export function extractSelectedRowId(msg) {
   return null;
 }
 
-export function resolveSectionReply(msg, body = '') {
-  const rowId = extractSelectedRowId(msg);
-  const liveSections = getLiveSections();
-  const rowMatch = String(rowId || '').match(/^\.sec_(\d+)$/);
-  if (rowMatch) {
-    const section = liveSections.find((item) => item.number === Number(rowMatch[1]));
-    return section ? formatSection(section) : null;
+export async function resolveSectionReply(sock, jid, msg, body = '') {
+  const rowId = extractSelectedRowId(msg) || String(body || '').trim();
+  const sections = getLiveSections();
+
+  if (rowId === DEVELOPER_ROWS.menu) {
+    await sendSectionsPicker(sock, jid, msg);
+    return true;
+  }
+  if (rowId === DEVELOPER_ROWS.developer) {
+    await sendDeveloperCard(sock, jid, msg);
+    return true;
   }
 
-  const trimmed = body.trim();
-  const match = trimmed.match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
-  if (match) {
-    const section = liveSections.find((item) => item.number === Number(match[1]));
-    return section ? formatSection(section) : null;
+  const sectionMatch = String(rowId).match(/^\\.sec_(\\d+)$/);
+  if (sectionMatch) {
+    const section = sections.find((item) => item.number === Number(sectionMatch[1]));
+    if (section) await sendSectionConfirmation(sock, jid, msg, section);
+    return Boolean(section);
   }
-  return null;
+
+  const confirmMatch = String(rowId).match(/^\\.confirm_sec_(\\d+)$/);
+  if (confirmMatch) {
+    const section = sections.find((item) => item.number === Number(confirmMatch[1]));
+    if (section) await sock.sendMessage(jid, { text: formatSection(section) }, { quoted: msg });
+    return Boolean(section);
+  }
+
+  return false;
 }
