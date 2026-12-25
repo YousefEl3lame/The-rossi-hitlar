@@ -1728,7 +1728,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "⚠️ أمر .طلاق يعمل داخل جروبات واتساب فقط.";
         break;
       }
-      const normalizeJid = (jid: string) => jid.replace(/:\\d+(?=@)/, "");
+      const normalizeJid = (jid: string) => jid.replace(/:\d+(?=@)/, "");
       const sender = ctx.senderJid ? normalizeJid(ctx.senderJid) : "";
       const target = ctx.mentionedJids?.[0] ? normalizeJid(ctx.mentionedJids[0]) : "";
       const participants = new Set((ctx.groupParticipants || []).map(normalizeJid));
@@ -1755,7 +1755,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         `💔 @${target.split("@")[0]}`,
         "",
         "نتمنى للطرفين حياة سعيدة بعيدًا عن بعض! 😂",
-      ].join("\\n");
+      ].join("\n");
       break;
     }
     case "بيحبني":
