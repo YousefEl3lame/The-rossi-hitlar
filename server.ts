@@ -11,11 +11,6 @@ import { createApiRouter } from "./server/routes/api.ts";
 import { settleExpiredAuctions } from "./server/services/groupElite.ts";
 import { expireStaleSubscriptions } from "./server/services/subscription.ts";
 import {
-  ensureTelegramBotHealthy,
-  startTelegramBot,
-  stopTelegramBot,
-} from "./server/services/telegram.ts";
-import {
   initWhatsappBridge,
   registerCommandExecutor,
   restoreSavedWhatsappSessions,
@@ -99,14 +94,11 @@ async function bootstrap() {
           error: err instanceof Error ? err.message : String(err),
         });
       });
-      ensureTelegramBotHealthy();
     } catch {
       // ignore watchdog failure
     }
   }, 30_000);
   maintenanceTimer.unref();
-
-  await startTelegramBot();
 
   const server = app.listen(cfg.port, "0.0.0.0", () => {
     writeSystemLog("info", "server", `Server listening on port ${cfg.port}`, {
@@ -128,7 +120,6 @@ async function bootstrap() {
   });
 
   const shutdown = () => {
-    stopTelegramBot();
     clearInterval(maintenanceTimer);
     checkpointDatabase();
     server.close(() => process.exit(0));

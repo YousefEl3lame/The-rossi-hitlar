@@ -653,10 +653,14 @@ export async function startTelegramBot(): Promise<void> {
   const runtime = getEffectiveTelegramRuntimeConfig();
   if (!runtime.botToken) {
     telegramRuntimeState = 'unconfigured';
-    telegramLastError = null;
+    telegramLastError = 'لم يتم ضبط توكن بوت تيليجرام. أضف TELEGRAM_BOT_TOKEN في متغيرات Railway أو احفظ التوكن من إعدادات المنصة.';
     telegramBotUsernameResolved = '';
     consecutiveRetryCount = 0;
     telegramStartInFlight = false;
+    writeSystemLog('warn', 'telegram', 'Telegram bot is not configured; WhatsApp service will continue normally.', {
+      tokenSource: runtime.source,
+      ownerConfigured: Boolean(runtime.ownerId),
+    });
     return;
   }
 

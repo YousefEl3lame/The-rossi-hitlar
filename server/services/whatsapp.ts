@@ -1406,9 +1406,8 @@ export async function startWhatsappSocket(
         const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
         // Handle WhatsApp section-list selections before normal command dispatch.
-        const selectedSectionReply = resolveSectionReply(msg, text);
-        if (selectedSectionReply) {
-          await sock.sendMessage(remoteJid, { text: selectedSectionReply }, { quoted: msg });
+        const handledSectionMenu = await resolveSectionReply(sock, remoteJid, msg, text);
+        if (handledSectionMenu) {
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
         }
@@ -2900,7 +2899,6 @@ export async function startWhatsappSocket(
 
           if (isMenuOverviewCommand) {
             // Send the native WhatsApp single-select list without a duplicate plain-text menu.
-            // @ts-expect-error sectionsMenu.js accepts the optional fourth display-name argument at runtime.
             await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
           } else if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
             try {
