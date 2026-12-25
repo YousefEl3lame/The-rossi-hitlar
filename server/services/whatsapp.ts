@@ -1746,7 +1746,7 @@ export async function startWhatsappSocket(
                 messageContent.audioMessage?.contextInfo ||
                 {};
               if (!contextInfo.quotedMessage || !contextInfo.stanzaId) {
-                throw new Error('رد على الحالة نفسها أولاً ثم اكتب .اسرق.');
+                throw new Error('رد على الحالة نفسها أولاً ثم اكتب .تنزيل_الاستوري.');
               }
 
               const statusKey = {
