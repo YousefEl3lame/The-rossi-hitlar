@@ -6,6 +6,10 @@ import { getAllCommandDefinitions } from './server/commands/catalog.ts';
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = '.';
 
+// WhatsApp native list messages support at most 10 selectable rows per message.
+// Split larger command catalogs into consecutive interactive lists.
+const MAX_ROWS_PER_LIST = 10;
+
 function getLiveSections() {
   const grouped = new Map();
   for (const command of getAllCommandDefinitions()) {
@@ -36,8 +40,8 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     `👑 *قائمة أوامر ${BOT_NAME}*`,
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
     '',
-    'قائمة الأقسام وأرقامها هتظهر في الرسالة التالية.',
-    'لعرض أوامر أي قسم اكتب: .اوامر ثم رقم القسم.',
+    '👇 اضغط على «اختيار القسم» في إحدى القوائم التالية لعرض أوامر القسم مباشرة.',
+    'مش محتاج تكتب أي رقم أو أمر.',
   ].join('\n');
 
   const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
@@ -50,18 +54,29 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     await sock.sendMessage(jid, { text: introText }, { quoted });
   }
 
-  // Use a regular text menu: native single_select lists are not rendered
-  // consistently across WhatsApp clients and can silently disappear.
-  const sectionsText = [
-    `👑 *أقسام ${BOT_NAME}*`,
-    ...liveSections.map((section) =>
-      `${section.number}. ${section.title} — ${section.commands.length} أمر`
-    ),
-    '',
-    '📌 لعرض أوامر قسم معيّن اكتب مثالاً: *.اوامر 1*',
-  ].join('\n');
+  const pages = [];
+  for (let offset = 0; offset < liveSections.length; offset += MAX_ROWS_PER_LIST) {
+    pages.push(liveSections.slice(offset, offset + MAX_ROWS_PER_LIST));
+  }
 
-  await sock.sendMessage(jid, { text: sectionsText }, { quoted });
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
+    const rows = pages[pageIndex].map((section) => ({
+      title: section.title.slice(0, 24),
+      description: `${section.commands.length} أمر`,
+      rowId: section.rowId,
+    }));
+
+    await sock.sendMessage(jid, {
+      text: `👑 أقسام ${BOT_NAME} — القائمة ${pageIndex + 1} من ${pages.length}`,
+      footer: 'ROSSI & HITLAR',
+      title: 'اختار القسم لعرض أوامره',
+      buttonText: 'اختيار القسم',
+      sections: [{
+        title: 'الأقسام المتاحة',
+        rows,
+      }],
+    }, { quoted });
+  }
 }
 
 export function extractSelectedRowId(msg) {
@@ -83,14 +98,14 @@ export function extractSelectedRowId(msg) {
 export function resolveSectionReply(msg, body = '') {
   const rowId = extractSelectedRowId(msg);
   const liveSections = getLiveSections();
-  const rowMatch = String(rowId || '').match(/^\.sec_(\d+)$/);
+  const rowMatch = String(rowId || '').match(/^\\.sec_(\\d+)$/);
   if (rowMatch) {
     const section = liveSections.find((item) => item.number === Number(rowMatch[1]));
     return section ? formatSection(section) : null;
   }
 
   const trimmed = body.trim();
-  const match = trimmed.match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
+  const match = trimmed.match(/^\\.(?:اوامر|menu|help|قائمة)\\s*(\\d{1,2})$/i);
   if (match) {
     const section = liveSections.find((item) => item.number === Number(match[1]));
     return section ? formatSection(section) : null;
