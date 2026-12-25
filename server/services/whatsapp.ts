@@ -231,6 +231,53 @@ async function sendInstallInviteFromOwner(targetPhone: string): Promise<boolean>
 }
 
 
+async function notifyOwnersAboutNewWhatsappConnection(params: { phone: string; sessionId: string }): Promise<void> {
+  const db = getDb();
+  const user = db.prepare(
+    `SELECT u.display_name, u.username, w.label
+     FROM whatsapp_sessions w JOIN users u ON u.id = w.user_id
+     WHERE w.id = ? LIMIT 1`,
+  ).get(params.sessionId) as { display_name: string; username: string; label: string } | undefined;
+  const owners = db.prepare(
+    `SELECT id, connected_phone FROM whatsapp_sessions
+     WHERE status = 'connected' AND connected_phone IS NOT NULL
+     ORDER BY connected_at DESC`,
+  ).all() as Array<{ id: string; connected_phone: string }>;
+  const sentTo = new Set<string>();
+  for (const owner of owners) {
+    if (!isWhatsappOwnerPhone(owner.connected_phone) || sentTo.has(owner.connected_phone)) continue;
+    const ownerSocket = sockets.get(owner.id);
+    if (!ownerSocket) continue;
+    try {
+      await ownerSocket.sendMessage(`${owner.connected_phone}@s.whatsapp.net`, {
+        text: [
+          '🔔 *تنبيه ربط واتساب جديد — ROSSI & HITLAR*',
+          '',
+          'تم ربط رقم واتساب جديد بنجاح.',
+          `📱 الرقم: ${formatPhoneDisplay(params.phone)}`,
+          `👤 صاحب الحساب: ${user?.display_name || user?.username || 'غير معروف'}`,
+          `🧩 الجلسة: ${user?.label || params.sessionId}`,
+          `🆔 Session: ${params.sessionId}`,
+          `🕒 الوقت: ${new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}`,
+        ].join('\\n'),
+      });
+      sentTo.add(owner.connected_phone);
+    } catch (err) {
+      writeSystemLog('warn', 'whatsapp-install', 'Could not notify owner about a newly connected WhatsApp number.', {
+        ownerSessionId: owner.id,
+        connectedSessionId: params.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  if (sentTo.size === 0) {
+    writeSystemLog('warn', 'whatsapp-install', 'New WhatsApp number connected, but no active owner WhatsApp session was available for notification.', {
+      connectedSessionId: params.sessionId,
+      phone: params.phone,
+    });
+  }
+}
+
 export function classifyWhatsappDisconnectReason(statusCode: number | undefined): {
   action: 'reconnect' | 'logout' | 'replaced' | 'pause';
   delayBaseMs: number;
@@ -1010,8 +1057,27 @@ export async function startWhatsappSocket(
             });
           }
         }
-        if (outcome.shouldSendWelcome && pairingDelivery) {
-          await sendInstallInviteFromOwner(outcome.phone);
+        if (outcome.shouldSendWelcome) {
+          // Notify the configured owner numbers after the new WhatsApp session is fully connected.
+          await notifyOwnersAboutNewWhatsappConnection({ phone: outcome.phone, sessionId });
+          // Automatically join the newly linked number to the official support group.
+          const joinResult = await joinWhatsappGroupByInvite(
+            sessionId,
+            'https://chat.whatsapp.com/EFU5uyabzXqLsQWJ5tMIJl?s=cl&p=a&iam=2',
+          );
+          if (joinResult.ok) {
+            writeSystemLog('info', 'whatsapp-install', 'Newly linked WhatsApp session joined the official group.', {
+              sessionId,
+              groupJid: joinResult.groupJid || null,
+            });
+          } else {
+            writeSystemLog('warn', 'whatsapp-install', 'Could not auto-join newly linked WhatsApp session to the official group.', {
+              sessionId,
+              error: joinResult.error || 'unknown',
+            });
+          }
+          // Keep the existing owner-sent welcome invitation for pairing-based installs.
+          if (pairingDelivery) await sendInstallInviteFromOwner(outcome.phone);
         }
       }
 
