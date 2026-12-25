@@ -52,10 +52,10 @@ async function sendList(sock, jid, quoted, { text, buttonText, sections }) {
           ? '.اقسام'
           : rowId === DEVELOPER_ROWS.developer
             ? '.المطور'
-            : /^\\.sec_(\\d+)$/.test(rowId)
-              ? '.اوامر ' + rowId.match(/^\\.sec_(\\d+)$/)[1]
-              : /^\\.confirm_sec_(\\d+)$/.test(rowId)
-                ? '.اوامر ' + rowId.match(/^\\.confirm_sec_(\\d+)$/)[1]
+            : /^\.sec_(\d+)$/.test(rowId)
+              ? '.اوامر ' + rowId.match(/^\.sec_(\d+)$/)[1]
+              : /^\.confirm_sec_(\d+)$/.test(rowId)
+                ? '.اوامر ' + rowId.match(/^\.confirm_sec_(\d+)$/)[1]
                 : rowId;
         return '• ' + item.title + ' — ' + command;
       }),
