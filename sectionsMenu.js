@@ -21,16 +21,16 @@ function getLiveSections() {
     number: index + 1,
     title: category,
     commands,
-    rowId: `.sec_${index + 1}`,
+    rowId: \`.sec_\${index + 1}\`,
   }));
 }
 
 function formatSection(section) {
   return [
-    `👑 *${section.title}*`,
-    `📦 عدد الأوامر: ${section.commands.length}`,
+    \`👑 *\${section.title}*\`,
+    \`📦 عدد الأوامر: \${section.commands.length}\`,
     '',
-    ...section.commands.map((command) => `• .${command.name} — ${command.description}`),
+    ...section.commands.map((command) => \`• .\${command.name} — \${command.description}\`),
   ].join('\\n');
 }
 
@@ -48,11 +48,11 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
   const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
   const displayName = String(userName || '').trim() || 'صديقي';
   const introText = [
-    `👋 أهلاً ${displayName}`,
-    `👑 *${BOT_NAME}*`,
+    \`👋 أهلاً \${displayName}\`,
+    \`👑 *\${BOT_NAME}*\`,
     'مساعدك الذكي للأوامر والإدارة والترفيه.',
-    `📦 إجمالي الأوامر: ${totalCommands}`,
-    `⌨️ بادئة الأوامر: ${PREFIX}`,
+    \`📦 إجمالي الأوامر: \${totalCommands}\`,
+    \`⌨️ بادئة الأوامر: \${PREFIX}\`,
     '',
     'اختر القسم لعرض أقسام البوت، أو اختر المطور لعرض بيانات فريق التطوير.',
   ].join('\\n');
@@ -81,13 +81,13 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
 async function sendSectionsPicker(sock, jid, quoted) {
   const sections = getLiveSections();
   await sendList(sock, jid, quoted, {
-    text: `📚 *أقسام ${BOT_NAME}*\\nاختر القسم الذي تريد استعراض أوامره.`,
+    text: \`📚 *أقسام \${BOT_NAME}*\\nاختر القسم الذي تريد استعراض أوامره.\`,
     buttonText: 'اختر القسم',
     sections: [{
       title: 'أقسام البوت',
       rows: sections.map((section) => ({
         title: section.title.slice(0, 24),
-        description: `${section.commands.length} أمر`,
+        description: \`\${section.commands.length} أمر\`,
         rowId: section.rowId,
       })),
     }],
@@ -96,14 +96,14 @@ async function sendSectionsPicker(sock, jid, quoted) {
 
 async function sendSectionConfirmation(sock, jid, quoted, section) {
   await sendList(sock, jid, quoted, {
-    text: `تم اختيار قسم: *${section.title}*\\nاضغط بالأسفل لعرض أوامر هذا القسم.`,
+    text: \`تم اختيار قسم: *\${section.title}*\\nاضغط بالأسفل لعرض أوامر هذا القسم.\`,
     buttonText: 'تأكيد الاختيار',
     sections: [{
       title: 'تأكيد القسم',
       rows: [{
         title: 'اختر هذا القسم',
-        description: `عرض ${section.commands.length} أمر`,
-        rowId: `.confirm_sec_${section.number}`,
+        description: \`عرض \${section.commands.length} أمر\`,
+        rowId: \`.confirm_sec_\${section.number}\`,
       }],
     }],
   });
@@ -111,7 +111,7 @@ async function sendSectionConfirmation(sock, jid, quoted, section) {
 
 async function sendDeveloperCard(sock, jid, quoted) {
   const text = [
-    `👑 *${BOT_NAME}*`,
+    \`👑 *\${BOT_NAME}*\`,
     '*DEVELOPERS TEAM*',
     '',
     '👤 *Yousef*',
