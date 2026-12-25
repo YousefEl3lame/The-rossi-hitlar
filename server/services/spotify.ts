@@ -32,6 +32,7 @@ export interface SpotifyTrack {
   duration: string;
   url: string;
   thumbnail: string;
+  previewUrl: string;
 }
 
 export interface SpotifySearchResult {
@@ -189,6 +190,7 @@ export async function searchSpotifyApi(query: string): Promise<SpotifySearchResu
       popularity?: number | null;
       duration?: string;
       url?: string;
+      preview_url?: string;
     }>;
   }
 
@@ -247,6 +249,7 @@ export async function searchSpotifyApi(query: string): Promise<SpotifySearchResu
       duration: safeSpotifyText(t.duration),
       url,
       thumbnail: t.album?.cover || t.album?.images?.[0]?.url || '',
+      previewUrl: t.preview_url || '',
     };
   });
 
@@ -254,6 +257,19 @@ export async function searchSpotifyApi(query: string): Promise<SpotifySearchResu
     main: normalized[0],
     tracks: normalized,
   };
+}
+
+export async function fetchSpotifyPreviewBuffer(previewUrl: string): Promise<Buffer> {
+  const parsed = assertSafeExternalUrl(previewUrl);
+  if (parsed.hostname.toLowerCase() !== 'p.scdn.co') {
+    throw new Error('رابط المعاينة الصوتية غير موثوق.');
+  }
+  return fetchBinaryWithSafeRedirects({
+    url: parsed.toString(),
+    maxBytes: 8 * 1024 * 1024,
+    timeoutMs: 20_000,
+    accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.1',
+  });
 }
 
 export async function fetchSpotifyCoverBuffer(coverUrl: string): Promise<Buffer> {
