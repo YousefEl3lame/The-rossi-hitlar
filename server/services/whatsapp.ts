@@ -77,8 +77,11 @@ import {
   extractFirstUrl,
 } from './socialDownloader.ts';
 import {
+  buildSpotifyCaption,
   buildSpotifyTextFallback,
   downloadSpotifyTrack,
+  fetchSpotifyCoverBuffer,
+  fetchSpotifyPreviewBuffer,
   extractSpotifyTrackUrl,
   searchSpotifyApi,
   SPOTIFY_BRAND_NAME,
@@ -1406,6 +1409,7 @@ export async function startWhatsappSocket(
         const isTiktokCmdText = /^\.(تيكتوك|تيك_توك|tiktok|tt)(\s|$)/i.test(text);
         const isInstaCmdText = /^\.(انستا|انستغرام|انستجرام|insta|ig)(\s|$)/i.test(text);
         const isSpotifyCmdText = /^\.(سبورتيفاي|سبوتيفاي|سبوتفي|spotify)(\s|$)/i.test(text);
+        const isSpotifySearchCmdText = /^\.سبورت_فاي(\s|$)/i.test(text);
         const isAiChatCmdText = /^\.(شات|gpt|ai-chat|chatgpt)(\s|$)/i.test(text);
         const isViewOnceCmdText = /^\.(vv|vo|viewonce|viewmedia|rvo)(\s|$)/i.test(text);
 
@@ -2663,6 +2667,77 @@ export async function startWhatsappSocket(
             }
           }
 
+          if (result.allowed && isSpotifySearchCmdText && result.commandName === 'سبورت_فاي') {
+            const spSpace = text.search(/\s/);
+            const spQuery = spSpace === -1 ? '' : text.slice(spSpace + 1).trim();
+            if (!spQuery) {
+              await sock.sendMessage(remoteJid, {
+                text: `🎧 *${SPOTIFY_BRAND_NAME}*\nاكتب اسم الأغنية بعد الأمر.\nمثال: .سبورت_فاي News`,
+              }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+              continue;
+            }
+
+            try {
+              const { main, tracks } = await searchSpotifyApi(spQuery);
+              const caption = buildSpotifyCaption(main);
+              let coverSent = false;
+              if (main.thumbnail) {
+                try {
+                  const cover = await fetchSpotifyCoverBuffer(main.thumbnail);
+                  await sock.sendMessage(remoteJid, { image: cover, caption }, { quoted: msg });
+                  coverSent = true;
+                } catch {
+                  // Continue with text if the cover host is unavailable.
+                }
+              }
+              if (!coverSent) {
+                await sock.sendMessage(remoteJid, { text: caption }, { quoted: msg });
+              }
+
+              if (main.previewUrl) {
+                try {
+                  const preview = await fetchSpotifyPreviewBuffer(main.previewUrl);
+                  await sock.sendMessage(remoteJid, {
+                    audio: preview,
+                    mimetype: 'audio/mpeg',
+                    fileName: 'ROSSI-HITLAR-Spotify-Preview.mp3',
+                    ptt: false,
+                  }, { quoted: msg });
+                } catch {
+                  await sock.sendMessage(remoteJid, {
+                    text: '🔊 لم تتوفر المعاينة الصوتية حاليًا، استخدم رابط Spotify الموجود في الرسالة.',
+                  }, { quoted: msg });
+                }
+              } else {
+                await sock.sendMessage(remoteJid, {
+                  text: '🔊 لا توجد معاينة صوتية متاحة لهذه الأغنية.',
+                }, { quoted: msg });
+              }
+
+              if (tracks.length > 1) {
+                const more = tracks.slice(1, 5).map((track, index) =>
+                  `${index + 2}. *${track.title}* — ${track.artist} (${track.duration})\n${track.url}`
+                ).join('\n\n');
+                await sock.sendMessage(remoteJid, {
+                  text: `🎼 *نتائج أخرى من ROSSI & HITLAR*\n\n${more}`,
+                }, { quoted: msg });
+              }
+
+              if (!isWhatsappOwnerPhone(senderPhone)) {
+                commitQuotaConsumption(sessionNow.user_id, 'command');
+              }
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const errorText = err instanceof Error ? err.message : 'خطأ غير معروف';
+              await sock.sendMessage(remoteJid, {
+                text: `❌ *${SPOTIFY_BRAND_NAME}*\nتعذر البحث عن الأغنية: ${errorText}`,
+              }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
+
           if (result.allowed && isSpotifyCmdText && result.commandName === 'سبوتيفاي') {
             const spSpace = text.search(/\s/);
             const usedCmdToken = spSpace === -1 ? text : text.slice(0, spSpace);
@@ -2742,7 +2817,7 @@ export async function startWhatsappSocket(
               'ملصق', 'ملصق_متحرك', 'ملصق_صوتي', 'صوت_ملصق', 'audiosticker', 'sticker',
               'صورة', 'صورة_ذكاء', 'تصميم', 'فيديو', 'يوتيوب_فيديو', 'تيك_توك', 'تيكتوك',
               'انستا', 'انستغرام', 'انستجرام', 'سبوتيفاي', 'سبورتيفاي', 'spotify',
-              'صوت', 'يوتيوب_صوت', 'تحسين_صورة', 'ازالة_الخلفية', 'ضغط_فيديو', 'قص_صوت',
+              'صوت', 'يوتيوب_صوت', 'سبورت_فاي', 'تحسين_صورة', 'ازالة_الخلفية', 'ضغط_فيديو', 'قص_صوت',
               'باركود', 'قراءة_باركود', 'vv', 'vo', 'viewonce', 'viewmedia', 'rvo',
             ]);
             const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
