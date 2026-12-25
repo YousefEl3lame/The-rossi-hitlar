@@ -110,22 +110,34 @@ async function sendSectionConfirmation(sock, jid, quoted, section) {
 }
 
 async function sendDeveloperCard(sock, jid, quoted) {
-  const text = [
-    '👑 *' + BOT_NAME + '*',
-    '*DEVELOPERS TEAM*',
-    '',
-    '👤 *Yousef*',
-    'Age: 15',
-    'WhatsApp: +201140554100',
-    '',
-    '👤 *Motaz*',
-    'Age: 16',
-    'WhatsApp: +201123785198',
-    '',
-    '© ROSSI & HITLAR',
-  ].join('\n');
+  const developers = [
+    { name: 'Yousef', age: 15, phone: '201140554100', image: 'yousef.webp' },
+    { name: 'Motaz', age: 16, phone: '201123785198', image: 'motaz.webp' },
+  ];
+  const developersDir = path.resolve(process.cwd(), 'assets', 'developers');
 
-  await sock.sendMessage(jid, { text }, { quoted });
+  for (const developer of developers) {
+    const caption = [
+      '👑 *' + BOT_NAME + '*',
+      '*DEVELOPERS TEAM*',
+      '',
+      '👤 *' + developer.name + '*',
+      'Age: ' + developer.age,
+      'WhatsApp: https://wa.me/' + developer.phone,
+      '',
+      '© ROSSI & HITLAR',
+    ].join('\n');
+    const imagePath = path.join(developersDir, developer.image);
+
+    if (fs.existsSync(imagePath)) {
+      await sock.sendMessage(jid, {
+        image: fs.readFileSync(imagePath),
+        caption,
+      }, { quoted });
+    } else {
+      await sock.sendMessage(jid, { text: caption }, { quoted });
+    }
+  }
 }
 
 export function extractSelectedRowId(msg) {
