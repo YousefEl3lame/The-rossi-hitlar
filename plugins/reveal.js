@@ -3,7 +3,7 @@ import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 let handler = async (m, { conn }) => {
     const quoted = m.quoted;
     if (!quoted) {
-        return m.reply('❌ Reply to a view-once image, video, or voice note with *.reveal*.');
+        return m.reply('❌ Reply to a view-once image, video, or voice note with *.عرض*.');
     }
 
     const rawMsg = quoted.message || quoted.msg || quoted;
@@ -81,8 +81,8 @@ async function streamToBuffer(stream) {
     return Buffer.concat(chunks);
 }
 
-handler.help = ['reveal'];
+handler.help = ['عرض'];
 handler.tags = ['tools'];
-handler.command = /^(reveal)$/i;
+handler.command = /^(عرض)$/i;
 
 export default handler;
