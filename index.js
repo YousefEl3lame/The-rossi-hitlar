@@ -1,16 +1,15 @@
 import {
   buildMainMenuMessage,
   buildCategoriesListMessage,
-  buildCategoryCommandsText
+  buildCategoryCommandsText,
+  buildTextCategoriesFallback
 } from "./menuBuilder.js";
 import { CATEGORIES } from "./commandsData.js";
 
 function extractSelectedId(msg) {
   const interactive = msg.message?.interactiveMessage;
   const nativeJson = interactive?.nativeFlowMessage?.buttons?.[0]?.buttonParamsJson;
-  if (interactive?.contextInfo?.quotedMessage) {
-    // في بعض نسخ العملاء يرد المستخدم بـ listResponseMessage أو buttonsResponseMessage
-  }
+
   if (msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId) {
     return msg.message.listResponseMessage.singleSelectReply.selectedRowId;
   }
@@ -47,7 +46,13 @@ export async function handleIncomingMessage(sock, msg) {
   }
 
   if (action === "open_categories" || action === "الأقسام") {
-    await sock.sendMessage(jid, buildCategoriesListMessage(), { quoted: msg });
+    try {
+      await sock.sendMessage(jid, buildCategoriesListMessage(), { quoted: msg });
+    } catch {
+      const [msg1, msg2] = buildTextCategoriesFallback(CATEGORIES);
+      await sock.sendMessage(jid, { text: msg1 }, { quoted: msg });
+      await sock.sendMessage(jid, { text: msg2 }, { quoted: msg });
+    }
     return;
   }
 
@@ -57,7 +62,6 @@ export async function handleIncomingMessage(sock, msg) {
     return;
   }
 
-  // دعم اختيار القسم بالرقم من 1 إلى 14 مثل: .قسم 3
   if (action.startsWith(".قسم ")) {
     const num = Number(action.replace(".قسم ", "").trim()) - 1;
     const cat = CATEGORIES[num];
