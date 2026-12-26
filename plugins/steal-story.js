@@ -1,187 +1,94 @@
+import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
-function unwrapMessage(message) {
-  let msg = message;
-
-  while (msg) {
-    const next =
-      msg.ephemeralMessage?.message ||
-      msg.viewOnceMessage?.message ||
-      msg.viewOnceMessageV2?.message ||
-      msg.viewOnceMessageV2Extension?.message;
-
-    if (!next) break;
-    msg = next;
-  }
-
-  return msg || {};
-}
-
-function extractQuotedStatus(rawMsg) {
-  const message = unwrapMessage(rawMsg?.message);
-
-  const ctxInfo =
-    message.extendedTextMessage?.contextInfo ||
-    message.imageMessage?.contextInfo ||
-    message.videoMessage?.contextInfo ||
-    message.audioMessage?.contextInfo ||
-    {};
-
-  const quotedMessage = ctxInfo.quotedMessage;
-  if (!quotedMessage || !ctxInfo.stanzaId) return null;
-
-  const remoteJid = ctxInfo.remoteJid || "status@broadcast";
-  const participant = ctxInfo.participant;
-
-  return {
-    quotedMessage: unwrapMessage(quotedMessage),
-    key: {
-      remoteJid,
-      fromMe: false,
-      id: ctxInfo.stanzaId,
-      ...(participant ? { participant } : {})
-    }
-  };
-}
-
-export default {
-  id: "steal_story",
-  category: "tools",
-
-  description: {
-    ar: "سحب وإعادة إرسال حالة واتساب بالرد عليها",
-    en: "Download and forward WhatsApp statuses"
-  },
-
-  triggers: {
-    ar: ["اسرق", "سرقة", "هات", "خطف"],
-    en: ["steal", "grab", "save"]
-  },
-
-  messages: {
-    ar: {
-      needReply: "❌ رد على رسالة الحالة الأول واكتب .اسرق",
-      unsupported: "❌ نوع الحالة ده غير مدعوم.",
-      fail: "❌ فشل سحب الحالة: {err}",
-      captionPrefix: "📥 *حالة محفوظة*\n"
-    },
-    en: {
-      needReply: "❌ Reply to a status first, then use .steal",
-      unsupported: "❌ Unsupported status type.",
-      fail: "❌ Failed: {err}",
-      captionPrefix: "📥 *Saved Status*\n"
-    }
-  },
-
-  access: {
-    scope: "all",
-    role: "user",
-    cooldown: 3
-  },
-
-  async execute(ctx) {
-    const sock = ctx.sock || ctx.conn;
-    const rawMsg = ctx.raw || ctx.msg;
-
-    if (!sock || !rawMsg) {
-      return ctx.reply("❌ تعذر الوصول لاتصال واتساب.");
+let handler = async (m, { conn }) => {
+    // التحقق أن الرسالة رد على استوري
+    const quoted = m.quoted;
+    if (!quoted) {
+        return m.reply('❌ لازم ترد على استوري بالأمر *.اسرق*.');
     }
 
-    const extracted = extractQuotedStatus(rawMsg);
+    const isStory =
+        m.chat === 'status@broadcast' ||
+        quoted.chat === 'status@broadcast' ||
+        Boolean(quoted.key?.remoteJid === 'status@broadcast');
 
-    if (!extracted) {
-      return ctx.reply(
-        ctx.t("needReply", { prefix: ctx.prefix })
-      );
+    if (!isStory) {
+        return m.reply('❌ الرسالة اللي رادد عليها مش استوري.');
     }
 
-    const { quotedMessage, key } = extracted;
-    const targetChat = ctx.chat;
+    // تحديد نوع محتوى الاستوري
+    const msgObj = quoted.msg || quoted;
+    const mime = quoted.mimetype || msgObj.mimetype || '';
 
     try {
-      const textContent =
-        quotedMessage.conversation ||
-        quotedMessage.extendedTextMessage?.text ||
-        quotedMessage.imageMessage?.caption ||
-        quotedMessage.videoMessage?.caption ||
-        "";
+        if (/image/.test(mime) || msgObj.imageMessage) {
+            const stream = await downloadContentFromMessage(
+                msgObj.imageMessage || quoted,
+                'image'
+            );
+            const buffer = await streamToBuffer(stream);
+            const caption = msgObj.imageMessage?.caption || quoted.text || '';
 
-      const caption = textContent
-        ? `${ctx.t("captionPrefix")}${textContent}`
-        : ctx.t("captionPrefix").trim();
+            await conn.sendMessage(
+                m.chat,
+                { image: buffer, caption },
+                { quoted: m }
+            );
+        } else if (/video/.test(mime) || msgObj.videoMessage) {
+            const stream = await downloadContentFromMessage(
+                msgObj.videoMessage || quoted,
+                'video'
+            );
+            const buffer = await streamToBuffer(stream);
+            const caption = msgObj.videoMessage?.caption || quoted.text || '';
 
-      const download = async (type) => {
-        return await downloadMediaMessage(
-          {
-            key,
-            message: quotedMessage
-          },
-          "buffer",
-          {},
-          {
-            reuploadRequest: sock.updateMediaMessage
-          }
-        );
-      };
+            await conn.sendMessage(
+                m.chat,
+                { video: buffer, caption },
+                { quoted: m }
+            );
+        } else if (/audio/.test(mime) || msgObj.audioMessage) {
+            const stream = await downloadContentFromMessage(
+                msgObj.audioMessage || quoted,
+                'audio'
+            );
+            const buffer = await streamToBuffer(stream);
+            const isPtt = Boolean(msgObj.audioMessage?.ptt);
 
-      if (quotedMessage.imageMessage) {
-        const buffer = await download("image");
+            await conn.sendMessage(
+                m.chat,
+                { audio: buffer, ptt: isPtt, mimetype: 'audio/mp4' },
+                { quoted: m }
+            );
+        } else {
+            const text =
+                quoted.text ||
+                msgObj.extendedTextMessage?.text ||
+                msgObj.conversation ||
+                '';
 
-        await sock.sendMessage(
-          targetChat,
-          { image: buffer, caption },
-          { quoted: rawMsg }
-        );
+            if (!text) {
+                return m.reply('❌ مش قادر أقرأ نوع الاستوري دي.');
+            }
 
-        return;
-      }
-
-      if (quotedMessage.videoMessage) {
-        const buffer = await download("video");
-
-        await sock.sendMessage(
-          targetChat,
-          { video: buffer, caption },
-          { quoted: rawMsg }
-        );
-
-        return;
-      }
-
-      if (quotedMessage.audioMessage) {
-        const buffer = await download("audio");
-
-        await sock.sendMessage(
-          targetChat,
-          {
-            audio: buffer,
-            mimetype:
-              quotedMessage.audioMessage.mimetype ||
-              "audio/ogg; codecs=opus",
-            ptt: Boolean(quotedMessage.audioMessage.ptt)
-          },
-          { quoted: rawMsg }
-        );
-
-        return;
-      }
-
-      if (textContent) {
-        await ctx.reply(caption);
-        return;
-      }
-
-      return ctx.reply(ctx.t("unsupported"));
-
+            await conn.sendMessage(m.chat, { text }, { quoted: m });
+        }
     } catch (err) {
-      console.error("[ROSSI STEAL STORY]", err);
-
-      return ctx.reply(
-        ctx.t("fail", {
-          err: err?.message || String(err)
-        })
-      );
+        console.error('خطأ في أمر .اسرق:', err);
+        await m.reply('❌ حصل خطأ أثناء سحب الاستوري.');
     }
-  }
 };
+
+async function streamToBuffer(stream) {
+    const chunks = [];
+    for await (const chunk of stream) {
+        chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+}
+
+handler.help = ['اسرق'];
+handler.tags = ['tools'];
+handler.command = /^(اسرق)$/i;
+
+export default handler;
