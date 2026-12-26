@@ -42,12 +42,22 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = '') {
     '',
     '👇 اضغط على «اختيار القسم» في إحدى القوائم التالية لعرض أوامر القسم مباشرة.',
     'مش محتاج تكتب أي رقم أو أمر.',
+    '',
+    '📢 القناة الرسمية:',
+    'https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336',
   ].join('\n');
 
-  const logoPath = path.resolve(process.cwd(), 'image', 'menu.png');
-  if (fs.existsSync(logoPath)) {
+  // Prefer the user-provided ROSSI & HITLAR banner; keep the existing menu artwork as fallback.
+  const bannerPath = path.resolve(process.cwd(), 'rossi-hitlar.png');
+  const fallbackImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
+  const artworkPath = fs.existsSync(bannerPath)
+    ? bannerPath
+    : fs.existsSync(fallbackImagePath)
+      ? fallbackImagePath
+      : null;
+  if (artworkPath) {
     await sock.sendMessage(jid, {
-      image: fs.readFileSync(logoPath),
+      image: fs.readFileSync(artworkPath),
       caption: introText,
     }, { quoted });
   } else {
