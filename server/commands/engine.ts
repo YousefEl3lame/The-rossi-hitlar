@@ -1370,9 +1370,43 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "عملة":
       reply = `🪙 النتيجة: ${Math.random() >= 0.5 ? "ملك" : "كتابة"}`;
       break;
-    case "حجرة_ورقة_مقص":
-      reply = `✊ اختيارك: ${argsText || "حجر"} | 🏆 نقاطك: ${addGameScore(user.id, 5, true)}`;
+    case "حجرة_ورقة_مقص": {
+      const aliases: Record<string, "rock" | "paper" | "scissors"> = {
+        "حجر": "rock", "حجرة": "rock", "طوبة": "rock", "طوبه": "rock",
+        "ورقة": "paper", "ورقه": "paper", "ورق": "paper",
+        "مقص": "scissors",
+        "rock": "rock", "stone": "rock",
+        "paper": "paper",
+        "scissors": "scissors", "scissor": "scissors",
+      };
+      const labels = {
+        rock: { ar: "🪨 حجر", en: "🪨 Rock", beats: "scissors" },
+        paper: { ar: "📄 ورقة", en: "📄 Paper", beats: "rock" },
+        scissors: { ar: "✂️ مقص", en: "✂️ Scissors", beats: "paper" },
+      } as const;
+      const choice = aliases[argsText.trim().toLowerCase().replace(/[أإآ]/g, "ا")];
+      if (!choice) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = "✊✋✌️ لعبة حجر ورقة مقص\\nالاستخدام: .حجرة_ورقة_مقص حجر | ورقة | مقص";
+        break;
+      }
+      const botChoice = (["rock", "paper", "scissors"] as const)[Math.floor(Math.random() * 3)];
+      const outcome = choice === botChoice ? "draw" : labels[choice].beats === botChoice ? "win" : "lose";
+      const pointsEarned = outcome === "win" ? 5 : outcome === "draw" ? 1 : 0;
+      const totalPoints = addGameScore(user.id, pointsEarned, outcome === "win");
+      const resultLabel = outcome === "win" ? "🎉 كسبت الجولة!" : outcome === "draw" ? "🤝 تعادل!" : "💀 البوت كسب الجولة!";
+      reply = [
+        "✊✋✌️ *حجر ورقة مقص*",
+        "",
+        `👤 اختيارك: *${labels[choice].ar}*`,
+        `🤖 اختيار البوت: *${labels[botChoice].ar}*`,
+        "",
+        resultLabel,
+        `🏆 نقاطك: ${totalPoints} (+${pointsEarned})`,
+      ].join("\\n");
       break;
+    }
     case "فزورة":
     case "لغز": {
       const [q, a] = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
