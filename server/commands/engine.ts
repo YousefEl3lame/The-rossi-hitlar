@@ -1028,6 +1028,28 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = `📊 استخدمت اليوم (${snap.quotaDateCairo}): ${snap.commandsUsed} أمر، ${snap.imagesUsed} صور، ${snap.videosUsed} فيديو.`;
       break;
     }
+    case "مود_عام_تشغيل":
+    case "مود_عام_ايقاف":
+      chargeQuota = false;
+      if (!hasOwnerPrivilege) {
+        commandAllowed = false;
+        reply = "⛔ الأمر مخصص للمالك فقط.";
+        break;
+      }
+      if (ctx.channel !== "whatsapp" || !ctx.sessionId) {
+        reply = "ℹ️ نفّذ هذا الأمر من جلسة واتساب المرتبطة بالبوت.";
+        break;
+      }
+      {
+        const mode = def.name === "مود_عام_تشغيل" ? "public" : "private";
+        db.prepare(
+          "UPDATE session_settings SET bot_mode = ?, updated_at = ? WHERE session_id = ?",
+        ).run(mode, nowMs, ctx.sessionId);
+        reply = mode === "public"
+          ? "🌐 تم تشغيل المود العام. البوت سيرد على جميع الأعضاء."
+          : "🔒 تم إيقاف المود العام. البوت سيرد على المالك فقط.";
+      }
+      break;
     case "وضع_خاص":
     case "وضع_عام":
       chargeQuota = false;
