@@ -103,10 +103,10 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    '2. All 14 command menus show only their own section with no duplicate command names',
+    '2. All 15 command menus show only their own section with no duplicate command names',
     async () => {
       const seenAcrossSections = new Map<string, number>();
-      for (let section = 1; section <= 14; section += 1) {
+      for (let section = 1; section <= 15; section += 1) {
         const result = await executeBotCommand({
           userId: 'own_1',
           text: `.اوامر ${section}`,
@@ -125,11 +125,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       }
       const invalid = await executeBotCommand({
         userId: 'own_1',
-        text: '.اوامر 15',
+        text: '.اوامر 16',
         channel: 'web',
         skipRateWindow: true,
       });
-      assert.match(invalid.reply, /من 1 إلى 14/);
+      assert.match(invalid.reply, /من 1 إلى 15/);
     },
   ],
   [
