@@ -398,6 +398,7 @@ function buildMenuReply(
 export async function executeBotCommand(ctx: CommandContext): Promise<CommandResult> {
   syncCommandsToDatabase();
   const nowMs = ctx.nowMs ?? Date.now();
+  const commandStartedAt = performance.now();
   const rawText = ctx.text.trim();
   if (!rawText.startsWith(".")) {
     return { handled: false, allowed: true, commandName: null, costType: "none", reply: "" };
@@ -833,10 +834,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       });
       break;
     case "status":
-    case "فحص_السرعة":
+    case "فحص_السرعة": {
       chargeQuota = false;
-      reply = `⚡ حالة ${BRAND_NAME}: نشط ويعمل بكفاءة\n⏱️ توقيت القاهرة: ${formatCairoDateTime(nowMs)}\n💎 باقتك: ${user.plan === "vip" ? "VIP" : "مجانية"}`;
+      const latencyMs = Math.max(0, Math.round(performance.now() - commandStartedAt));
+      const uptimeSeconds = Math.floor(process.uptime());
+      const uptime = uptimeSeconds >= 3600
+        ? `${Math.floor(uptimeSeconds / 3600)}س ${Math.floor((uptimeSeconds % 3600) / 60)}د`
+        : uptimeSeconds >= 60
+          ? `${Math.floor(uptimeSeconds / 60)}د ${uptimeSeconds % 60}ث`
+          : `${uptimeSeconds}ث`;
+      reply = [
+        `⚡ *${BRAND_NAME} — فحص الاتصال*`,
+        `📡 زمن الاستجابة: ${latencyMs} ms`,
+        `⏳ مدة تشغيل الخدمة: ${uptime}`,
+        `🕒 توقيت القاهرة: ${formatCairoDateTime(nowMs)}`,
+        `💎 باقتك: ${user.plan === "vip" ? "VIP" : "مجانية"}`,
+      ].join("\n");
       break;
+    }
     case "معلومات_البوت":
       chargeQuota = false;
       reply = [
