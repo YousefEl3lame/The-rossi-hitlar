@@ -1421,6 +1421,47 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "حقيقة":
       reply = "🔬 حقيقة علمية: الضوء أسرع من الصوت؛ لذلك نرى البرق قبل أن نسمع الرعد.";
       break;
+    case "مزاج": {
+      const moods = [
+        "🔥 مودك عالي.. النهارده مفيش مستحيل!",
+        "😎 رايق وداخل تكسب اليوم على الهادي.",
+        "⚡ طاقة فوضوية جميلة.. استغلها في حاجة حلوة.",
+        "🧠 دماغك محتاجة قهوة وفصلان خمس دقايق.",
+        "👑 مود ملكي.. محدش يعكر صفوك."
+      ];
+      reply = moods[Math.floor(Math.random() * moods.length)];
+      break;
+    }
+    case "قرار":
+      reply = Math.random() < 0.5 ? "✅ أيوه.. دوس!" : "❌ لأ.. استنى شوية وفكر تاني.";
+      break;
+    case "اختار": {
+      const choices = argsText.split(/[|،,]/).map((v) => v.trim()).filter(Boolean);
+      if (choices.length < 2) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = "📝 الاستخدام: .اختار شاي | قهوة | عصير";
+        break;
+      }
+      reply = `🎯 الاختيار وقع على: *${choices[Math.floor(Math.random() * choices.length)]}*`;
+      break;
+    }
+    case "رتب_عشوائي": {
+      const items = argsText.split(/[|،,]/).map((v) => v.trim()).filter(Boolean);
+      if (items.length < 2) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = "📝 الاستخدام: .رتب_عشوائي أحمد | علي | محمود";
+        break;
+      }
+      for (let i = items.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      reply = "🔀 *الترتيب العشوائي:*
+" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
+      break;
+    }
     case "شعر":
       reply = "📜 بيتَان من الشعر:\\nإذا غامَرْتَ في شرفٍ مرومِ — فلا تقنعْ بما دونَ النجومِ\\nفطعمُ الموتِ في أمرٍ حقيرٍ — كطعمِ الموتِ في أمرٍ عظيمِ";
       break;
