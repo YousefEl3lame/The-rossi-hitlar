@@ -13,6 +13,9 @@ const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
 function getLiveSections() {
   const grouped = new Map();
   for (const command of getAllCommandDefinitions()) {
+    // Keep the legacy .ارزع command entirely outside the menu refactor.
+    // It remains registered and executable through the existing command engine.
+    if (command.name === "ارزع" || /^15\.\s*إضافة الجروبات/.test(String(command.category))) continue;
     if (!grouped.has(command.category)) grouped.set(command.category, []);
     grouped.get(command.category).push(command);
   }
@@ -25,13 +28,16 @@ function getLiveSections() {
 }
 
 function getArtworkBuffer() {
+  const referenceArtworkPath = path.resolve(process.cwd(), "image", "menu-reference.jpg");
   const bannerPath = path.resolve(process.cwd(), "rossi-hitlar.png");
   const fallbackImagePath = path.resolve(process.cwd(), "image", "menu.png");
-  const artworkPath = fs.existsSync(bannerPath)
-    ? bannerPath
-    : fs.existsSync(fallbackImagePath)
-      ? fallbackImagePath
-      : null;
+  const artworkPath = fs.existsSync(referenceArtworkPath)
+    ? referenceArtworkPath
+    : fs.existsSync(bannerPath)
+      ? bannerPath
+      : fs.existsSync(fallbackImagePath)
+        ? fallbackImagePath
+        : null;
   return artworkPath ? fs.readFileSync(artworkPath) : null;
 }
 
@@ -74,7 +80,12 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
     CHANNEL_URL,
   ].join("\n");
 
-  await sock.sendMessage(jid, { text: introText }, { quoted });
+  const artwork = getArtworkBuffer();
+  if (artwork) {
+    await sock.sendMessage(jid, { image: artwork, caption: introText }, { quoted });
+  } else {
+    await sock.sendMessage(jid, { text: introText }, { quoted });
+  }
 
   const pages = [];
   for (let offset = 0; offset < liveSections.length; offset += MAX_ROWS_PER_LIST) {
@@ -106,6 +117,17 @@ export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber) 
   const liveSections = getLiveSections();
   const section = liveSections.find((item) => item.number === Number(sectionNumber));
   if (!section) return false;
+
+  const artwork = getArtworkBuffer();
+  if (artwork) {
+    const sectionCaption = [
+      `👑 *${BOT_NAME}*`,
+      `📁 *${section.number}. ${section.title}*`,
+      `📦 عدد الأوامر: ${section.commands.length}`,
+      "👇 اختر الأمر من القائمة لتشغيله مباشرة.",
+    ].join("\n");
+    await sock.sendMessage(jid, { image: artwork, caption: sectionCaption }, { quoted });
+  }
 
   const commandPages = [];
   for (let offset = 0; offset < section.commands.length; offset += MAX_ROWS_PER_LIST - 1) {
