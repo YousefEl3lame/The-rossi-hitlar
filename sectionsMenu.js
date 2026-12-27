@@ -18,7 +18,7 @@ function getLiveSections() {
   }
   return [...grouped.entries()].map(([category, commands], index) => ({
     number: index + 1,
-    title: String(category).replace(/^\\s*\\d+\\.\\s*/, "").trim(),
+    title: String(category).replace(/^\s*\d+\.\s*/, "").trim(),
     commands,
     rowId: `${PREFIX}sec_${index + 1}`,
   }));
@@ -90,7 +90,7 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
     "",
     "📢 القناة الرسمية:",
     CHANNEL_URL,
-  ].join("\\n");
+  ].join("\n");
 
   await sock.sendMessage(jid, { text: introText }, { quoted });
 
