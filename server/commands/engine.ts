@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { BRAND_NAME } from "../config.ts";
-import { formatPhoneDisplay, generateId } from "../crypto.ts";
+import { formatPhoneDisplay, generateId, normalizePhone } from "../crypto.ts";
 import {
   createNotification,
   getDb,
@@ -555,6 +555,20 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     isTelegramOwnerPhone(user.phone);
   const hasOwnerPrivilege =
     isUnlimitedOwner || (ctx.channel !== "whatsapp" && user.role === "admin");
+  if (ctx.channel === "whatsapp" && ctx.isGroup && ctx.chatJid && !hasOwnerPrivilege) {
+    const groupLock = db
+      .prepare("SELECT is_locked FROM group_settings WHERE group_jid = ?")
+      .get(ctx.chatJid) as { is_locked: number } | undefined;
+    if (groupLock?.is_locked) {
+      return {
+        handled: true,
+        allowed: false,
+        commandName: def.name,
+        costType: "none",
+        reply: "🔇 البوت متوقف في هذه المجموعة بأمر المالك.",
+      };
+    }
+  }
   if (def.requiresOwner && !hasOwnerPrivilege) {
     return {
       handled: true,
@@ -1168,6 +1182,27 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         : "⚠️ لم يتم العثور على جروبات متاحة من جلسات واتساب المتصلة.";
       break;
     }
+    case "حظر_جروب":
+    case "فك_حظر_جروب": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ الأمر يعمل داخل جروب واتساب فقط.";
+        break;
+      }
+      const shouldLock = def.name === "حظر_جروب";
+      db.prepare(
+        `INSERT INTO group_settings (group_jid, is_locked, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(group_jid) DO UPDATE SET
+           is_locked = excluded.is_locked,
+           updated_at = excluded.updated_at`,
+      ).run(ctx.chatJid, shouldLock ? 1 : 0, nowMs);
+      reply = shouldLock
+        ? "🔇 تم تعطيل استجابة ROSSI & HITLAR في هذا الجروب لغير المالك."
+        : "🔊 تم إعادة تفعيل ROSSI & HITLAR في هذا الجروب.";
+      break;
+    }
     case "سيرفر": {
       chargeQuota = false;
       const mem = process.memoryUsage();
@@ -1225,6 +1260,52 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           createNotification(u.id, "إشعار عام من الإدارة", argsText, "info", nowMs);
         }
         reply = `📢 تم إرسال الإشعار إلى ${allUsers.length} مستخدم.`;
+      } else if (def.name === "حظر_حساب" || def.name === "فك_حظر_حساب") {
+        const targetRaw = ctx.mentionedJids?.[0] || argsText.match(/(?:^|\\s)@?(\\d{8,15})(?:\\s|$)/)?.[1] || "";
+        const targetPhone = normalizePhone(targetRaw.replace(/@.*$/, "").replace(/[^\\d]/g, ""));
+        if (!targetPhone) {
+          commandAllowed = false;
+          reply = `⚠️ الاستخدام: .${def.name} @العضو أو .${def.name} رقم_الهاتف`;
+        } else {
+          const target = (db.prepare("SELECT id, phone, role FROM users WHERE phone IS NOT NULL").all() as Array<{
+            id: string; phone: string | null; role: string;
+          }>).find((row) => normalizePhone(row.phone) === targetPhone);
+          if (!target) {
+            commandAllowed = false;
+            reply = "❌ الرقم غير مرتبط بحساب مسجل في المنصة.";
+          } else if (target.role === "owner" || isWhatsappOwnerPhone(targetPhone)) {
+            commandAllowed = false;
+            reply = "⛔ لا يمكن حظر مالك أو مطور المنصة.";
+          } else if (def.name === "حظر_حساب") {
+            const reason = argsText.replace(targetPhone, "").trim().slice(0, 240);
+            db.prepare("UPDATE users SET is_banned = 1, ban_reason = ?, updated_at = ? WHERE id = ?")
+              .run(reason || "حظر إداري من واتساب", nowMs, target.id);
+            writeAuditLog({
+              actorId: user.id,
+              actorLabel: user.display_name,
+              channel: ctx.channel,
+              action: "user.ban",
+              targetType: "user",
+              targetId: target.id,
+              details: { reason: reason || "حظر إداري من واتساب" },
+              nowMs,
+            });
+            reply = `🚫 تم حظر الحساب المرتبط بالرقم +${targetPhone} من استخدام المنصة.`;
+          } else {
+            db.prepare("UPDATE users SET is_banned = 0, ban_reason = NULL, updated_at = ? WHERE id = ?")
+              .run(nowMs, target.id);
+            writeAuditLog({
+              actorId: user.id,
+              actorLabel: user.display_name,
+              channel: ctx.channel,
+              action: "user.unban",
+              targetType: "user",
+              targetId: target.id,
+              nowMs,
+            });
+            reply = `✅ تم فك الحظر عن الحساب المرتبط بالرقم +${targetPhone}.`;
+          }
+        }
       } else if (!hasOwnerPrivilege) {
         commandAllowed = false;
         reply = "⛔ الأمر مخصص للمالك فقط.";
