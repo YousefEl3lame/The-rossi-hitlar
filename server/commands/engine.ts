@@ -656,7 +656,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const textTargetDigits = argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1];
       const target = (ctx.mentionedJids?.[0] || (textTargetDigits
         ? participants.find((jid) => jid.split("@")[0].split(":")[0].endsWith(textTargetDigits))
-        : undefined))?.replace(/:\\d+(?=@)/, "");
+        : undefined))?.replace(/:\d+(?=@)/, "");
       if (def.name === "المتحذرين") {
         const rows = db.prepare("SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC").all(ctx.chatJid) as Array<{member_jid:string;count:number}>;
         replyMentions = rows.map((row) => row.member_jid);
@@ -1261,8 +1261,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         }
         reply = `📢 تم إرسال الإشعار إلى ${allUsers.length} مستخدم.`;
       } else if (def.name === "حظر_حساب" || def.name === "فك_حظر_حساب") {
-        const targetRaw = ctx.mentionedJids?.[0] || argsText.match(/(?:^|\\s)@?(\\d{8,15})(?:\\s|$)/)?.[1] || "";
-        const targetPhone = normalizePhone(targetRaw.replace(/@.*$/, "").replace(/[^\\d]/g, ""));
+        const targetRaw = ctx.mentionedJids?.[0] || argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1] || "";
+        const targetPhone = normalizePhone(targetRaw.replace(/@.*$/, "").replace(/[^\d]/g, ""));
         if (!targetPhone) {
           commandAllowed = false;
           reply = `⚠️ الاستخدام: .${def.name} @العضو أو .${def.name} رقم_الهاتف`;
@@ -1759,7 +1759,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
       const requestedDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
         ? ctx.mediaDurationSeconds
-        : (argsText.trim() ? Number(argsText.trim().split(/\\s+/)[0]) : null);
+        : (argsText.trim() ? Number(argsText.trim().split(/\s+/)[0]) : null);
       if (requestedDuration !== null) {
         const check = validateStickerDuration({
           durationSeconds: requestedDuration,
@@ -1785,7 +1785,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const maxAudio = getAudioStickerMaxDurationSeconds(ownerFlag);
       const requestedAudioDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
         ? ctx.mediaDurationSeconds
-        : (argsText.trim() ? Number(argsText.trim().split(/\\s+/)[0]) : null);
+        : (argsText.trim() ? Number(argsText.trim().split(/\s+/)[0]) : null);
       if (requestedAudioDuration !== null) {
         const check = validateAudioStickerDuration({
           durationSeconds: requestedAudioDuration,
