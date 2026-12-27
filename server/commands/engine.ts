@@ -1257,6 +1257,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         : `❌ لم أجد الأمر "${query}".`;
       break;
     }
+    case "ملخص_المنصة":
+    case "اكثر_الاوامر":
     case "فحص_النظام":
     case "تقرير_الامان":
     case "المشتركين":
@@ -1268,7 +1270,18 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "تنظيف_كاش":
     case "اذاعة": {
       chargeQuota = false;
-      if (def.name === "تنظيف_كاش") {
+      if (def.name === "ملخص_المنصة") {
+        const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
+        const activeUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 0").get() as { c: number }).c;
+        const vipUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }).c;
+        const bannedUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").get() as { c: number }).c;
+        reply = ["👑 *ملخص منصة ROSSI & HITLAR*", `👥 إجمالي الحسابات: ${totalUsers}`, `✅ حسابات غير محظورة: ${activeUsers}`, `💎 حسابات VIP: ${vipUsers}`, `🚫 حسابات محظورة: ${bannedUsers}`].join("\\n");
+      } else if (def.name === "اكثر_الاوامر") {
+        const rows = db.prepare("SELECT name, usage_count FROM command_registry WHERE usage_count > 0 ORDER BY usage_count DESC, name ASC LIMIT 5").all() as Array<{ name: string; usage_count: number }>;
+        reply = rows.length
+          ? "📊 *أكثر 5 أوامر استخدامًا:*\\n" + rows.map((row, index) => `${index + 1}. .${row.name} — ${row.usage_count} مرة`).join("\\n")
+          : "📊 لا توجد استخدامات مسجلة للأوامر حتى الآن.";
+      } else if (def.name === "تنظيف_كاش") {
         clearRateLimitBucketsForTest();
         reply = "🧹 تم تنظيف الذاكرة المؤقتة ومؤشرات الحماية بنجاح.";
       } else if (def.name === "حالة_التيليجرام") {
