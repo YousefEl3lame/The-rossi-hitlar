@@ -49,39 +49,59 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  const params = {
-    title: buttonTitle,
-    sections: [{ title: sectionTitle, rows }],
-  };
-  const content = {
-    viewOnceMessage: {
-      message: {
-        messageContextInfo: {
-          deviceListMetadata: {},
-          deviceListMetadataVersion: 2,
-        },
-        interactiveMessage: proto.Message.InteractiveMessage.create({
-          body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
-          footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
-          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-            buttons: [{
-              name: "single_select",
-              buttonParamsJson: JSON.stringify(params),
-            }],
-          }),
-        }),
-      },
-    },
-  };
+  // Prefer Baileys' supported listMessage payload. It produces the visible
+  // WhatsApp "اختيار القسم" button and returns listResponseMessage selections,
+  // which resolveSectionSelection already understands.
+  const listSections = [{
+    title: sectionTitle,
+    rows: rows.map((row) => ({
+      title: String(row.title || "").slice(0, 24),
+      description: String(row.description || "").slice(0, 72),
+      rowId: String(row.id || ""),
+    })),
+  }];
 
-  const generated = generateWAMessageFromContent(jid, content, {
-    userJid: sock.user?.id,
-    quoted,
-  });
-  if (!generated?.message) throw new Error("Baileys did not generate the interactive menu message.");
-  await sock.relayMessage(jid, generated.message, {
-    messageId: generated.key?.id,
-  });
+  try {
+    await sock.sendMessage(jid, {
+      text: bodyText,
+      footer: footerText,
+      title: BOT_NAME,
+      buttonText: buttonTitle,
+      sections: listSections,
+    }, { quoted });
+  } catch (listError) {
+    console.error("[ROSSI MENU] Legacy interactive list failed; trying native-flow fallback:", listError);
+    const params = {
+      title: buttonTitle,
+      sections: [{ title: sectionTitle, rows }],
+    };
+    const content = {
+      viewOnceMessage: {
+        message: {
+          messageContextInfo: {
+            deviceListMetadata: {},
+            deviceListMetadataVersion: 2,
+          },
+          interactiveMessage: proto.Message.InteractiveMessage.create({
+            body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
+            footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
+            nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+              buttons: [{
+                name: "single_select",
+                buttonParamsJson: JSON.stringify(params),
+              }],
+            }),
+          }),
+        },
+      },
+    };
+    const generated = generateWAMessageFromContent(jid, content, {
+      userJid: sock.user?.id,
+      quoted,
+    });
+    if (!generated?.message) throw new Error("Baileys could not generate either interactive menu format.");
+    await sock.relayMessage(jid, generated.message, { messageId: generated.key?.id });
+  }
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
