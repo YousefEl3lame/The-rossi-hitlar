@@ -519,7 +519,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
       const valid = claimTelegramOwnerByVerifiedPhone({
         telegramUserId: "777888999",
-        contactUserId: "777888999",
+        contactUserId: 777888999,
         phoneNumber: "01019379024",
         displayName: "يوسف بيه",
       });
