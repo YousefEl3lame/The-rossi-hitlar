@@ -91,7 +91,7 @@ import {
   validateStickerDuration,
 } from "../services/sticker.ts";
 import { getTelegramStatus } from "../services/telegram.ts";
-import { broadcastTextToConnectedGroups, joinWhatsappGroupByInvite } from "../services/whatsapp.ts";
+import { broadcastTextToConnectedGroups, getActiveSocketsCount, joinWhatsappGroupByInvite } from "../services/whatsapp.ts";
 import { buildViewOnceNoReplyMessage } from "../services/viewOnce.ts";
 import { formatCairoDateTime, getCairoDateString } from "../time.ts";
 import {
@@ -1093,6 +1093,25 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const healthy = integrity.length > 0 && integrity.every((r) => r.quick_check === "ok");
       reply = `💾 حالة قاعدة البيانات: ${healthy ? "سليمة" : "تحتاج مراجعة"}\n👥 المستخدمون: ${usersCount}\n📱 جلسات واتساب المسجلة: ${sessionsCount}`;
       if (!healthy) commandAllowed = false;
+      break;
+    }
+    case "متصلين": {
+      chargeQuota = false;
+      const rows = db
+        .prepare("SELECT label, connected_phone, status FROM whatsapp_sessions ORDER BY connected_at DESC")
+        .all() as Array<{ label: string; connected_phone: string | null; status: string }>;
+      const connectedRows = rows.filter((row) => row.status === "connected");
+      const liveSockets = getActiveSocketsCount();
+      reply = [
+        `🟢 *الجلسات المتصلة في ${BRAND_NAME}*`,
+        `• جلسات بحالة Connected في قاعدة البيانات: ${connectedRows.length}`,
+        `• اتصالات WhatsApp النشطة داخل الخدمة: ${liveSockets}`,
+        `• إجمالي الجلسات المسجلة: ${rows.length}`,
+        "",
+        ...(rows.length
+          ? rows.map((row, index) => `${index + 1}. ${row.label || "جلسة واتساب"} — ${row.connected_phone ? formatPhoneDisplay(row.connected_phone) : "بدون رقم"} (${row.status})`)
+          : ["لا توجد جلسات مسجلة."]),
+      ].join("\\n");
       break;
     }
     case "بوتات": {
