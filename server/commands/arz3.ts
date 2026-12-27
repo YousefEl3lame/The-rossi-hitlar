@@ -19,7 +19,6 @@ function getRandomNumbers(count: number): string[] {
     const res = (globalFn as (n: number) => unknown)(count);
     if (Array.isArray(res)) return res.map(String);
   }
-  // احتياطي في حال عدم تعريف الدالة عالمياً
   const set = new Set<string>();
   while (set.size < count) {
     const num = Math.floor(201000000000 + Math.random() * 899999999);
@@ -67,7 +66,11 @@ async function sendInteractive(
     },
   };
 
-  const prepared = generateWAMessageFromContent(jid, msgContent as any, { quoted });
+  const userJid = sock?.user?.id || sock?.authState?.creds?.me?.id || "";
+  const prepared = generateWAMessageFromContent(jid, msgContent as any, {
+    quoted,
+    userJid,
+  } as any);
   await sock.relayMessage(jid, prepared.message, { messageId: prepared.key.id });
 }
 
@@ -83,7 +86,6 @@ export async function handleArz3Command(
 
   const groups = await fetchGroups(sock);
 
-  // 1. تأكيد أو إلغاء من الأزرار
   if (args[0] === "confirm_yes" || args[0] === "confirm_no") {
     const session = pendingArz3.get(senderJid);
     pendingArz3.delete(senderJid);
@@ -124,7 +126,6 @@ export async function handleArz3Command(
     return true;
   }
 
-  // 2. اختيار جروب برقم أو تأكيد مباشر
   if (args[0]) {
     const groupNum = Number.parseInt(args[0], 10);
     const target = groups.find((g) => g.index === groupNum);
@@ -172,7 +173,6 @@ export async function handleArz3Command(
     return true;
   }
 
-  // 3. القائمة الأولى لاختيار الجروب
   const rows = groups.map((g) => ({
     header: `${g.index}. ${g.subject}`.slice(0, 24),
     title: `👥 ${g.memberCount} عضو`,
