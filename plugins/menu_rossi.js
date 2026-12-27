@@ -134,12 +134,33 @@ const handler = async (m, { conn, args, usedPrefix }) => {
         const sec = SECTIONS.find((s) => s.id === args[1]);
         if (!sec) return m.reply('❌ القسم غير موجود.');
 
-        const cmdsText = sec.commands.map((c) => `• ${c}`).join('\n');
+        // كل صف يرسل الأمر الحقيقي إلى معالج البوت عند اختياره.
+        // تحويل المسافات إلى underscore يحافظ على صيغة الأوامر المستخدمة في القائمة.
+        const commandRows = sec.commands.map((label) => {
+            const commandName = String(label).trim().replace(/^\\./, '').replace(/\\s+/g, '_');
+            return {
+                title: `.${commandName}`.slice(0, 24),
+                description: `تشغيل أمر ${commandName}`.slice(0, 72),
+                id: `${usedPrefix}${commandName}`,
+            };
+        });
+
+        // تقسيم الأوامر إلى مجموعات صغيرة لتوافق قوائم واتساب التفاعلية.
+        const commandSections = [];
+        for (let i = 0; i < commandRows.length; i += 10) {
+            commandSections.push({
+                title: commandRows.length > 10
+                    ? `${sec.title.slice(0, 18)} • ${Math.floor(i / 10) + 1}`
+                    : sec.title.slice(0, 24),
+                rows: commandRows.slice(i, i + 10),
+            });
+        }
+
         const body =
-            `*[ ❖ ${BOT_NAME} ❖ ]*\n\n` +
-            `❖ [ 📁 *${sec.title}* ]\n` +
-            `❖ *عدد الأوامر:* ${sec.commands.length}\n\n` +
-            `${cmdsText}`;
+            `*[ ❖ ${BOT_NAME} ❖ ]*\\n\\n` +
+            `❖ [ 📁 *${sec.title}* ]\\n` +
+            `❖ *عدد الأوامر:* ${sec.commands.length}\\n\\n` +
+            `👇 افتح «اختيار الأمر» واضغط على الأمر لتنفيذه مباشرة.`;
 
         return sendInteractive(conn, m.chat, {
             body,
@@ -147,21 +168,20 @@ const handler = async (m, { conn, args, usedPrefix }) => {
             imageUrl: BANNER_URL,
             quoted: m,
             buttons: [
-                ...(sec.id === 's15'
-                    ? [
-                          {
-                              name: 'quick_reply',
-                              params: { display_text: '⚡ تشغيل .ارزع', id: `${usedPrefix}ارزع` },
-                          },
-                      ]
-                    : []),
+                {
+                    name: 'single_select',
+                    params: {
+                        title: '⚡ اختر الأمر لتنفيذه',
+                        sections: commandSections,
+                    },
+                },
                 {
                     name: 'quick_reply',
                     params: { display_text: '↩️ رجوع للأقسام', id: `${usedPrefix}اوامر sections` },
                 },
                 {
-                    name: 'cta_url',
-                    params: { display_text: '📢 القناة', url: CHANNEL_URL, merchant_url: CHANNEL_URL },
+                    name: 'quick_reply',
+                    params: { display_text: '🏠 القائمة الرئيسية', id: `${usedPrefix}اوامر` },
                 },
             ],
         });
