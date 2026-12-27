@@ -1458,8 +1458,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const j = Math.floor(Math.random() * (i + 1));
         [items[i], items[j]] = [items[j], items[i]];
       }
-      reply = "🔀 *الترتيب العشوائي:*
-" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
+      reply = "🔀 *الترتيب العشوائي:*\\n" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
       break;
     }
     case "شعر":
