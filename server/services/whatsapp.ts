@@ -111,6 +111,7 @@ type CommandExecutor = (ctx: {
   userId: string;
   sessionId: string;
   text: string;
+  quotedText?: string;
   senderPhone: string;
   senderJid?: string;
   senderName?: string;
