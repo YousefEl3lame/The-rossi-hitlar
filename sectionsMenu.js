@@ -49,16 +49,19 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Use Baileys' supported list-message content shape so WhatsApp renders
-  // a native selectable list instead of a plain text fallback.
+  // Baileys v7 expects list content under the "list" property.
+  // The legacy top-level text/title/buttonText/sections shape can be
+  // serialized as a plain text message by newer Baileys versions.
   await sock.sendMessage(
     jid,
     {
-      text: bodyText,
-      footer: footerText,
-      title: buttonTitle,
-      buttonText: buttonTitle,
-      sections: [{ title: sectionTitle, rows }],
+      list: {
+        body: bodyText,
+        footer: footerText,
+        title: buttonTitle,
+        buttonText: buttonTitle,
+        sections: [{ title: sectionTitle, rows }],
+      },
     },
     { quoted }
   );
