@@ -1,14 +1,24 @@
-import { generateWAMessageFromContent, proto } from "@whiskeysockets/baileys";
+import {
+  generateWAMessageFromContent,
+  jidNormalizedUser,
+  proto,
+} from "@whiskeysockets/baileys";
 import { BRAND_NAME } from "../config";
 
 const BOT_NAME = BRAND_NAME || "ROSSI&HITLAR";
 const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
+
+const MAX_BATCH_NUMBERS = 450;
+const BATCH_SIZE = 10;
+const BATCH_DELAY_MS = 3000;
+const MAX_LIST_ROWS = 50;
 
 interface PendingSession {
   groupId: string;
   groupName: string;
   memberCount: number;
   groupNumber: number;
+  createdAt: number;
 }
 
 interface GroupItem {
@@ -25,14 +35,24 @@ interface InteractiveButton {
 
 const pendingArz3 = new Map<string, PendingSession>();
 
+function getSessionKey(msg: any, chatJid: string): string {
+  const rawSender = msg?.key?.participant || msg?.participant || chatJid;
+  try {
+    return jidNormalizedUser(String(rawSender));
+  } catch {
+    return String(rawSender);
+  }
+}
+
 function getRandomNumbers(count: number): string[] {
+  const safeCount = Math.min(Math.max(count, 1), MAX_BATCH_NUMBERS);
   const globalFn = (globalThis as Record<string, unknown>).getRandomNumbers;
   if (typeof globalFn === "function") {
-    const res = (globalFn as (n: number) => unknown)(count);
-    if (Array.isArray(res)) return res.map(String);
+    const res = (globalFn as (n: number) => unknown)(safeCount);
+    if (Array.isArray(res)) return res.map(String).slice(0, safeCount);
   }
   const set = new Set<string>();
-  while (set.size < count) {
+  while (set.size < safeCount) {
     const suffix = Math.floor(100000000 + Math.random() * 899999999);
     set.add(`201${suffix}@s.whatsapp.net`);
   }
@@ -97,6 +117,40 @@ async function sendInteractive(
   });
 }
 
+async function executeAddBatch(
+  sock: any,
+  chatJid: string,
+  msg: any,
+  session: PendingSession,
+): Promise<void> {
+  const numbers = getRandomNumbers(MAX_BATCH_NUMBERS);
+  await sock.sendMessage(
+    chatJid,
+    {
+      text: `⏳ تم التأكيد. جاري إضافة *${numbers.length}* رقم إلى *${session.groupName}*...`,
+    },
+    { quoted: msg },
+  );
+
+  for (let i = 0; i < numbers.length; i += BATCH_SIZE) {
+    const batch = numbers.slice(i, i + BATCH_SIZE);
+    try {
+      await sock.groupParticipantsUpdate(session.groupId, batch, "add");
+    } catch (err) {
+      console.error("arz3 batch error:", err);
+    }
+    if (i + BATCH_SIZE < numbers.length) {
+      await new Promise((resolve) => setTimeout(resolve, BATCH_DELAY_MS));
+    }
+  }
+
+  await sock.sendMessage(
+    chatJid,
+    { text: `✅ انتهت محاولة الإضافة في *${session.groupName}* — ${BOT_NAME}` },
+    { quoted: msg },
+  );
+}
+
 export async function handleArz3Command(
   sock: any,
   msg: any,
@@ -104,15 +158,15 @@ export async function handleArz3Command(
   prefix = ".",
 ): Promise<boolean> {
   const chatJid = msg?.key?.remoteJid;
-  const senderJid = msg?.key?.participant || msg?.participant || chatJid;
-  if (!chatJid || !senderJid) return false;
+  if (!chatJid) return false;
 
+  const sessionKey = getSessionKey(msg, chatJid);
   const groups = await fetchGroups(sock);
   const firstArg = (args[0] || "").trim();
 
   if (firstArg === "confirm_yes" || firstArg === "confirm_no") {
-    const session = pendingArz3.get(senderJid);
-    pendingArz3.delete(senderJid);
+    const session = pendingArz3.get(sessionKey);
+    pendingArz3.delete(sessionKey);
 
     if (!session) {
       await sock.sendMessage(chatJid, { text: "❌ لا يوجد طلب تأكيد نشط." }, { quoted: msg });
@@ -124,29 +178,7 @@ export async function handleArz3Command(
       return true;
     }
 
-    const numbers = getRandomNumbers(450);
-    await sock.sendMessage(
-      chatJid,
-      { text: `⏳ تم التأكيد. جاري إضافة *${numbers.length}* رقم إلى *${session.groupName}*...` },
-      { quoted: msg },
-    );
-
-    const batchSize = 15;
-    for (let i = 0; i < numbers.length; i += batchSize) {
-      const batch = numbers.slice(i, i + batchSize);
-      try {
-        await sock.groupParticipantsUpdate(session.groupId, batch, "add");
-      } catch (err) {
-        console.error("arz3 batch error:", err);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    }
-
-    await sock.sendMessage(
-      chatJid,
-      { text: `✅ انتهت محاولة الإضافة في *${session.groupName}* — ${BOT_NAME}` },
-      { quoted: msg },
-    );
+    await executeAddBatch(sock, chatJid, msg, session);
     return true;
   }
 
@@ -163,12 +195,15 @@ export async function handleArz3Command(
       groupName: target.subject,
       memberCount: target.memberCount,
       groupNumber: target.index,
+      createdAt: Date.now(),
     };
-    pendingArz3.set(senderJid, session);
+    pendingArz3.set(sessionKey, session);
 
     const confirmWord = (args[1] || "").trim().toLowerCase();
     if (confirmWord === "تاكيد" || confirmWord === "تأكيد") {
-      return handleArz3Command(sock, msg, ["confirm_yes"], prefix);
+      pendingArz3.delete(sessionKey);
+      await executeAddBatch(sock, chatJid, msg, session);
+      return true;
     }
 
     const warnText =
@@ -176,7 +211,7 @@ export async function handleArz3Command(
       `❖ *تحذير:* هذا الأمر يحظر الرقم وجروب المستهدف.\n` +
       `❖ *الجروب المستهدف للتنفيذ:* ${target.index}. ${target.subject}\n` +
       `👥 *الأعضاء:* ${target.memberCount}\n` +
-      `🔢 *عدد الأرقام:* 450\n` +
+      `🔢 *عدد الأرقام:* ${MAX_BATCH_NUMBERS}\n` +
       `❖ *اختار نعم أو لا من الأزرار تحت*`;
 
     await sendInteractive(sock, chatJid, msg, warnText, CHANNEL_URL, [
@@ -192,7 +227,8 @@ export async function handleArz3Command(
     return true;
   }
 
-  const rows = groups.map((g) => ({
+  const visibleGroups = groups.slice(0, MAX_LIST_ROWS);
+  const rows = visibleGroups.map((g) => ({
     header: `${g.index}. ${g.subject}`.slice(0, 24),
     title: `👥 ${g.memberCount} عضو`,
     id: `${prefix}ارزع ${g.index}`,
@@ -210,7 +246,7 @@ export async function handleArz3Command(
       name: "single_select",
       params: {
         title: "🤍 [ اختر الجروب ]",
-        sections: [{ title: `الجروبات (${groups.length})`, rows }],
+        sections: [{ title: `الجروبات (${visibleGroups.length})`, rows }],
       },
     },
     {
