@@ -17,7 +17,7 @@ function getLiveSections() {
   }
   return [...grouped.entries()].map(([category, commands], index) => ({
     number: index + 1,
-    title: category,
+    title: String(category).replace(/^\\s*\\d+\\.\\s*/, "").trim(),
     commands,
     rowId: `${PREFIX}sec_${index + 1}`,
   }));
@@ -78,17 +78,12 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
     CHANNEL_URL,
   ].join("\n");
 
-  const artwork = getArtworkBuffer();
-
   // 1. إرسال الكارت الرئيسي (مع محاولة أزرار nativeFlow بدون زر المطور)
   try {
     await sock.sendMessage(
       jid,
       {
         interactiveMessage: {
-          header: artwork
-            ? { hasMediaAttachment: true, imageMessage: await sock.prepareWAMessageMedia ? undefined : undefined }
-            : undefined,
           body: { text: introText },
           footer: { text: BOT_NAME },
           nativeFlowMessage: {
@@ -112,11 +107,7 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
       { quoted }
     );
   } catch {
-    if (artwork) {
-      await sock.sendMessage(jid, { image: artwork, caption: introText }, { quoted });
-    } else {
-      await sock.sendMessage(jid, { text: introText }, { quoted });
-    }
+    await sock.sendMessage(jid, { text: introText }, { quoted });
   }
 
   // 2. تقسيم الأقسام إلى قوائم (كل قائمة بحد أقصى 10 صفوف)
@@ -211,20 +202,31 @@ export function extractSelectedRowId(msg) {
   return null;
 }
 
-export function resolveSectionReply(msg, body = "") {
+export function resolveSectionSelection(msg, body = "") {
   const rowId = extractSelectedRowId(msg);
-  const liveSections = getLiveSections();
-  const rowMatch = String(rowId || "").match(/^\.sec_(\d+)$/);
-  if (rowMatch) {
-    const section = liveSections.find((item) => item.number === Number(rowMatch[1]));
-    return section ? formatSection(section) : null;
+  const selected = String(rowId || "").trim();
+
+  if (selected === ".sections_list" || selected === ".اوامر") {
+    return { type: "home" };
   }
 
-  const trimmed = body.trim();
-  const match = trimmed.match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
-  if (match) {
-    const section = liveSections.find((item) => item.number === Number(match[1]));
-    return section ? formatSection(section) : null;
+  const sectionMatch = selected.match(/^\.sec_(\d+)$/);
+  if (sectionMatch) {
+    return { type: "section", sectionNumber: Number(sectionMatch[1]) };
+  }
+
+  const commandMatch = selected.match(/^\.run_(.+)$/);
+  if (commandMatch) {
+    try {
+      return { type: "command", commandName: decodeURIComponent(commandMatch[1]) };
+    } catch {
+      return null;
+    }
+  }
+
+  const typedSection = String(body || "").trim().match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
+  if (typedSection) {
+    return { type: "section", sectionNumber: Number(typedSection[1]) };
   }
   return null;
 }
