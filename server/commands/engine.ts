@@ -1130,7 +1130,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "ℹ️ هذه الأوامر تستخدم جلسات ROSSI الحالية ولا تنشئ جلسة واتساب ثانية.",
         "⏳ بقية وحدات MAGI التي تعتمد على Kernel أو APIs غير موجودة لم يتم تفعيلها.",
         "🔒 أوامر المالك محمية بصلاحية OWNER."
-      ].join("\\n");
+      ].join("\n");
       break;
     }
     case "سيرفر": {
