@@ -1388,7 +1388,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (!choice) {
         chargeQuota = false;
         commandAllowed = false;
-        reply = "✊✋✌️ لعبة حجر ورقة مقص\\nالاستخدام: .حجرة_ورقة_مقص حجر | ورقة | مقص";
+        reply = "✊✋✌️ لعبة حجر ورقة مقص\nالاستخدام: .حجرة_ورقة_مقص حجر | ورقة | مقص";
         break;
       }
       const botChoice = (["rock", "paper", "scissors"] as const)[Math.floor(Math.random() * 3)];
@@ -1404,7 +1404,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "",
         resultLabel,
         `🏆 نقاطك: ${totalPoints} (+${pointsEarned})`,
-      ].join("\\n");
+      ].join("\n");
       break;
     }
     case "فزورة":
