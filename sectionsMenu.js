@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
-import { normalizeMessageContent } from "@whiskeysockets/baileys";
+import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -49,22 +49,39 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Baileys v7 expects list content under the "list" property.
-  // The legacy top-level text/title/buttonText/sections shape can be
-  // serialized as a plain text message by newer Baileys versions.
-  await sock.sendMessage(
-    jid,
-    {
-      list: {
-        body: bodyText,
-        footer: footerText,
-        title: buttonTitle,
-        buttonText: buttonTitle,
-        sections: [{ title: sectionTitle, rows }],
+  const params = {
+    title: buttonTitle,
+    sections: [{ title: sectionTitle, rows }],
+  };
+  const content = {
+    viewOnceMessage: {
+      message: {
+        messageContextInfo: {
+          deviceListMetadata: {},
+          deviceListMetadataVersion: 2,
+        },
+        interactiveMessage: proto.Message.InteractiveMessage.create({
+          body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
+          footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
+          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+            buttons: [{
+              name: "single_select",
+              buttonParamsJson: JSON.stringify(params),
+            }],
+          }),
+        }),
       },
     },
-    { quoted }
-  );
+  };
+
+  const generated = generateWAMessageFromContent(jid, content, {
+    userJid: sock.user?.id,
+    quoted,
+  });
+  if (!generated?.message) throw new Error("Baileys did not generate the interactive menu message.");
+  await sock.relayMessage(jid, generated.message, {
+    messageId: generated.key?.id,
+  });
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
