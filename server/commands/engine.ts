@@ -1258,6 +1258,38 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         : `❌ لم أجد الأمر "${query}".`;
       break;
     }
+    case "اضافه": {
+      chargeQuota = false;
+      const parts = argsText.split(/\s+/).filter(Boolean);
+      const requestedPath = (parts[0] || "").replace(/\\/g, "/");
+      const commandName = parts.slice(1).join(" ").trim();
+      const codeText = String(ctx.quotedText || "").trim();
+      const validPath = /^plugins\/[A-Za-z0-9_-]+(?:\.js)?$/.test(requestedPath);
+      const validName = /^[A-Za-z0-9_\u0600-\u06FF-]{2,40}$/.test(commandName);
+      if (!validPath || !validName) {
+        commandAllowed = false;
+        reply = "📝 الاستخدام: رد على رسالة الكود ثم اكتب .اضافه plugins/menu_rossi.js اسم_الأمر";
+      } else if (!codeText) {
+        commandAllowed = false;
+        reply = "⚠️ لازم ترد على رسالة نصية فيها الكود أولاً، ثم تكتب الأمر والمسار واسم الأمر.";
+      } else if (codeText.length > 20000) {
+        commandAllowed = false;
+        reply = "⚠️ حجم الكود أكبر من الحد المسموح (20 ألف حرف).";
+      } else {
+        db.exec("CREATE TABLE IF NOT EXISTS command_drafts (id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL, target_path TEXT NOT NULL, command_name TEXT NOT NULL, code_text TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)");
+        const draftId = crypto.randomUUID();
+        db.prepare("INSERT INTO command_drafts (id, owner_user_id, target_path, command_name, code_text, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .run(draftId, user.id, requestedPath, commandName, codeText, "pending", nowMs);
+        reply = [
+          "✅ تم حفظ الإضافة كمسودة للمراجعة.",
+          `📁 المسار المطلوب: ${requestedPath}`,
+          `🏷️ اسم الأمر: .${commandName}`,
+          `🆔 رقم المسودة: ${draftId.slice(0, 8)}`,
+          "⏳ الحالة: معلّقة — لم يتم إنشاء ملف أو تشغيل الكود أو تفعيل الأمر.",
+        ].join("\n");
+      }
+      break;
+    }
     case "ملخص_المنصة":
     case "اكثر_الاوامر":
     case "فحص_النظام":
