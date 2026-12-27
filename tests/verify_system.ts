@@ -121,6 +121,21 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
+    '1c. Owner platform summary commands are registered and executable',
+    async () => {
+      for (const command of ['.ملخص_المنصة', '.اكثر_الاوامر']) {
+        const def = resolveCommandDefinition(command.slice(1));
+        assert.ok(def);
+        assert.equal(def?.requiresOwner, true);
+        const result = await executeBotCommand({ userId: 'own_1', text: command, channel: 'web', skipRateWindow: true });
+        assert.equal(result.handled, true);
+        assert.equal(result.allowed, true);
+        assert.equal(result.commandName, command.slice(1));
+        assert.ok(result.reply.length > 0);
+      }
+    },
+  ],
+  [
     '1b. New entertainment commands resolve and validate user input',
     async () => {
       for (const [command, expected] of [['.مزاج', /مود|طاقة|دماغ/], ['.قرار', /أيوه|لأ/]] as const) {
