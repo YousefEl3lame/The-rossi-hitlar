@@ -136,6 +136,26 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
+    '1d. Owner .اضافه stores quoted code as a pending inert draft',
+    async () => {
+      const def = resolveCommandDefinition('اضافه');
+      assert.ok(def);
+      assert.equal(def?.requiresOwner, true);
+      const result = await executeBotCommand({ userId: 'own_1', text: '.اضافه plugins/menu_rossi.js menu_rossi', quotedText: 'export default function menuRossi() { return "ok"; }', channel: 'web', skipRateWindow: true });
+      assert.equal(result.handled, true);
+      assert.equal(result.allowed, true);
+      assert.match(result.reply, /مسودة للمراجعة/);
+      assert.match(result.reply, /لم يتم إنشاء ملف أو تشغيل الكود/);
+      const draft = getDb().prepare('SELECT target_path, command_name, status, code_text FROM command_drafts ORDER BY created_at DESC LIMIT 1').get() as { target_path: string; command_name: string; status: string; code_text: string };
+      assert.equal(draft.target_path, 'plugins/menu_rossi.js');
+      assert.equal(draft.command_name, 'menu_rossi');
+      assert.equal(draft.status, 'pending');
+      assert.match(draft.code_text, /export default/);
+      const invalid = await executeBotCommand({ userId: 'own_1', text: '.اضافه ../server/engine.ts x', quotedText: 'code', channel: 'web', skipRateWindow: true });
+      assert.equal(invalid.allowed, false);
+    },
+  ],
+  [
     '1b. New entertainment commands resolve and validate user input',
     async () => {
       for (const [command, expected] of [['.مزاج', /مود|طاقة|دماغ/], ['.قرار', /أيوه|لأ/]] as const) {
