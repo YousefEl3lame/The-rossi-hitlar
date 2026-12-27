@@ -1,5 +1,5 @@
 import { generateWAMessageFromContent, proto } from "@whiskeysockets/baileys";
-import { BRAND_NAME } from "../config.ts";
+import { BRAND_NAME } from "../config";
 
 const BOT_NAME = BRAND_NAME || "ROSSI&HITLAR";
 const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
@@ -9,6 +9,18 @@ interface PendingSession {
   groupName: string;
   memberCount: number;
   groupNumber: number;
+}
+
+interface GroupItem {
+  index: number;
+  id: string;
+  subject: string;
+  memberCount: number;
+}
+
+interface InteractiveButton {
+  name: string;
+  params: Record<string, unknown>;
 }
 
 const pendingArz3 = new Map<string, PendingSession>();
@@ -27,12 +39,13 @@ function getRandomNumbers(count: number): string[] {
   return [...set];
 }
 
-async function fetchGroups(sock: any) {
+async function fetchGroups(sock: any): Promise<GroupItem[]> {
+  if (typeof sock?.groupFetchAllParticipating !== "function") return [];
   const groupsData = await sock.groupFetchAllParticipating();
-  return Object.entries(groupsData).map(([id, group]: [string, any], index) => ({
+  return Object.entries(groupsData || {}).map(([id, group]: [string, any], index) => ({
     index: index + 1,
     id,
-    subject: group?.subject || "بدون اسم",
+    subject: String(group?.subject || "بدون اسم"),
     memberCount: Array.isArray(group?.participants) ? group.participants.length : 0,
   }));
 }
@@ -43,41 +56,45 @@ async function sendInteractive(
   quoted: any,
   body: string,
   footer: string,
-  buttons: Array<{ name: string; params: Record<string, unknown> }>,
-) {
-  const msgContent = {
+  buttons: InteractiveButton[],
+): Promise<void> {
+  const interactiveMessage = proto.Message.InteractiveMessage.create({
+    body: proto.Message.InteractiveMessage.Body.create({ text: body }),
+    footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
+    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+      buttons: buttons.map((b) => ({
+        name: b.name,
+        buttonParamsJson: JSON.stringify(b.params),
+      })),
+    }),
+  });
+
+  const msgContent: Record<string, unknown> = {
     viewOnceMessage: {
       message: {
         messageContextInfo: {
           deviceListMetadata: {},
           deviceListMetadataVersion: 2,
         },
-        interactiveMessage: proto.Message.InteractiveMessage.create({
-          body: proto.Message.InteractiveMessage.Body.create({ text: body }),
-          footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
-          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-            buttons: buttons.map((b) => ({
-              name: b.name,
-              buttonParamsJson: JSON.stringify(b.params),
-            })),
-          }),
-        }),
+        interactiveMessage,
       },
     },
   };
 
-  const userJid = sock?.user?.id || sock?.authState?.creds?.me?.id || "";
+  const userJid = String(sock?.user?.id || sock?.authState?.creds?.me?.id || "");
   const prepared = generateWAMessageFromContent(jid, msgContent as any, {
     quoted,
     userJid,
   } as any);
 
-  if (!prepared?.message || !prepared.key?.id) {
+  if (!prepared?.message) {
     await sock.sendMessage(jid, { text: `${body}\n\n${footer}` }, { quoted });
     return;
   }
 
-  await sock.relayMessage(jid, prepared.message, { messageId: prepared.key.id });
+  await sock.relayMessage(jid, prepared.message, {
+    messageId: prepared.key?.id || undefined,
+  });
 }
 
 export async function handleArz3Command(
@@ -86,13 +103,14 @@ export async function handleArz3Command(
   args: string[],
   prefix = ".",
 ): Promise<boolean> {
-  const chatJid = msg.key?.remoteJid;
-  const senderJid = msg.key?.participant || msg.participant || chatJid;
+  const chatJid = msg?.key?.remoteJid;
+  const senderJid = msg?.key?.participant || msg?.participant || chatJid;
   if (!chatJid || !senderJid) return false;
 
   const groups = await fetchGroups(sock);
+  const firstArg = (args[0] || "").trim();
 
-  if (args[0] === "confirm_yes" || args[0] === "confirm_no") {
+  if (firstArg === "confirm_yes" || firstArg === "confirm_no") {
     const session = pendingArz3.get(senderJid);
     pendingArz3.delete(senderJid);
 
@@ -101,7 +119,7 @@ export async function handleArz3Command(
       return true;
     }
 
-    if (args[0] === "confirm_no") {
+    if (firstArg === "confirm_no") {
       await sock.sendMessage(chatJid, { text: "❌ تم إلغاء العملية." }, { quoted: msg });
       return true;
     }
@@ -121,7 +139,7 @@ export async function handleArz3Command(
       } catch (err) {
         console.error("arz3 batch error:", err);
       }
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
     await sock.sendMessage(
@@ -132,31 +150,26 @@ export async function handleArz3Command(
     return true;
   }
 
-  if (args[0]) {
-    const groupNum = Number.parseInt(args[0], 10);
+  if (firstArg) {
+    const groupNum = Number.parseInt(firstArg, 10);
     const target = groups.find((g) => g.index === groupNum);
     if (!target) {
       await sock.sendMessage(chatJid, { text: "❌ رقم الجروب غير صحيح." }, { quoted: msg });
       return true;
     }
 
-    const confirmWord = (args[1] || "").toLowerCase();
-    if (confirmWord === "تاكيد" || confirmWord === "تأكيد") {
-      pendingArz3.set(senderJid, {
-        groupId: target.id,
-        groupName: target.subject,
-        memberCount: target.memberCount,
-        groupNumber: target.index,
-      });
-      return handleArz3Command(sock, msg, ["confirm_yes"], prefix);
-    }
-
-    pendingArz3.set(senderJid, {
+    const session: PendingSession = {
       groupId: target.id,
       groupName: target.subject,
       memberCount: target.memberCount,
       groupNumber: target.index,
-    });
+    };
+    pendingArz3.set(senderJid, session);
+
+    const confirmWord = (args[1] || "").trim().toLowerCase();
+    if (confirmWord === "تاكيد" || confirmWord === "تأكيد") {
+      return handleArz3Command(sock, msg, ["confirm_yes"], prefix);
+    }
 
     const warnText =
       `*[ ❖ ${BOT_NAME} ❖ ]*\n\n` +
