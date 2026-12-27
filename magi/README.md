@@ -1,12 +1,30 @@
 # ROSSI & HITLAR — MAGI / Owner modules
 
-This folder is a staged import from the upstream Rei Ayanami bot, with the visible bot branding changed to **𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹** and the official WhatsApp channel link set to:
+تم استيراد ملفات MAGI مع توحيد الهوية إلى **𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹** واستخدام رابط القناة الرسمي:
 https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
 
-## Important integration status
+## حالة الدمج مع محرك ROSSI
 
-These files are **not activated by the current bot runtime** yet. The current repository uses its own command engine and WhatsApp service, while these modules expect the upstream MAGI kernel/context contract. The upstream dispatcher also imports `units/toggles/welcome.js` and `units/toggles/antidelete.js`, which are not part of this import.
+المشروع الحالي يستخدم محرك الأوامر الموجود في `server/commands/engine.ts` وخدمة واتساب في `server/services/whatsapp.ts`. لذلك لم يتم تشغيل MAGI كـKernel منفصل، ولم تتم إضافة جلسة واتساب ثانية.
 
-Do not assume that copying these files makes their commands available. An adapter and compatibility work are still required before enabling them in the live bot.
+الأوامر التالية لها تنفيذ أصلي بالفعل داخل محرك ROSSI، ويمكن استدعاء بعضها أيضًا بأسماء MAGI الإنجليزية:
 
-The upstream `owner` modules that directly execute arbitrary JavaScript or shell commands (`eval.js`, `shell.js`, and `myscript.js`) were intentionally not copied.
+| الوظيفة | أمر ROSSI | اسم MAGI / alias |
+|---|---|---|
+| حالة السيرفر | `.سيرفر` | `.server`, `.dashboard` |
+| البحث عن أمر | `.كشف_امر <اسم>` | `.findcmd`, `.locatecmd` |
+| الانضمام لمجموعة من الجلسة الحالية | `.انضم <رابط>` | `.join`, `.joingroup` |
+| عرض جلسات واتساب | `.بوتات` | `.bots`, `.sessions_status` |
+| إرسال رسالة للمجموعات المتصلة | `.اذاعة_جروبات <رسالة>` | `.broadcastgroups`, `.bcgc` |
+
+اكتب `.دليل_المالك` أو `.ownerhelp` لعرض الدليل من واتساب. الأمر موجود في قسم المالك ومحمِي بصلاحية OWNER في محرك الأوامر الحالي.
+
+## وحدات لم يتم تفعيلها
+
+بقية ملفات `units/owner` ما زالت ملفات مصدر مستوردة وليست وحدات عاملة في البوت. بعض الوحدات تعتمد على واجهات MAGI غير الموجودة هنا مثل `ctx.kernel` وعمليات إدارة الوحدات والـsub-bots وربط أحداث الرسائل. لا يجوز تشغيلها مباشرة أو الادعاء بأنها أصبحت أوامر فعالة قبل إعادة كتابة توافقية واختبارها.
+
+لم يتم تفعيل وحدات تعديل الملفات أو البث التلقائي أو إدارة القنوات التي لا تملك تنفيذًا مكافئًا وآمنًا في المحرك الحالي. كما تم استبعاد `eval.js` و`shell.js` و`myscript.js` لأنها تنفذ JavaScript أو أوامر نظام مباشرة على الخادم.
+
+## الاختبار والنشر
+
+هذه التغييرات محفوظة على فرع `add-magi-owner-modules` فقط. لم يتم دمجها في `main` أو نشرها على الاستضافة. لم يتم تشغيل اختبارات TypeScript أو اختبارات النظام أو build من بيئة تنفيذ المشروع هنا؛ لذلك يلزم نجاح CI قبل اعتمادها أو نشرها.
