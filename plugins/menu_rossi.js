@@ -157,9 +157,9 @@ const handler = async (m, { conn, args, usedPrefix }) => {
         }
 
         const body =
-            `*[ ❖ ${BOT_NAME} ❖ ]*\\n\\n` +
-            `❖ [ 📁 *${sec.title}* ]\\n` +
-            `❖ *عدد الأوامر:* ${sec.commands.length}\\n\\n` +
+            `*[ ❖ ${BOT_NAME} ❖ ]*\n\n` +
+            `❖ [ 📁 *${sec.title}* ]\n` +
+            `❖ *عدد الأوامر:* ${sec.commands.length}\n\n` +
             `👇 افتح «اختيار الأمر» واضغط على الأمر لتنفيذه مباشرة.`;
 
         return sendInteractive(conn, m.chat, {
