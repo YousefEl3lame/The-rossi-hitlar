@@ -187,6 +187,25 @@ const RIDDLES: Array<[string, string]> = [
   ["ما هو الشيء الذي له أسنان ولا يعض؟", "المشط"],
 ];
 
+type PendingQuiz = {
+  question: string;
+  options: string[];
+  correct: number;
+  explanation: string;
+  createdAt: number;
+};
+
+const PENDING_QUIZZES = new Map<string, PendingQuiz>();
+
+const QUIZ_QUESTIONS: PendingQuiz[] = [
+  { question: "ما هو أكبر كوكب في المجموعة الشمسية؟", options: ["زحل", "المريخ", "المشتري", "نبتون"], correct: 2, explanation: "المشتري هو أكبر كواكب المجموعة الشمسية.", createdAt: 0 },
+  { question: "ما عاصمة اليابان؟", options: ["كيوتو", "أوساكا", "طوكيو", "هيروشيما"], correct: 2, explanation: "طوكيو هي عاصمة اليابان.", createdAt: 0 },
+  { question: "ما الرمز الكيميائي للذهب؟", options: ["Ag", "Au", "Fe", "Cu"], correct: 1, explanation: "Au هو الرمز الكيميائي للذهب.", createdAt: 0 },
+  { question: "كم عدد لاعبي فريق كرة القدم داخل الملعب؟", options: ["9", "10", "11", "12"], correct: 2, explanation: "الفريق الواحد يلعب بـ 11 لاعباً داخل الملعب.", createdAt: 0 },
+  { question: "من هو صاحب مذكرة الموت في أنمي Death Note؟", options: ["L", "Ryuk", "Light Yagami", "Near"], correct: 2, explanation: "لايت ياجامي هو من عثر على مذكرة الموت واستخدمها.", createdAt: 0 },
+  { question: "كم عدد ألوان قوس قزح الأساسية؟", options: ["5", "6", "7", "8"], correct: 2, explanation: "الألوان المتعارف عليها لقوس قزح سبعة.", createdAt: 0 },
+];
+
 const GROUP_RAID_OWNER_NUMBERS = new Set(["201140554100", "201123785198"]);
 const GROUP_RAID_DAILY_LIMIT_USER = 1;
 const GROUP_RAID_DAILY_LIMIT_OWNER = 500;
@@ -1419,6 +1438,49 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "",
         resultLabel,
         `🏆 نقاطك: ${totalPoints} (+${pointsEarned})`,
+      ].join("\n");
+      break;
+    }
+    case "كويز":
+    case "سؤال_ثقافي": {
+      const pending = PENDING_QUIZZES.get(user.id);
+      const answerNumber = Number(argsText.trim());
+      if (argsText.trim()) {
+        if (!pending || nowMs - pending.createdAt > 5 * 60 * 1000) {
+          PENDING_QUIZZES.delete(user.id);
+          chargeQuota = false;
+          commandAllowed = false;
+          reply = "⏳ مفيش سؤال كويز نشط ليك. اكتب .كويز عشان تبدأ سؤال جديد.";
+          break;
+        }
+        if (!Number.isInteger(answerNumber) || answerNumber < 1 || answerNumber > pending.options.length) {
+          chargeQuota = false;
+          commandAllowed = false;
+          reply = "⚠️ اختار رقم من 1 إلى 4. مثال: .كويز 2";
+          break;
+        }
+        const isCorrect = answerNumber - 1 === pending.correct;
+        const total = addGameScore(user.id, isCorrect ? 5 : 0, isCorrect);
+        PENDING_QUIZZES.delete(user.id);
+        reply = [
+          isCorrect ? "🎉 إجابة صحيحة! +5 نقاط" : "❌ إجابة غير صحيحة.",
+          `✅ الإجابة: ${pending.options[pending.correct]}`,
+          `💡 ${pending.explanation}`,
+          `🏆 مجموع نقاطك: ${total}`,
+          "اكتب .كويز لسؤال جديد.",
+        ].join("\n");
+        break;
+      }
+      const nowQuestion = QUIZ_QUESTIONS[Math.floor(Math.random() * QUIZ_QUESTIONS.length)];
+      PENDING_QUIZZES.set(user.id, { ...nowQuestion, createdAt: nowMs });
+      reply = [
+        "🧠 *ROSSI QUIZ — سؤال جديد*",
+        nowQuestion.question,
+        ...nowQuestion.options.map((option, index) => `${index + 1}. ${option}`),
+        "",
+        "⏳ معاك 5 دقايق للإجابة.",
+        "📩 ابعت رقم الإجابة: .كويز 1",
+        "🏆 الإجابة الصحيحة = 5 نقاط.",
       ].join("\n");
       break;
     }
