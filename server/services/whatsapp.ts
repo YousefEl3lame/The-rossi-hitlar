@@ -1724,6 +1724,13 @@ export async function startWhatsappSocket(
             userId: sessionNow.user_id,
             sessionId: sessionNow.id,
             text,
+            quotedText: (() => {
+              const quoted = extractReplyContext(msg.message)?.quotedMessage as Record<string, any> | null | undefined;
+              if (!quoted) return undefined;
+              const content = normalizeMessageContent(quoted as any) as Record<string, any> | null;
+              const source = content || quoted;
+              return String(source.conversation || source.extendedTextMessage?.text || source.imageMessage?.caption || source.videoMessage?.caption || source.documentMessage?.caption || "").slice(0, 20001) || undefined;
+            })(),
             senderPhone,
             senderJid,
             senderName: msg.pushName || undefined,
