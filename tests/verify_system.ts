@@ -121,6 +121,24 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
+    '1b. New entertainment commands resolve and validate user input',
+    async () => {
+      for (const [command, expected] of [['.مزاج', /مود|طاقة|دماغ/], ['.قرار', /أيوه|لأ/]] as const) {
+        const result = await executeBotCommand({ userId: 'usr_a', text: command, channel: 'whatsapp', skipRateWindow: true });
+        assert.equal(result.handled, true);
+        assert.equal(result.allowed, true);
+        assert.match(result.reply, expected);
+      }
+      const choose = await executeBotCommand({ userId: 'usr_a', text: '.اختار شاي | قهوة | عصير', channel: 'whatsapp', skipRateWindow: true });
+      assert.match(choose.reply, /شاي|قهوة|عصير/);
+      const shuffle = await executeBotCommand({ userId: 'usr_a', text: '.رتب_عشوائي أحمد | علي | محمود', channel: 'whatsapp', skipRateWindow: true });
+      assert.match(shuffle.reply, /أحمد|علي|محمود/);
+      const invalid = await executeBotCommand({ userId: 'usr_a', text: '.اختار شاي', channel: 'whatsapp', skipRateWindow: true });
+      assert.equal(invalid.allowed, false);
+      assert.match(invalid.reply, /الاستخدام/);
+    },
+  ],
+  [
     '2. All 15 command menus show only their own section with no duplicate command names',
     async () => {
       const seenAcrossSections = new Map<string, number>();
