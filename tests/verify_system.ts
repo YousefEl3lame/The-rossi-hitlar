@@ -103,6 +103,24 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
+    '1a. Arabic status aliases .حاله and .حالة resolve to the live status command',
+    async () => {
+      for (const text of ['.حاله', '.حالة']) {
+        const result = await executeBotCommand({
+          userId: 'own_1',
+          text,
+          channel: 'whatsapp',
+          skipRateWindow: true,
+        });
+        assert.equal(result.handled, true);
+        assert.equal(result.allowed, true);
+        assert.equal(result.commandName, 'status');
+        assert.match(result.reply, /فحص الاتصال/);
+        assert.match(result.reply, /مدة تشغيل الخدمة/);
+      }
+    },
+  ],
+  [
     '2. All 15 command menus show only their own section with no duplicate command names',
     async () => {
       const seenAcrossSections = new Map<string, number>();
