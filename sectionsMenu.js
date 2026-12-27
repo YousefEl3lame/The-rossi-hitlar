@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
-import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
+import { normalizeMessageContent } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -43,37 +43,19 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  const interactiveMessage = proto.Message.InteractiveMessage.create({
-    body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
-    footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
-    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-      buttons: [{
-        name: "single_select",
-        buttonParamsJson: JSON.stringify({
-          title: buttonTitle,
-          sections: [{ title: sectionTitle, rows }],
-        }),
-      }],
-    }),
-  });
-
-  const generated = generateWAMessageFromContent(
+  // Use Baileys' supported list-message content shape so WhatsApp renders
+  // a native selectable list instead of a plain text fallback.
+  await sock.sendMessage(
     jid,
     {
-      viewOnceMessage: {
-        message: {
-          messageContextInfo: {
-            deviceListMetadata: {},
-            deviceListMetadataVersion: 2,
-          },
-          interactiveMessage,
-        },
-      },
+      text: bodyText,
+      footer: footerText,
+      title: buttonTitle,
+      buttonText: buttonTitle,
+      sections: [{ title: sectionTitle, rows }],
     },
-    { userJid: sock.user?.id, quoted }
+    { quoted }
   );
-
-  await sock.relayMessage(jid, generated.message, { messageId: generated.key.id });
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
