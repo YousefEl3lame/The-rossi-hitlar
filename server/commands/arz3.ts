@@ -21,8 +21,8 @@ function getRandomNumbers(count: number): string[] {
   }
   const set = new Set<string>();
   while (set.size < count) {
-    const num = Math.floor(201000000000 + Math.random() * 899999999);
-    set.add(`${num}@s.whatsapp.net`);
+    const suffix = Math.floor(100000000 + Math.random() * 899999999);
+    set.add(`201${suffix}@s.whatsapp.net`);
   }
   return [...set];
 }
@@ -71,6 +71,12 @@ async function sendInteractive(
     quoted,
     userJid,
   } as any);
+
+  if (!prepared?.message || !prepared.key?.id) {
+    await sock.sendMessage(jid, { text: `${body}\n\n${footer}` }, { quoted });
+    return;
+  }
+
   await sock.relayMessage(jid, prepared.message, { messageId: prepared.key.id });
 }
 
