@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
+import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -41,25 +42,38 @@ function formatSection(section) {
   ].join("\n");
 }
 
-function buildInteractiveListPayload(bodyText, footerText, buttonTitle, sectionTitle, rows, extraButtons = []) {
-  return {
-    interactiveMessage: {
-      body: { text: bodyText },
-      footer: { text: footerText },
-      nativeFlowMessage: {
-        buttons: [
-          {
-            name: "single_select",
-            buttonParamsJson: JSON.stringify({
-              title: buttonTitle,
-              sections: [{ title: sectionTitle, rows }],
-            }),
+async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
+  const interactiveMessage = proto.Message.InteractiveMessage.create({
+    body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
+    footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
+    nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+      buttons: [{
+        name: "single_select",
+        buttonParamsJson: JSON.stringify({
+          title: buttonTitle,
+          sections: [{ title: sectionTitle, rows }],
+        }),
+      }],
+    }),
+  });
+
+  const generated = generateWAMessageFromContent(
+    jid,
+    {
+      viewOnceMessage: {
+        message: {
+          messageContextInfo: {
+            deviceListMetadata: {},
+            deviceListMetadataVersion: 2,
           },
-          ...extraButtons,
-        ],
+          interactiveMessage,
+        },
       },
     },
-  };
+    { userJid: sock.user?.id, quoted }
+  );
+
+  await sock.relayMessage(jid, generated.message, { messageId: generated.key.id });
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
@@ -72,45 +86,14 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
     `👑 *قائمة أوامر ${BOT_NAME}*`,
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
     "",
-    "👇 اضغط على «الأقسام» أو «اختيار القسم» لعرض أوامر القسم مباشرة.",
+    "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
     "",
     "📢 القناة الرسمية:",
     CHANNEL_URL,
-  ].join("\n");
+  ].join("\\n");
 
-  // 1. إرسال الكارت الرئيسي (مع محاولة أزرار nativeFlow بدون زر المطور)
-  try {
-    await sock.sendMessage(
-      jid,
-      {
-        interactiveMessage: {
-          body: { text: introText },
-          footer: { text: BOT_NAME },
-          nativeFlowMessage: {
-            buttons: [
-              {
-                name: "quick_reply",
-                buttonParamsJson: JSON.stringify({ display_text: "📂 الأقسام", id: `${PREFIX}sections_list` }),
-              },
-              {
-                name: "quick_reply",
-                buttonParamsJson: JSON.stringify({ display_text: "⚙️ تنصيب البوت", id: `${PREFIX}تنصيب` }),
-              },
-              {
-                name: "cta_url",
-                buttonParamsJson: JSON.stringify({ display_text: "📢 القناة", url: CHANNEL_URL }),
-              },
-            ],
-          },
-        },
-      },
-      { quoted }
-    );
-  } catch {
-    await sock.sendMessage(jid, { text: introText }, { quoted });
-  }
+  await sock.sendMessage(jid, { text: introText }, { quoted });
 
-  // 2. تقسيم الأقسام إلى قوائم (كل قائمة بحد أقصى 10 صفوف)
   const pages = [];
   for (let offset = 0; offset < liveSections.length; offset += MAX_ROWS_PER_LIST) {
     pages.push(liveSections.slice(offset, offset + MAX_ROWS_PER_LIST));
@@ -124,29 +107,16 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
       id: section.rowId,
     }));
 
-    const listTitle = `👑 أقسام ${BOT_NAME} — القائمة ${pageIndex + 1} من ${pages.length}`;
-
-    try {
-      await sock.sendMessage(
-        jid,
-        buildInteractiveListPayload(
-          listTitle,
-          BOT_NAME,
-          "اختيار القسم",
-          "الأقسام المتاحة",
-          rows
-        ),
-        { quoted }
-      );
-    } catch {
-      // Fallback نصي واضح لو الحساب/النسخة لا تدعم القوائم التفاعلية
-      const textFallback = [
-        `*${listTitle}*`,
-        ...pages[pageIndex].map((s) => `${s.number}. ${s.title} (${s.commands.length} أمر)`),
-        `اكتب *.اوامر <رقم>* لعرض القسم.`,
-      ].join("\n");
-      await sock.sendMessage(jid, { text: textFallback }, { quoted });
-    }
+    await sendNativeFlowList(
+      sock,
+      jid,
+      quoted,
+      `👑 أقسام ${BOT_NAME} — القائمة ${pageIndex + 1} من ${pages.length}`,
+      BOT_NAME,
+      "اختيار القسم",
+      "الأقسام المتاحة",
+      rows
+    );
   }
 }
 
@@ -155,42 +125,44 @@ export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber) 
   const section = liveSections.find((item) => item.number === Number(sectionNumber));
   if (!section) return false;
 
-  const rows = section.commands.slice(0, 25).map((cmd) => ({
-    title: `.${cmd.name}`.slice(0, 24),
-    description: String(cmd.description || "تشغيل الأمر").slice(0, 72),
-    id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
-  }));
+  const commandPages = [];
+  for (let offset = 0; offset < section.commands.length; offset += MAX_ROWS_PER_LIST - 1) {
+    commandPages.push(section.commands.slice(offset, offset + MAX_ROWS_PER_LIST - 1));
+  }
 
-  try {
-    await sock.sendMessage(
+  for (let pageIndex = 0; pageIndex < commandPages.length; pageIndex += 1) {
+    const rows = commandPages[pageIndex].map((cmd) => ({
+      title: `.${cmd.name}`.slice(0, 24),
+      description: String(cmd.description || "تشغيل الأمر").slice(0, 72),
+      id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
+    }));
+    rows.push({
+      title: "🏠 الرئيسية",
+      description: "العودة إلى قائمة الأقسام",
+      id: `${PREFIX}اوامر`,
+    });
+
+    await sendNativeFlowList(
+      sock,
       jid,
-      buildInteractiveListPayload(
-        `📁 *${section.number}. ${section.title}* (${section.commands.length} أمر)`,
-        BOT_NAME,
-        "اختيار الأمر",
-        section.title.slice(0, 24),
-        rows,
-        [
-          {
-            name: "quick_reply",
-            buttonParamsJson: JSON.stringify({ display_text: "🏠 الرئيسية", id: `${PREFIX}اوامر` }),
-          },
-        ]
-      ),
-      { quoted }
+      quoted,
+      `📁 ${section.number}. ${section.title} — الأوامر ${pageIndex + 1} من ${commandPages.length}`,
+      BOT_NAME,
+      "اختيار الأمر",
+      section.title.slice(0, 24),
+      rows
     );
-  } catch {
-    await sock.sendMessage(jid, { text: formatSection(section) }, { quoted });
   }
   return true;
 }
 
 export function extractSelectedRowId(msg) {
-  const listId = msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId;
+  const normalized = normalizeMessageContent(msg.message) || msg.message || {};
+  const listId = normalized.listResponseMessage?.singleSelectReply?.selectedRowId;
   if (listId) return listId;
 
   const paramsJson =
-    msg.message?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
+    normalized.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
   if (paramsJson) {
     try {
       const parsed = JSON.parse(paramsJson);
