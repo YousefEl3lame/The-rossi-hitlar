@@ -1,0 +1,207 @@
+import { generateWAMessageFromContent, proto } from "@whiskeysockets/baileys";
+import { BRAND_NAME } from "../config.ts";
+
+const BOT_NAME = BRAND_NAME || "ROSSI&HITLAR";
+const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
+
+interface PendingSession {
+  groupId: string;
+  groupName: string;
+  memberCount: number;
+  groupNumber: number;
+}
+
+const pendingArz3 = new Map<string, PendingSession>();
+
+function getRandomNumbers(count: number): string[] {
+  const globalFn = (globalThis as Record<string, unknown>).getRandomNumbers;
+  if (typeof globalFn === "function") {
+    const res = (globalFn as (n: number) => unknown)(count);
+    if (Array.isArray(res)) return res.map(String);
+  }
+  // احتياطي في حال عدم تعريف الدالة عالمياً
+  const set = new Set<string>();
+  while (set.size < count) {
+    const num = Math.floor(201000000000 + Math.random() * 899999999);
+    set.add(`${num}@s.whatsapp.net`);
+  }
+  return [...set];
+}
+
+async function fetchGroups(sock: any) {
+  const groupsData = await sock.groupFetchAllParticipating();
+  return Object.entries(groupsData).map(([id, group]: [string, any], index) => ({
+    index: index + 1,
+    id,
+    subject: group?.subject || "بدون اسم",
+    memberCount: Array.isArray(group?.participants) ? group.participants.length : 0,
+  }));
+}
+
+async function sendInteractive(
+  sock: any,
+  jid: string,
+  quoted: any,
+  body: string,
+  footer: string,
+  buttons: Array<{ name: string; params: Record<string, unknown> }>,
+) {
+  const msgContent = {
+    viewOnceMessage: {
+      message: {
+        messageContextInfo: {
+          deviceListMetadata: {},
+          deviceListMetadataVersion: 2,
+        },
+        interactiveMessage: proto.Message.InteractiveMessage.create({
+          body: proto.Message.InteractiveMessage.Body.create({ text: body }),
+          footer: proto.Message.InteractiveMessage.Footer.create({ text: footer }),
+          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+            buttons: buttons.map((b) => ({
+              name: b.name,
+              buttonParamsJson: JSON.stringify(b.params),
+            })),
+          }),
+        }),
+      },
+    },
+  };
+
+  const prepared = generateWAMessageFromContent(jid, msgContent as any, { quoted });
+  await sock.relayMessage(jid, prepared.message, { messageId: prepared.key.id });
+}
+
+export async function handleArz3Command(
+  sock: any,
+  msg: any,
+  args: string[],
+  prefix = ".",
+): Promise<boolean> {
+  const chatJid = msg.key?.remoteJid;
+  const senderJid = msg.key?.participant || msg.participant || chatJid;
+  if (!chatJid || !senderJid) return false;
+
+  const groups = await fetchGroups(sock);
+
+  // 1. تأكيد أو إلغاء من الأزرار
+  if (args[0] === "confirm_yes" || args[0] === "confirm_no") {
+    const session = pendingArz3.get(senderJid);
+    pendingArz3.delete(senderJid);
+
+    if (!session) {
+      await sock.sendMessage(chatJid, { text: "❌ لا يوجد طلب تأكيد نشط." }, { quoted: msg });
+      return true;
+    }
+
+    if (args[0] === "confirm_no") {
+      await sock.sendMessage(chatJid, { text: "❌ تم إلغاء العملية." }, { quoted: msg });
+      return true;
+    }
+
+    const numbers = getRandomNumbers(450);
+    await sock.sendMessage(
+      chatJid,
+      { text: `⏳ تم التأكيد. جاري إضافة *${numbers.length}* رقم إلى *${session.groupName}*...` },
+      { quoted: msg },
+    );
+
+    const batchSize = 15;
+    for (let i = 0; i < numbers.length; i += batchSize) {
+      const batch = numbers.slice(i, i + batchSize);
+      try {
+        await sock.groupParticipantsUpdate(session.groupId, batch, "add");
+      } catch (err) {
+        console.error("arz3 batch error:", err);
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+
+    await sock.sendMessage(
+      chatJid,
+      { text: `✅ انتهت محاولة الإضافة في *${session.groupName}* — ${BOT_NAME}` },
+      { quoted: msg },
+    );
+    return true;
+  }
+
+  // 2. اختيار جروب برقم أو تأكيد مباشر
+  if (args[0]) {
+    const groupNum = Number.parseInt(args[0], 10);
+    const target = groups.find((g) => g.index === groupNum);
+    if (!target) {
+      await sock.sendMessage(chatJid, { text: "❌ رقم الجروب غير صحيح." }, { quoted: msg });
+      return true;
+    }
+
+    const confirmWord = (args[1] || "").toLowerCase();
+    if (confirmWord === "تاكيد" || confirmWord === "تأكيد") {
+      pendingArz3.set(senderJid, {
+        groupId: target.id,
+        groupName: target.subject,
+        memberCount: target.memberCount,
+        groupNumber: target.index,
+      });
+      return handleArz3Command(sock, msg, ["confirm_yes"], prefix);
+    }
+
+    pendingArz3.set(senderJid, {
+      groupId: target.id,
+      groupName: target.subject,
+      memberCount: target.memberCount,
+      groupNumber: target.index,
+    });
+
+    const warnText =
+      `*[ ❖ ${BOT_NAME} ❖ ]*\n\n` +
+      `❖ *تحذير:* هذا الأمر يحظر الرقم وجروب المستهدف.\n` +
+      `❖ *الجروب المستهدف للتنفيذ:* ${target.index}. ${target.subject}\n` +
+      `👥 *الأعضاء:* ${target.memberCount}\n` +
+      `🔢 *عدد الأرقام:* 450\n` +
+      `❖ *اختار نعم أو لا من الأزرار تحت*`;
+
+    await sendInteractive(sock, chatJid, msg, warnText, CHANNEL_URL, [
+      {
+        name: "quick_reply",
+        params: { display_text: "⚠️ [ نعم تأكيد ]", id: `${prefix}ارزع confirm_yes` },
+      },
+      {
+        name: "quick_reply",
+        params: { display_text: "❌ [ لا ]", id: `${prefix}ارزع confirm_no` },
+      },
+    ]);
+    return true;
+  }
+
+  // 3. القائمة الأولى لاختيار الجروب
+  const rows = groups.map((g) => ({
+    header: `${g.index}. ${g.subject}`.slice(0, 24),
+    title: `👥 ${g.memberCount} عضو`,
+    id: `${prefix}ارزع ${g.index}`,
+  }));
+
+  const introText =
+    `*[ ❖ ${BOT_NAME} ❖ ]*\n\n` +
+    `❖ *اختار الجروب المستهدف*\n` +
+    `❖ *العدد [ ${groups.length} ]*\n` +
+    `⚠️ *تحذير:* هذا الأمر يحظر الرقم وجروب المستهدف.\n` +
+    `❖ *افتح القائمة واختار جروب*`;
+
+  await sendInteractive(sock, chatJid, msg, introText, BOT_NAME, [
+    {
+      name: "single_select",
+      params: {
+        title: "🤍 [ اختر الجروب ]",
+        sections: [{ title: `الجروبات (${groups.length})`, rows }],
+      },
+    },
+    {
+      name: "cta_url",
+      params: {
+        display_text: "📢 القناة",
+        url: CHANNEL_URL,
+        merchant_url: CHANNEL_URL,
+      },
+    },
+  ]);
+  return true;
+}
