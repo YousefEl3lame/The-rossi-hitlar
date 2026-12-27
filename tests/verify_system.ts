@@ -505,14 +505,14 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
       const spoof = claimTelegramOwnerByVerifiedPhone({
         telegramUserId: "777888999",
-        contactUserId: "111222333",
+        contactUserId: 111222333,
         phoneNumber: "+201019379024",
       });
       assert.equal(spoof.ok, false);
 
       const wrongPhone = claimTelegramOwnerByVerifiedPhone({
         telegramUserId: "777888999",
-        contactUserId: "777888999",
+        contactUserId: 777888999,
         phoneNumber: "+201123785198",
       });
       assert.equal(wrongPhone.ok, false);
@@ -528,7 +528,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
       const validSecondPhone = claimTelegramOwnerByVerifiedPhone({
         telegramUserId: "555666777",
-        contactUserId: "555666777",
+        contactUserId: 555666777,
         phoneNumber: "01093685358",
         displayName: "اونر تيليجرام 2",
       });
@@ -538,7 +538,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
       const takeoverAttempt = claimTelegramOwnerByVerifiedPhone({
         telegramUserId: "444333222",
-        contactUserId: "444333222",
+        contactUserId: 444333222,
         phoneNumber: "+201093685358",
       });
       assert.equal(takeoverAttempt.ok, false);
