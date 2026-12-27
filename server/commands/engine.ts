@@ -105,6 +105,7 @@ export interface CommandContext {
   userId: string;
   sessionId?: string | null;
   text: string;
+  quotedText?: string;
   senderPhone?: string;
   senderJid?: string;
   senderName?: string;
