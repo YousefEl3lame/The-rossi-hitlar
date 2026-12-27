@@ -137,7 +137,7 @@ const handler = async (m, { conn, args, usedPrefix }) => {
         // كل صف يرسل الأمر الحقيقي إلى معالج البوت عند اختياره.
         // تحويل المسافات إلى underscore يحافظ على صيغة الأوامر المستخدمة في القائمة.
         const commandRows = sec.commands.map((label) => {
-            const commandName = String(label).trim().replace(/^\\./, '').replace(/\\s+/g, '_');
+            const commandName = String(label).trim().replace(/^\./, '').replace(/\s+/g, '_');
             return {
                 title: `.${commandName}`.slice(0, 24),
                 description: `تشغيل أمر ${commandName}`.slice(0, 72),
