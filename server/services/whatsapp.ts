@@ -49,7 +49,7 @@ import {
   writeSystemLog,
 } from '../db.ts';
 import { buildWelcomeSuccessMessage } from '../messages.ts';
-import { resolveSectionReply, sendSectionsMenu } from '../../sectionsMenu.js';
+import { resolveSectionSelection, sendSectionCommandsCard, sendSectionsMenu } from '../../sectionsMenu.js';
 import {
   dispatchUserExternalMessage,
   notifyOwnerAboutPayment,
@@ -1403,14 +1403,23 @@ export async function startWhatsappSocket(
           .get(sessionId) as WhatsappSessionRow | undefined;
         if (!sessionNow || sessionNow.status !== 'connected') continue;
 
-        const text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
+        let text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
-        // Handle WhatsApp section-list selections before normal command dispatch.
-        const selectedSectionReply = resolveSectionReply(msg, text);
-        if (selectedSectionReply) {
-          await sock.sendMessage(remoteJid, { text: selectedSectionReply }, { quoted: msg });
+        // Route native WhatsApp list selections into the same command executor used by typed commands.
+        const menuSelection = resolveSectionSelection(msg, text);
+        if (menuSelection?.type === 'home') {
+          // @ts-expect-error sectionsMenu.js accepts the optional fourth display-name argument at runtime.
+          await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
+        }
+        if (menuSelection?.type === 'section') {
+          const sent = await sendSectionCommandsCard(sock, remoteJid, msg, menuSelection.sectionNumber);
+          await reactToMessage(sock, remoteJid, msg.key, sent ? '✅' : '❌');
+          continue;
+        }
+        if (menuSelection?.type === 'command') {
+          text = '.' + menuSelection.commandName;
         }
         const unwrapped = unwrapMessageContent(msg.message as unknown as Record<string, unknown>);
         const hasImage = Boolean((unwrapped as { imageMessage?: unknown } | null)?.imageMessage);
