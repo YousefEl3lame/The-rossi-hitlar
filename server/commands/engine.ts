@@ -419,8 +419,8 @@ function normalizeCommandForSimilarity(value: string): string {
   return String(value || "")
     .normalize("NFKC")
     .toLowerCase()
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, "")
-    .replace(/[\\s_.-]+/g, "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\s_.-]+/g, "")
     .trim();
 }
 
