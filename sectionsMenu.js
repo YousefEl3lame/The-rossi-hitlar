@@ -59,19 +59,20 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   }));
 
   try {
-    await sock.sendMessage(
+    // Baileys v7 ListOptions uses top-level body/footer/title/buttonText/sections.
+    // A nested "list" object is not a valid AnyMessageContent payload.
+    const sent = await sock.sendMessage(
       jid,
       {
-        list: {
-          title: buttonTitle,
-          description: bodyText,
-          footerText,
-          buttonText: buttonTitle,
-          sections: [{ title: sectionTitle, rows: listRows }],
-        },
+        body: bodyText,
+        title: buttonTitle,
+        footer: footerText,
+        buttonText,
+        sections: [{ title: sectionTitle, rows: listRows }],
       },
       { quoted }
     );
+    if (!sent?.key?.id) throw new Error("WhatsApp did not return a message key for the interactive list.");
     console.info("[ROSSI MENU] Interactive list sent.", {
       jid,
       sectionTitle,
