@@ -497,26 +497,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       return {
         handled: true,
         allowed: false,
-        commandName: "تطير  const def = resolveCommandDefinition(token);
-  if (!def) {
-    const suggestion = suggestClosestCommand(token);
-    return {
-      handled: true,
-      allowed: false,
-      commandName: token,
-      costType: "none",
-      reply: suggestion
-        ? [
-            `❌ الأمر ".${token}" غير صحيح.`,
-            "",
-            `💡 هل تقصد الأمر ".${suggestion.name}"؟`,
-            `📊 نسبة التشابه: ${suggestion.similarity}%`,
-            "",
-            `اكتب .${suggestion.name} لاستخدامه، أو اكتب .menu لعرض جميع الأوامر.`,
-          ].join("\\n")
-        : `❓ الأمر ".${token}" غير معروف.\\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
-    };
-  });
+        commandName: "تطير-جروبات",
+        costType: "none",
+        reply: `تم استنفاد الحد اليومي (${quota.current}/${quota.limit}). سيتم التجديد غداً تلقائياً.`,
+        quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
+      };
+    }
+
+    const inviteCode = extractGroupInviteCode(argsText);
     if (!inviteCode) {
       return {
         handled: true,
@@ -566,12 +554,22 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
   const def = resolveCommandDefinition(token);
   if (!def) {
+    const suggestion = suggestClosestCommand(token);
     return {
       handled: true,
       allowed: false,
       commandName: token,
       costType: "none",
-      reply: `❓ الأمر ".${token}" غير معروف.\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
+      reply: suggestion
+        ? [
+            `❌ الأمر ".${token}" غير صحيح.`,
+            "",
+            `💡 هل تقصد الأمر ".${suggestion.name}"؟`,
+            `📊 نسبة التشابه: ${suggestion.similarity}%`,
+            "",
+            `اكتب .${suggestion.name} لاستخدامه، أو اكتب .menu لعرض جميع الأوامر.`,
+          ].join("\\n")
+        : `❓ الأمر ".${token}" غير معروف.\\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
     };
   }
 
