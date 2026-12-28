@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
-import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
+import { normalizeMessageContent } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -49,65 +49,48 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Use WhatsApp's native-flow single-select as the primary format.
-  // The legacy listMessage API can resolve without throwing while WhatsApp
-  // silently renders only the page text (no visible selection button).
-  const params = {
-    title: buttonTitle,
-    sections: [{
-      title: sectionTitle,
-      rows: rows.map((row) => ({
-        header: String(row.header || ""),
-        title: String(row.title || "").slice(0, 24),
-        description: String(row.description || "").slice(0, 72),
-        id: String(row.id || ""),
-      })),
-    }],
-  };
-
-  const content = {
-    viewOnceMessage: {
-      message: {
-        messageContextInfo: {
-          deviceListMetadata: {},
-          deviceListMetadataVersion: 2,
-        },
-        interactiveMessage: proto.Message.InteractiveMessage.create({
-          body: proto.Message.InteractiveMessage.Body.create({ text: bodyText }),
-          footer: proto.Message.InteractiveMessage.Footer.create({ text: footerText }),
-          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-            buttons: [{
-              name: "single_select",
-              buttonParamsJson: JSON.stringify(params),
-            }],
-          }),
-        }),
-      },
-    },
-  };
+  // Use Baileys' supported list payload instead of manually relaying a
+  // native-flow proto. Manual relay can leave only the preceding image/caption
+  // visible on clients that reject or do not render that interactive payload.
+  const listRows = rows.map((row) => ({
+    rowId: String(row.id || row.rowId || ""),
+    title: String(row.title || "").slice(0, 24),
+    description: String(row.description || "").slice(0, 72),
+  }));
 
   try {
-    const generated = generateWAMessageFromContent(jid, content, {
-      userJid: sock.user?.id,
-      quoted,
-    });
-    if (!generated?.message || !generated?.key?.id) {
-      throw new Error("Baileys did not generate a valid native-flow message.");
-    }
-    await sock.relayMessage(jid, generated.message, { messageId: generated.key.id });
-    console.info("[ROSSI MENU] Native-flow single-select menu relayed.", {
+    await sock.sendMessage(
+      jid,
+      {
+        list: {
+          title: buttonTitle,
+          description: bodyText,
+          footerText,
+          buttonText: buttonTitle,
+          sections: [{ title: sectionTitle, rows: listRows }],
+        },
+      },
+      { quoted }
+    );
+    console.info("[ROSSI MENU] Interactive list sent.", {
       jid,
       sectionTitle,
-      rowCount: rows.length,
+      rowCount: listRows.length,
     });
   } catch (error) {
-    console.error("[ROSSI MENU] Native-flow menu send failed.", {
+    console.error("[ROSSI MENU] Interactive list send failed; using text fallback.", {
       jid,
       sectionTitle,
-      rowCount: rows.length,
+      rowCount: listRows.length,
       error: error instanceof Error ? error.stack || error.message : String(error),
     });
-    throw error;
+    const fallbackText = [
+      bodyText,
+      "",
+      "القائمة التفاعلية غير متاحة في هذا الاتصال. استخدم الاختيارات النصية التالية:",
+      ...listRows.map((row) => `• ${row.title} — ${row.rowId}`),
+    ].join("\\n");
+    await sock.sendMessage(jid, { text: fallbackText }, { quoted });
   }
 }
 
