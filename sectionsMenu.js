@@ -145,50 +145,77 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
   }
 }
 
-export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber) {
+export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber, requestedPage = 1) {
   const liveSections = getLiveSections();
   const section = liveSections.find((item) => item.number === Number(sectionNumber));
   if (!section) return false;
 
-  const artwork = getArtworkBuffer();
-  if (artwork) {
-    const sectionCaption = [
-      `👑 *${BOT_NAME}*`,
-      `📁 *${section.number}. ${section.title}*`,
-      `📦 عدد الأوامر: ${section.commands.length}`,
-      "👇 اختر الأمر من القائمة لتشغيله مباشرة.",
-    ].join("\n");
-    await sock.sendMessage(jid, { image: artwork, caption: sectionCaption }, { quoted });
-  }
+  // Send only one page per selection. WhatsApp native-flow supports at most
+  // 10 quick replies, so reserve three rows for Previous / Home / Next.
+  const COMMANDS_PER_PAGE = 7;
+  const totalPages = Math.max(1, Math.ceil(section.commands.length / COMMANDS_PER_PAGE));
+  const pageNumber = Math.min(totalPages, Math.max(1, Number(requestedPage) || 1));
+  const start = (pageNumber - 1) * COMMANDS_PER_PAGE;
+  const pageCommands = section.commands.slice(start, start + COMMANDS_PER_PAGE);
 
-  const commandPages = [];
-  for (let offset = 0; offset < section.commands.length; offset += MAX_ROWS_PER_LIST - 1) {
-    commandPages.push(section.commands.slice(offset, offset + MAX_ROWS_PER_LIST - 1));
-  }
+  const rows = pageCommands.map((cmd) => ({
+    title: `.${cmd.name}`.slice(0, 24),
+    description: String(cmd.description || "تشغيل الأمر").slice(0, 72),
+    id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
+  }));
 
-  for (let pageIndex = 0; pageIndex < commandPages.length; pageIndex += 1) {
-    const rows = commandPages[pageIndex].map((cmd) => ({
-      title: `.${cmd.name}`.slice(0, 24),
-      description: String(cmd.description || "تشغيل الأمر").slice(0, 72),
-      id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
-    }));
+  if (pageNumber > 1) {
     rows.push({
-      title: "🏠 الرئيسية",
-      description: "العودة إلى قائمة الأقسام",
-      id: `${PREFIX}اوامر`,
+      title: "⬅️ السابق",
+      description: "عرض الصفحة السابقة",
+      id: `${PREFIX}secpage_${section.number}_${pageNumber - 1}`,
     });
-
-    await sendNativeFlowList(
-      sock,
-      jid,
-      quoted,
-      `📁 ${section.number}. ${section.title} — الأوامر ${pageIndex + 1} من ${commandPages.length}`,
-      BOT_NAME,
-      "اختيار الأمر",
-      section.title.slice(0, 24),
-      rows
-    );
   }
+  rows.push({
+    title: "🏠 الرئيسية",
+    description: "العودة إلى قائمة الأقسام",
+    id: `${PREFIX}اوامر`,
+  });
+  if (pageNumber < totalPages) {
+    rows.push({
+      title: "التالي ➡️",
+      description: "عرض الصفحة التالية",
+      id: `${PREFIX}secpage_${section.number}_${pageNumber + 1}`,
+    });
+  }
+
+  const sectionCaption = [
+    `👑 *${BOT_NAME}*`,
+    `📁 *${section.number}. ${section.title}*`,
+    `📦 عدد الأوامر: ${section.commands.length}`,
+    `📄 الصفحة ${pageNumber} من ${totalPages}`,
+    "👇 اختر الأمر أو تنقّل بين الصفحات.",
+  ].join("\n");
+
+  const bodyText = [
+    `📁 ${section.number}. ${section.title}`,
+    `الأوامر ${pageNumber} من ${totalPages}`,
+  ].join("\n");
+
+  // Keep the section artwork on the first page only; navigation sends one
+  // compact interactive card and never floods the chat with every page.
+  if (pageNumber === 1) {
+    const artwork = getArtworkBuffer();
+    if (artwork) {
+      await sock.sendMessage(jid, { image: artwork, caption: sectionCaption }, { quoted });
+    }
+  }
+
+  await sendNativeFlowList(
+    sock,
+    jid,
+    quoted,
+    bodyText,
+    BOT_NAME,
+    "اختيار الأمر",
+    section.title.slice(0, 24),
+    rows
+  );
   return true;
 }
 
