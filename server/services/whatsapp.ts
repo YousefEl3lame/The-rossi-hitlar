@@ -888,7 +888,7 @@ function extractAudioStickerMediaTarget(msg: {
   return null;
 }
 
-export async function startWhatsappSocket(
+async function startWhatsappSocketInternal(
   sessionId: string,
   override?: { linkMethod?: LinkMethod; pairingPhone?: string | null },
   pairingDelivery?: { socket: WASocket; chatJid: string },
@@ -3004,6 +3004,31 @@ export async function startWhatsappSocket(
       sessionId,
       error: errMsg,
     });
+  }
+}
+
+// Coalesce every concurrent start request for the same WhatsApp session.
+// Without this guard, overlapping restore/watchdog/API calls can create two live
+// Baileys sockets, each registering its own messages.upsert handler and replying
+// to the same menu selection.
+const startingWhatsappSockets = new Map<string, Promise<void>>();
+
+export async function startWhatsappSocket(
+  sessionId: string,
+  override?: { linkMethod?: LinkMethod; pairingPhone?: string | null },
+  pairingDelivery?: { socket: WASocket; chatJid: string },
+): Promise<void> {
+  const inFlight = startingWhatsappSockets.get(sessionId);
+  if (inFlight) return inFlight;
+
+  const task = startWhatsappSocketInternal(sessionId, override, pairingDelivery);
+  startingWhatsappSockets.set(sessionId, task);
+  try {
+    await task;
+  } finally {
+    if (startingWhatsappSockets.get(sessionId) === task) {
+      startingWhatsappSockets.delete(sessionId);
+    }
   }
 }
 
