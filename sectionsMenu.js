@@ -296,6 +296,15 @@ export function resolveSectionSelection(msg, body = "") {
     return { type: "section", sectionNumber: Number(sectionMatch[1]) };
   }
 
+  const sectionPageMatch = selected.match(/^\.secpage_(\d+)_(\d+)$/);
+  if (sectionPageMatch) {
+    return {
+      type: "section_page",
+      sectionNumber: Number(sectionPageMatch[1]),
+      pageNumber: Number(sectionPageMatch[2]),
+    };
+  }
+
   const commandMatch = selected.match(/^\.run_(.+)$/);
   if (commandMatch) {
     try {
