@@ -196,24 +196,39 @@ export function extractSelectedRowId(msg) {
   const seen = new Set();
   const queue = roots.map((value) => ({ value, depth: 0 }));
 
+  const parseParams = (raw) => {
+    if (typeof raw !== "string" || !raw.trim()) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      for (const key of ["id", "selected_id", "selectedId", "selectedRowId", "row_id", "button_id", "buttonId"]) {
+        if (typeof parsed?.[key] === "string" && parsed[key].trim()) return parsed[key].trim();
+      }
+    } catch {
+      // Some clients return a non-JSON response payload.
+    }
+    return "";
+  };
+
   while (queue.length) {
     const { value, depth } = queue.shift();
-    if (!value || typeof value !== "object" || seen.has(value) || depth > 10) continue;
+    if (!value || typeof value !== "object" || seen.has(value) || depth > 14) continue;
     seen.add(value);
 
-    const listId = value.listResponseMessage?.singleSelectReply?.selectedRowId;
-    if (typeof listId === "string" && listId.trim()) return listId.trim();
-
-    const paramsJson = value.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
-    if (typeof paramsJson === "string" && paramsJson.trim()) {
-      try {
-        const parsed = JSON.parse(paramsJson);
-        const selectedId = parsed?.id ?? parsed?.selected_id ?? parsed?.selectedId ??
-          parsed?.selectedRowId ?? parsed?.row_id ?? parsed?.button_id;
-        if (typeof selectedId === "string" && selectedId.trim()) return selectedId.trim();
-      } catch {
-        // Continue through nested WhatsApp message wrappers.
-      }
+    const directCandidates = [
+      value.listResponseMessage?.singleSelectReply?.selectedRowId,
+      value.buttonsResponseMessage?.selectedButtonId,
+      value.templateButtonReplyMessage?.selectedId,
+      value.interactiveResponseMessage?.nativeFlowResponseMessage?.name,
+      value.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson
+        ? parseParams(value.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson)
+        : "",
+      value.nativeFlowResponseMessage?.name,
+      value.nativeFlowResponseMessage?.paramsJson
+        ? parseParams(value.nativeFlowResponseMessage.paramsJson)
+        : "",
+    ];
+    for (const candidate of directCandidates) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
     }
 
     for (const [key, child] of Object.entries(value)) {
@@ -221,7 +236,7 @@ export function extractSelectedRowId(msg) {
         queue.push({ value: child, depth: depth + 1 });
       } else if (
         typeof child === "string" &&
-        ["selectedButtonId", "selectedRowId", "buttonId", "rowId"].includes(key) &&
+        ["selectedButtonId", "selectedRowId", "buttonId", "rowId", "selectedId"].includes(key) &&
         child.trim()
       ) {
         return child.trim();
