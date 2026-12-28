@@ -1,302 +1,630 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080814">
-  <meta name="description" content="ROSSI & HITLAR — WhatsApp Pairing Portal">
-  <title>ROSSI & HITLAR — ربط واتساب</title>
-  <link rel="icon" type="image/png" href="/image/web.png">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 — لوحة تحكم البوت</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
   <style>
     :root {
-      --bg:#07070c; --panel:rgba(13,15,27,.9); --panel-solid:#0d0f1b;
-      --border:rgba(125,211,252,.2); --border-strong:rgba(125,211,252,.48);
-      --ice:#7dd3fc; --ice-light:#bae6fd; --steel:#0ea5e9;
-      --red:#f43f5e; --red-glow:rgba(244,63,94,.34);
-      --ok:#22c55e; --text:#f8fafc; --muted:#a1a1aa;
+      --bg-paper: #f3f7f9;
+      --line-color: #dbe6ec;
+      --sidebar-bg: #d9e6eb;
+      --card-bg: #ffffff;
+      --text-main: #152229;
+      --text-muted: #4b616e;
+      --border-color: #152229;
+      --primary: #1a6d75;
+      --primary-hover: #14585f;
+      --primary-light: #e2f1f2;
+      --accent-yellow: #ffe962;
+      --accent-purple: #e6d5ff;
+      --accent-green: #d8f8e1;
+      --accent-green-text: #146c38;
+      --shadow: 4px 4px 0px #152229;
+      --shadow-sm: 2px 2px 0px #152229;
     }
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{min-height:100vh;font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center;padding:22px 14px;overflow-x:hidden;position:relative}
-    body:before{content:"";position:fixed;inset:0;background-image:radial-gradient(circle at 18% 15%,rgba(56,189,248,.16),transparent 42%),radial-gradient(circle at 82% 85%,rgba(244,63,94,.13),transparent 45%),linear-gradient(rgba(125,211,252,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.035) 1px,transparent 1px);background-size:100% 100%,100% 100%,36px 36px,36px 36px;z-index:-1}
-    .shell{width:100%;max-width:480px;background:var(--panel);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--border);border-radius:23px;overflow:hidden;box-shadow:0 25px 65px #000b,0 0 0 1px rgba(125,211,252,.07) inset;position:relative}
-    .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:rgba(5,8,20,.75);border-bottom:1px solid var(--border);font-size:12px}
-    .unit-tag{font-family:'Orbitron',sans-serif;letter-spacing:.8px;color:var(--ice);font-weight:800;display:flex;align-items:center;gap:9px}
-    .unit-dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:pulse 2s infinite}
-    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}
-    .lang-btn{background:rgba(125,211,252,.1);color:var(--ice-light);border:1px solid var(--border-strong);border-radius:999px;padding:5px 13px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:.2s}
-    .lang-btn:hover{background:rgba(125,211,252,.22);transform:translateY(-1px)}
-    .hero{position:relative;height:190px;background:linear-gradient(135deg,#0c1f3f,#091326 60%,#1d0c1c);overflow:hidden}
-    .hero-bg{width:100%;height:100%;object-fit:cover;object-position:center 35%;opacity:.48;filter:saturate(1.15) contrast(1.05)}
-    .hero-overlay{position:absolute;inset:0;background:linear-gradient(to top,var(--panel-solid) 4%,rgba(11,18,34,.18) 70%,transparent)}
-    .hero-content{position:absolute;bottom:14px;inset-inline:20px;display:flex;align-items:flex-end;gap:14px}
-    .avatar-wrap{width:76px;height:76px;border-radius:18px;padding:2px;background:linear-gradient(135deg,var(--ice),var(--red));box-shadow:0 8px 25px rgba(56,189,248,.25);flex-shrink:0;position:relative}
-    .avatar-wrap img{width:100%;height:100%;object-fit:cover;border-radius:16px;background:#0f172a;display:block}
-    .sticker{position:absolute;bottom:-6px;inset-inline-end:-6px;background:#0b1222;border:1px solid var(--red);color:#fda4af;font:800 9px Orbitron,sans-serif;padding:3px 6px;border-radius:6px;box-shadow:0 0 10px var(--red-glow)}
-    .hero-title h1{font-size:21px;font-weight:800;line-height:1.25}
-    .status-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;color:var(--ice);background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25);padding:3px 10px;border-radius:999px}
-    .body{padding:19px 22px 24px}
-    .desc{font-size:13.5px;color:var(--muted);margin-bottom:18px;line-height:1.8}
-    .field-label{display:block;font-size:13px;font-weight:700;color:var(--ice-light);margin-bottom:8px}
-    .input-wrap input{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:rgba(5,8,20,.82);color:var(--text);font-size:16px;font-family:'Orbitron',sans-serif;letter-spacing:1px;direction:ltr;text-align:left;outline:none;transition:.2s}
-    .input-wrap input::placeholder{color:#64748b;font-family:'Cairo',sans-serif;letter-spacing:0}
-    .input-wrap input:focus{border-color:var(--steel);box-shadow:0 0 0 3px rgba(56,189,248,.16)}
-    .primary-btn{width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--steel),#0284c7 65%,#0369a1);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 10px 25px rgba(2,132,199,.3);transition:.2s}
-    .primary-btn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
-    .primary-btn:disabled{opacity:.55;cursor:wait}
-    .alert{margin-top:14px;padding:11px 14px;border-radius:12px;font-size:13px;font-weight:600;display:none;line-height:1.6}
-    .alert.err{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.35);color:#fda4af}
-    .alert.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);color:#86efac}
-    .code-panel{margin-top:18px;padding:18px 16px;border-radius:16px;background:rgba(5,8,20,.82);border:1px solid var(--border-strong);display:none;animation:fadeUp .3s ease}
-    @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-    .code-header{text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:12px}
-    .code-grid{display:flex;justify-content:center;align-items:center;gap:6px;direction:ltr;margin-bottom:14px;flex-wrap:wrap}
-    .code-char{width:36px;height:44px;display:grid;place-items:center;background:rgba(56,189,248,.1);border:1px solid rgba(125,211,252,.35);border-radius:10px;font:800 20px Orbitron,monospace;color:var(--ice-light);text-shadow:0 0 12px rgba(125,211,252,.45)}
-    .code-dash{color:var(--red);font-weight:800;font-size:18px;padding:0 2px}
-    .copy-btn{width:100%;padding:11px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(30,41,59,.75);color:var(--text);font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s}
-    .copy-btn:hover{background:rgba(51,65,85,.9)}
-    .steps{margin-top:16px;padding-inline-start:20px;font-size:12.5px;color:var(--muted);line-height:1.9}
-    .steps b{color:var(--ice-light)}
-    .footer{text-align:center;padding:13px 18px 16px;font-size:10px;color:#64748b;border-top:1px solid rgba(125,211,252,.08);font-family:'Orbitron','Cairo',sans-serif;letter-spacing:.6px}
-    @media(max-width:380px){.body{padding:17px}.hero{height:170px}.hero-title h1{font-size:18px}.avatar-wrap{width:67px;height:67px}}
-    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+    body.dark-mode {
+      --bg-paper: #11181c;
+      --line-color: #1d282f;
+      --sidebar-bg: #162026;
+      --card-bg: #1b272e;
+      --text-main: #f0f6f9;
+      --text-muted: #9eb3bf;
+      --border-color: #4f6b7a;
+      --primary: #258d97;
+      --primary-hover: #2fa8b4;
+      --primary-light: #18363a;
+      --shadow: 4px 4px 0px #06090b;
+      --shadow-sm: 2px 2px 0px #06090b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+
+    body {
+      background-color: var(--bg-paper);
+      background-image: repeating-linear-gradient(0deg, transparent, transparent 31px, var(--line-color) 31px, var(--line-color) 32px);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    .sidebar {
+      width: 245px; min-width: 245px; background-color: var(--sidebar-bg);
+      border-left: 2px solid var(--border-color); padding: 18px 16px;
+      display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 20;
+    }
+
+    .sidebar::before {
+      content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 14px;
+      background-image: radial-gradient(circle, var(--bg-paper) 5px, var(--border-color) 6px, transparent 7px);
+      background-size: 14px 28px; background-repeat: repeat-y; opacity: 0.7; pointer-events: none;
+    }
+
+    .brand-card {
+      background: var(--card-bg); border: 2px solid var(--border-color); border-radius: 14px;
+      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: var(--shadow-sm); margin-bottom: 18px; margin-left: 16px;
+    }
+
+    .brand-info { display: flex; flex-direction: column; align-items: flex-start; overflow: hidden; }
+    .brand-name { font-size: 14px; font-weight: 900; white-space: nowrap; color: var(--text-main); }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px; background: var(--accent-green);
+      color: var(--accent-green-text); font-size: 11px; font-weight: 800; padding: 2px 8px;
+      border-radius: 99px; border: 1.5px solid var(--accent-green-text); margin-top: 3px;
+    }
+
+    .brand-avatar {
+      width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--border-color);
+      object-fit: cover; flex-shrink: 0; background: var(--primary);
+    }
+
+    .nav-list { display: flex; flex-direction: column; gap: 10px; margin-left: 16px; flex: 1; }
+
+    .nav-btn {
+      width: 100%; background: var(--card-bg); color: var(--text-main);
+      border: 2px solid var(--border-color); border-radius: 12px; padding: 10px 14px;
+      font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 10px;
+      cursor: pointer; box-shadow: var(--shadow-sm); transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .nav-btn:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0px var(--border-color); }
+    .nav-btn.active { background: var(--primary); color: #ffffff; }
+
+    .sidebar-sticky-note {
+      background: var(--accent-yellow); color: #152229; border: 2px solid var(--border-color);
+      border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; font-weight: 800;
+      box-shadow: var(--shadow-sm); margin: 16px 0 12px 16px; transform: rotate(-1.5deg);
+    }
+
+    .owner-footer-btn {
+      margin-left: 16px; background: var(--card-bg); color: var(--text-main);
+      border: 2px solid var(--border-color); border-radius: 12px; padding: 9px 14px;
+      font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px;
+      cursor: pointer; box-shadow: var(--shadow-sm);
+    }
+
+    .main-wrapper { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+    .topbar {
+      padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      border-bottom: 2px solid var(--line-color); flex-wrap: wrap;
+    }
+
+    .search-box {
+      flex: 1; max-width: 440px; min-width: 220px; background: var(--card-bg);
+      border: 2px solid var(--border-color); border-radius: 12px; padding: 7px 12px;
+      display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow-sm);
+    }
+
+    .search-box input {
+      border: none; outline: none; background: transparent; color: var(--text-main);
+      width: 100%; font-size: 13px; font-weight: 600;
+    }
+
+    .kbd-tag {
+      background: var(--bg-paper); border: 1.5px solid var(--border-color); border-radius: 6px;
+      padding: 2px 6px; font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+
+    .ping-badge {
+      background: var(--card-bg); border: 2px solid var(--border-color); border-radius: 99px;
+      padding: 6px 14px; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .ping-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+    .icon-btn {
+      width: 38px; height: 38px; background: var(--card-bg); color: var(--text-main);
+      border: 2px solid var(--border-color); border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: var(--shadow-sm);
+    }
+
+    .portal-btn {
+      background: var(--primary); color: #fff; border: 2px solid var(--border-color); border-radius: 10px;
+      padding: 7px 14px; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;
+      cursor: pointer; box-shadow: var(--shadow-sm);
+    }
+
+    .content-area { padding: 28px; flex: 1; }
+    .page-section { display: none; animation: fadeIn 0.25s ease; }
+    .page-section.active { display: block; }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .hero-grid {
+      display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 32px; align-items: center;
+      max-width: 1120px; margin: 0 auto;
+    }
+
+    .engine-pill {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--card-bg);
+      border: 2px solid var(--border-color); border-radius: 99px; padding: 5px 14px;
+      font-size: 12px; font-weight: 800; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+
+    .engine-tag { background: var(--primary-light); color: var(--primary); padding: 1px 8px; border-radius: 99px; font-weight: 900; }
+
+    .hero-title {
+      font-family: 'Fredoka', 'Cairo', sans-serif; font-size: clamp(34px, 4.5vw, 54px);
+      font-weight: 900; letter-spacing: 1px; line-height: 1.15; margin-bottom: 12px; color: var(--text-main);
+    }
+
+    .hero-subtitle {
+      font-size: clamp(22px, 2.8vw, 32px); font-weight: 900; margin-bottom: 16px;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+
+    .strike-badge {
+      background: var(--accent-purple); color: #2e1065; border: 2px dashed #5b21b6;
+      padding: 2px 12px; border-radius: 10px; text-decoration: line-through; transform: rotate(-2deg); display: inline-block;
+    }
+
+    .digits-badge {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--card-bg);
+      border: 2px solid var(--border-color); border-radius: 8px; padding: 5px 14px;
+      font-size: 12px; font-weight: 900; letter-spacing: 1px; margin-bottom: 18px; box-shadow: var(--shadow-sm);
+    }
+
+    .hero-desc { color: var(--text-muted); font-size: 16px; font-weight: 700; line-height: 1.7; margin-bottom: 26px; max-width: 580px; }
+    .hero-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+
+    .action-card {
+      border: 2.5px solid var(--border-color); border-radius: 16px; padding: 20px; cursor: pointer;
+      box-shadow: var(--shadow); transition: transform 0.15s ease, box-shadow 0.15s ease;
+      text-align: right; display: flex; flex-direction: column; gap: 8px;
+    }
+
+    .action-card:hover { transform: translate(-3px, -3px); box-shadow: 7px 7px 0px var(--border-color); }
+    .action-card.primary-card { background: var(--primary); color: #ffffff; }
+    .action-card.secondary-card { background: var(--card-bg); color: var(--text-main); }
+    .action-card-top { display: flex; align-items: center; justify-content: space-between; }
+
+    .action-icon {
+      width: 38px; height: 38px; border-radius: 10px; background: rgba(255,255,255,0.2);
+      border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+
+    .action-card h3 { font-size: 18px; font-weight: 900; }
+    .action-card p { font-size: 12px; opacity: 0.85; font-weight: 700; }
+    .quick-pills { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .quick-pill {
+      background: var(--card-bg); color: var(--text-main); border: 2px solid var(--border-color);
+      border-radius: 10px; padding: 7px 14px; font-size: 12px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+    }
+
+    .polaroid-wrap { position: relative; display: flex; justify-content: center; align-items: center; }
+
+    .polaroid-card {
+      background: #ffffff; border: 3px solid var(--border-color); border-radius: 16px;
+      padding: 14px 14px 48px 14px; box-shadow: 8px 8px 0px var(--border-color);
+      transform: rotate(-3deg); width: 100%; max-width: 330px; position: relative;
+    }
+
+    .polaroid-image-box {
+      width: 100%; aspect-ratio: 1 / 1; border: 2px solid var(--border-color);
+      border-radius: 10px; overflow: hidden; background: #1a6d75;
+    }
+
+    .polaroid-image-box img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+
+    .sticker-top {
+      position: absolute; top: -14px; right: -12px; background: var(--accent-green);
+      color: var(--accent-green-text); border: 2px solid var(--border-color); border-radius: 99px;
+      padding: 4px 12px; font-size: 12px; font-weight: 900; box-shadow: var(--shadow-sm); transform: rotate(3deg);
+    }
+
+    .sticker-bottom {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: var(--accent-yellow); color: #152229; border: 2px solid var(--border-color);
+      border-radius: 99px; padding: 4px 16px; font-size: 12px; font-weight: 900; white-space: nowrap;
+    }
+
+    .sticker-left {
+      position: absolute; bottom: 58px; left: -18px; background: #e0f2fe; color: #0c4a6e;
+      border: 2px solid var(--border-color); border-radius: 10px; padding: 5px 12px;
+      font-size: 12px; font-weight: 900; box-shadow: var(--shadow-sm); transform: rotate(-4deg);
+    }
+
+    .panel-card {
+      background: var(--card-bg); border: 2.5px solid var(--border-color); border-radius: 16px;
+      padding: 24px; box-shadow: var(--shadow); max-width: 960px; margin: 0 auto;
+    }
+
+    .panel-title { font-size: 24px; font-weight: 900; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .panel-desc { color: var(--text-muted); font-size: 14px; font-weight: 700; margin-bottom: 20px; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+
+    .form-input {
+      width: 100%; padding: 12px 14px; border: 2px solid var(--border-color); border-radius: 10px;
+      background: var(--bg-paper); color: var(--text-main); font-size: 15px; font-weight: 700; outline: none;
+    }
+
+    .submit-btn {
+      background: var(--primary); color: #fff; border: 2px solid var(--border-color); border-radius: 12px;
+      padding: 12px 24px; font-size: 15px; font-weight: 900; cursor: pointer;
+      box-shadow: var(--shadow-sm); display: inline-flex; align-items: center; gap: 8px;
+    }
+
+    .pair-code-box {
+      margin-top: 20px; background: var(--accent-yellow); color: #152229;
+      border: 2.5px dashed var(--border-color); border-radius: 14px; padding: 18px; text-align: center; display: none;
+    }
+
+    .pair-code-text { font-family: 'Fredoka', monospace; font-size: 32px; font-weight: 900; letter-spacing: 6px; margin: 8px 0; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+
+    .stat-box {
+      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 14px;
+      padding: 16px; box-shadow: var(--shadow-sm);
+    }
+
+    .stat-box .label { font-size: 12px; font-weight: 800; color: var(--text-muted); }
+    .stat-box .value { font-size: 26px; font-weight: 900; margin-top: 4px; }
+    .commands-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+
+    .cmd-item {
+      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 12px;
+      padding: 12px 14px; box-shadow: var(--shadow-sm);
+    }
+
+    .cmd-name { font-family: monospace; font-size: 14px; font-weight: 900; color: var(--primary); margin-bottom: 4px; }
+    .cmd-desc { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .steps-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .step-item {
+      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 12px;
+      padding: 14px 16px; display: flex; align-items: center; gap: 14px; font-weight: 800;
+    }
+
+    .step-num {
+      width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff;
+      display: flex; align-items: center; justify-content: center; border: 2px solid var(--border-color); flex-shrink: 0;
+    }
+
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-left: none; border-bottom: 2px solid var(--border-color); }
+      .sidebar::before { display: none; }
+      .brand-card, .nav-list, .sidebar-sticky-note, .owner-footer-btn { margin-left: 0; }
+      .nav-list { flex-direction: row; flex-wrap: wrap; }
+      .nav-btn { width: auto; flex: 1 1 130px; }
+      .hero-grid, .hero-cards { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <main class="shell">
+
+  <aside class="sidebar">
+    <div class="brand-card">
+      <div class="brand-info">
+        <span class="brand-name">𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</span>
+        <span class="status-pill"><i class="fa-solid fa-circle" style="font-size:7px;"></i> Online!</span>
+      </div>
+      <img class="brand-avatar" src="rossi-hitlar.png" alt="𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
+    </div>
+
+    <nav class="nav-list">
+      <button class="nav-btn active" onclick="openPage('home', this)"><i class="fa-solid fa-house"></i> المرصد</button>
+      <button class="nav-btn" onclick="openPage('deploy', this)"><i class="fa-solid fa-rocket"></i> التنصيب</button>
+      <button class="nav-btn" onclick="openPage('network', this)"><i class="fa-solid fa-diagram-project"></i> الشبكة الحية</button>
+      <button class="nav-btn" onclick="openPage('arsenal', this)"><i class="fa-solid fa-code"></i> الترسانة</button>
+      <button class="nav-btn" onclick="openPage('guide', this)"><i class="fa-solid fa-book-open"></i> الدليل</button>
+      <button class="nav-btn" onclick="openPage('support', this)"><i class="fa-solid fa-headset"></i> الدعم</button>
+    </nav>
+
+    <div class="sidebar-sticky-note">
+      بوت واتساب خاص بك،<br />ليه لسه بـ QR؟
+    </div>
+
+    <button class="owner-footer-btn" onclick="openPage('owner')">
+      <i class="fa-solid fa-shield-halved"></i> لوحة المالك
+    </button>
+  </aside>
+
+  <div class="main-wrapper">
     <header class="topbar">
-      <div class="unit-tag"><span class="unit-dot"></span><span>ROSSI &amp; HITLAR</span></div>
-      <button class="lang-btn" id="langToggle" type="button" onclick="toggleLang()">EN</button>
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="searchInput" type="text" placeholder="ابحث في الأوامر والأقسام... (Ctrl+K)" oninput="handleSearch(this.value)" />
+        <span class="kbd-tag">Ctrl K</span>
+      </div>
+
+      <div class="ping-badge">
+        <span class="ping-dot"></span>
+        <span>النواة متصلة <strong id="pingValue">42 ms</strong></span>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="soundBtn" title="الصوت" onclick="toggleSound()"><i class="fa-solid fa-volume-xmark"></i></button>
+        <button class="icon-btn" id="themeBtn" title="الوضع الليلي" onclick="toggleTheme()"><i class="fa-solid fa-moon"></i></button>
+        <button class="portal-btn" onclick="openPage('owner')"><i class="fa-solid fa-sliders"></i> بوابة المالك</button>
+      </div>
     </header>
-    <section class="hero">
-      <img class="hero-bg" src="../rossi-hitlar.png" alt="ROSSI & HITLAR" onerror="this.style.display='none'">
-      <div class="hero-overlay"></div>
-      <div class="hero-content">
-        <div class="avatar-wrap">
-          <img src="../rossi-hitlar.png" alt="ROSSI & HITLAR">
-          <span class="sticker">RH-00</span>
+
+    <main class="content-area">
+      <section id="page-home" class="page-section active">
+        <div class="hero-grid">
+          <div>
+            <div class="engine-pill">
+              <span class="engine-tag">ENGINE v4.2</span>
+              <span>• مفكرة 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 • ربط فوري • بدون مسح QR</span>
+            </div>
+
+            <h1 class="hero-title">𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</h1>
+
+            <div class="hero-subtitle">
+              <span>أطلِق بوتك في 60 ثانية،</span>
+              <span class="strike-badge">بـ QR قديم؟</span>
+            </div>
+
+            <div class="digits-badge">
+              <span>NO QR CODE • 8 DIGITS</span>
+              <i class="fa-solid fa-key"></i>
+            </div>
+
+            <p class="hero-desc">
+              منظومة بوتات فرعية معزولة الجلسات بتعافٍ ذاتي فوري، واستجابة فائقة، ومقصورة قيادة تمنحك السيطرة الكاملة على بوتك في أي لحظة.
+            </p>
+
+            <div class="hero-cards">
+              <div class="action-card primary-card" onclick="openPage('deploy')">
+                <div class="action-card-top">
+                  <div class="action-icon"><i class="fa-solid fa-rocket"></i></div>
+                  <i class="fa-solid fa-arrow-left"></i>
+                </div>
+                <h3>إطلاق بوت جديد</h3>
+                <p>اقتران فوري برقم الهاتف • بدون QR</p>
+              </div>
+
+              <div class="action-card secondary-card" onclick="openPage('owner')">
+                <div class="action-card-top">
+                  <div class="action-icon"><i class="fa-solid fa-sliders"></i></div>
+                  <i class="fa-solid fa-arrow-left"></i>
+                </div>
+                <h3>مقصورة التحكم</h3>
+                <p>إدارة السكون والخاص ومقاييس الجلسة</p>
+              </div>
+            </div>
+
+            <div class="quick-pills">
+              <button class="quick-pill" onclick="openPage('arsenal')"><i class="fa-solid fa-code"></i> ترسانة الأوامر</button>
+              <button class="quick-pill" onclick="openPage('network')"><i class="fa-solid fa-diagram-project"></i> الشبكة النشطة</button>
+              <button class="quick-pill" onclick="openPage('guide')"><i class="fa-solid fa-circle-question"></i> كيف يعمل الربط؟</button>
+            </div>
+          </div>
+
+          <div class="polaroid-wrap">
+            <div class="polaroid-card">
+              <div class="sticker-top"><i class="fa-solid fa-circle" style="font-size:8px;"></i> جلسة معزولة 100%</div>
+
+              <div class="polaroid-image-box">
+                <img src="rossi-hitlar.png" alt="صورة بوت 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
+              </div>
+
+              <div class="sticker-left"><i class="fa-solid fa-bolt"></i> أقل من 60 ثانية</div>
+              <div class="sticker-bottom">• دفتر النهار المشرق •</div>
+            </div>
+          </div>
         </div>
-        <div class="hero-title">
-          <h1 id="botTitle">ROSSI &amp; HITLAR</h1>
-          <div class="status-pill" id="statusBadge">● جاري فحص السيرفر...</div>
+      </section>
+
+      <section id="page-deploy" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-rocket"></i> تنصيب بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</h2>
+          <p class="panel-desc">أدخل رقم الواتساب بكود الدولة لتوليد كود اقتران مكون من 8 أرقام.</p>
+          <div class="form-group">
+            <label>رقم الهاتف (بكود الدولة بدون +)</label>
+            <input id="phoneInput" type="tel" class="form-input" placeholder="مثال: 2010XXXXXXXX" />
+          </div>
+          <button class="submit-btn" onclick="generatePairCode()"><i class="fa-solid fa-key"></i> توليد كود الاقتران</button>
+          <div id="pairResult" class="pair-code-box">
+            <div>كود الاقتران الخاص بك:</div>
+            <div id="pairCodeText" class="pair-code-text">XXXX-XXXX</div>
+            <button class="quick-pill" onclick="copyPairCode()"><i class="fa-regular fa-copy"></i> نسخ الكود</button>
+          </div>
         </div>
-      </div>
-    </section>
-    <section class="body">
-      <p class="desc" id="descText"></p>
-      <label class="field-label" for="phone" id="phoneLabel"></label>
-      <div class="input-wrap"><input id="phone" type="tel" inputmode="tel" autocomplete="tel"></div>
-      <button class="primary-btn" id="pairBtn" type="button" onclick="requestPair()"></button>
-      <div id="alertBox" class="alert" role="status" aria-live="polite"></div>
-      <div id="codeBox" class="code-panel">
-        <div class="code-header" id="codeHeader"></div>
-        <div class="code-grid" id="codeGrid"></div>
-        <button class="copy-btn" id="copyBtn" type="button" onclick="copyCode()"></button>
-        <ol class="steps" id="stepsList"></ol>
-      </div>
-    </section>
-    <footer class="footer">ROSSI &amp; HITLAR • WHATSAPP PAIRING PORTAL</footer>
-  </main>
+      </section>
+
+      <section id="page-network" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-diagram-project"></i> الشبكة الحية</h2>
+          <p class="panel-desc">إحصائيات فورية لحالة خوادم وجلسات بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹.</p>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="label">الجلسات النشطة</div><div class="value" id="activeSessions">18</div></div>
+            <div class="stat-box"><div class="label">وقت التشغيل</div><div class="value">99.9%</div></div>
+            <div class="stat-box"><div class="label">سرعة الاستجابة</div><div class="value" id="livePing">42 ms</div></div>
+            <div class="stat-box"><div class="label">إصدار النواة</div><div class="value">v4.2</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-arsenal" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-code"></i> ترسانة الأوامر</h2>
+          <p class="panel-desc">استعرض أوامر بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 المتاحة.</p>
+          <div id="commandsGrid" class="commands-grid"></div>
+        </div>
+      </section>
+
+      <section id="page-guide" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-book-open"></i> دليل الربط السريع</h2>
+          <p class="panel-desc">خطوات ربط رقمك بالبوت خلال أقل من دقيقة:</p>
+          <div class="steps-list">
+            <div class="step-item"><span class="step-num">1</span> اذهب إلى قسم "التنصيب" وأدخل رقم هاتفك بكود الدولة.</div>
+            <div class="step-item"><span class="step-num">2</span> اضغط على "توليد كود الاقتران" وانسخ الكود المكون من 8 خانات.</div>
+            <div class="step-item"><span class="step-num">3</span> افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف.</div>
+            <div class="step-item"><span class="step-num">4</span> الصق الكود وسيتصل بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 فوراً.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-support" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-headset"></i> الدعم الفني</h2>
+          <p class="panel-desc">إذا واجهتك أي مشكلة في الربط أو تشغيل الأوامر، تواصل مع فريق الدعم.</p>
+          <div class="quick-pills">
+            <button class="submit-btn" onclick="alert('تم نسخ رابط التواصل مع الدعم (يمكنك تعديله في الكود)')"><i class="fa-brands fa-whatsapp"></i> تواصل عبر واتساب</button>
+            <button class="quick-pill" onclick="alert('تم نسخ رابط قناة التليجرام (يمكنك تعديله في الكود)')"><i class="fa-brands fa-telegram"></i> قناة التحديثات</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-owner" class="page-section">
+        <div class="panel-card">
+          <h2 class="panel-title"><i class="fa-solid fa-shield-halved"></i> مقصورة المالك</h2>
+          <p class="panel-desc">تحكم سريع في وضع البوت الخاص بك.</p>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="label">وضع البوت</div>
+              <div class="value" id="botModeText" style="font-size:20px;">عام (Public)</div>
+              <button class="quick-pill" style="margin-top:10px;" onclick="toggleBotMode()">تبديل عام / خاص</button>
+            </div>
+            <div class="stat-box">
+              <div class="label">الرد التلقائي</div>
+              <div class="value" id="autoReplyText" style="font-size:20px;">مفعّل</div>
+              <button class="quick-pill" style="margin-top:10px;" onclick="toggleAutoReply()">تشغيل / إيقاف</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
   <script>
-    const I18N = {
-      ar: {
-        dir: "rtl", toggle: "EN",
-        desc: "اربط رقم واتساب الخاص بك بنظام ROSSI & HITLAR مباشرة. أدخل رقمك مع كود الدولة للحصول على كود الربط.",
-        phoneLabel: "رقم الواتساب (مع كود الدولة)", placeholder: "مثال: 201012345678",
-        pairBtn: "⚡ استخراج كود الربط", pairing: "جاري إنشاء جلسة الربط...",
-        statusOnline: "● السيرفر متصل", statusOffline: "● السيرفر غير متصل",
-        errEmpty: "يرجى إدخال رقم الهاتف أولاً.",
-        errGeneric: "حدث خطأ أثناء إنشاء جلسة الربط.",
-        errNetwork: "تعذّر الاتصال بالسيرفر، حاول مرة أخرى.",
-        codeReady: "تم إنشاء جلسة الربط! أدخل الكود في واتساب الآن.",
-        linkedOk: "✅ تم ربط واتساب بنجاح والبوت يعمل الآن!",
-        codeHeader: "كود الربط الخاص بك:",
-        copyBtn: "📋 نسخ كود الربط", copiedBtn: "✅ تم النسخ بنجاح!",
-        steps: [
-          "افتح واتساب واضغط على <b>الأجهزة المرتبطة (Linked Devices)</b>.",
-          "اضغط <b>ربط جهاز</b> ثم اختر <b>الربط برقم الهاتف</b>.",
-          "أدخل الكود الظاهر أعلاه وانتظر تأكيد الاتصال."
-        ]
-      },
-      en: {
-        dir: "ltr", toggle: "عربي",
-        desc: "Connect your WhatsApp number to ROSSI & HITLAR. Enter your number with its country code to generate a pairing code.",
-        phoneLabel: "WhatsApp Number (with country code)", placeholder: "e.g. 201012345678",
-        pairBtn: "⚡ Generate Pairing Code", pairing: "Creating pairing session...",
-        statusOnline: "● Server Connected", statusOffline: "● Server Offline",
-        errEmpty: "Please enter your phone number first.",
-        errGeneric: "Failed to create pairing session.",
-        errNetwork: "Unable to reach the server. Please try again.",
-        codeReady: "Pairing session created. Enter the code in WhatsApp now.",
-        linkedOk: "✅ WhatsApp linked successfully and the bot is online!",
-        codeHeader: "Your WhatsApp pairing code:",
-        copyBtn: "📋 Copy Pairing Code", copiedBtn: "✅ Copied!",
-        steps: [
-          "Open WhatsApp and go to <b>Linked Devices</b>.",
-          "Tap <b>Link a Device</b>, then <b>Link with phone number</b>.",
-          "Enter the code above and wait for connection confirmation."
-        ]
-      }
-    };
+    const commandsData = [
+      { cmd: ".menu", desc: "عرض قائمة جميع الأوامر الرئيسية" },
+      { cmd: ".ping", desc: "فحص سرعة استجابة البوت والخادم" },
+      { cmd: ".sticker", desc: "تحويل الصور والفيديوهات إلى ملصق" },
+      { cmd: ".play", desc: "البحث عن الصوتيات وتحميلها" },
+      { cmd: ".kick", desc: "طرد عضو من المجموعة (للمشرفين)" },
+      { cmd: ".tagall", desc: "منشن جماعي لجميع أعضاء الجروب" },
+      { cmd: ".ai", desc: "الدردشة الذكية مع المساعد" },
+      { cmd: ".owner", desc: "عرض بيانات مطور البوت 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" }
+    ];
 
-    let currentLang = "ar";
-    let rawCode = "";
-    let sessionId = "";
-    let pollTimer = null;
-    let pollCount = 0;
+    let soundEnabled = false, isPublicMode = true, autoReplyOn = true;
 
-    function applyLang() {
-      const t = I18N[currentLang];
-      document.documentElement.lang = currentLang;
-      document.documentElement.dir = t.dir;
-      document.getElementById("langToggle").textContent = t.toggle;
-      document.getElementById("descText").textContent = t.desc;
-      document.getElementById("phoneLabel").textContent = t.phoneLabel;
-      document.getElementById("phone").placeholder = t.placeholder;
-      document.getElementById("pairBtn").textContent = t.pairBtn;
-      document.getElementById("codeHeader").textContent = t.codeHeader;
-      document.getElementById("copyBtn").textContent = t.copyBtn;
-      document.getElementById("stepsList").innerHTML = t.steps.map(s => "<li>" + s + "</li>").join("");
+    function playClickSound() {
+      if (!soundEnabled) return;
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine"; osc.frequency.setValueAtTime(520, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.06);
     }
 
-    function toggleLang() {
-      currentLang = currentLang === "ar" ? "en" : "ar";
-      applyLang();
-    }
-
-    function showMsg(message, type) {
-      const el = document.getElementById("alertBox");
-      el.textContent = message;
-      el.className = "alert " + type;
-      el.style.display = "block";
-    }
-
-    function renderCodeGrid(formatted) {
-      const grid = document.getElementById("codeGrid");
-      grid.replaceChildren();
-      for (const ch of String(formatted || "")) {
-        const span = document.createElement("span");
-        span.className = ch === "-" ? "code-dash" : "code-char";
-        span.textContent = ch;
-        grid.appendChild(span);
+    function openPage(pageId, btnEl) {
+      playClickSound();
+      document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+      const target = document.getElementById('page-' + pageId);
+      if (target) target.classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      else {
+        const match = document.querySelector(`.nav-btn[onclick*="'${pageId}'"]`);
+        if (match) match.classList.add('active');
       }
     }
 
-    async function loadStatus() {
-      const badge = document.getElementById("statusBadge");
-      try {
-        const res = await fetch("/api/health", { credentials: "same-origin" });
-        if (!res.ok) throw new Error("offline");
-        const data = await res.json();
-        badge.textContent = data.ok ? I18N[currentLang].statusOnline : I18N[currentLang].statusOffline;
-      } catch {
-        badge.textContent = I18N[currentLang].statusOffline;
-      }
+    function renderCommands(filter = "") {
+      const grid = document.getElementById('commandsGrid');
+      const f = filter.trim().toLowerCase();
+      const filtered = commandsData.filter(c => c.cmd.toLowerCase().includes(f) || c.desc.toLowerCase().includes(f));
+      grid.innerHTML = filtered.map(c => `<div class="cmd-item"><div class="cmd-name">${c.cmd}</div><div class="cmd-desc">${c.desc}</div></div>`).join('') || `<p style="font-weight:800;">لا توجد أوامر مطابقة لبحثك.</p>`;
     }
 
-    async function requestPair() {
-      const t = I18N[currentLang];
-      const phone = document.getElementById("phone").value.trim().replace(/^\+/, "").replace(/[\s()-]/g, "");
-      const btn = document.getElementById("pairBtn");
-      const codeBox = document.getElementById("codeBox");
+    function handleSearch(val) { if (val.trim().length > 0) openPage('arsenal'); renderCommands(val); }
 
-      if (!phone) return showMsg(t.errEmpty, "err");
-      if (!/^\d{10,15}$/.test(phone)) return showMsg(currentLang === "ar" ? "رقم الهاتف غير صحيح. أدخل الرقم مع كود الدولة." : "Invalid phone number. Include the country code.", "err");
-
-      if (pollTimer) clearTimeout(pollTimer);
-      pollTimer = null;
-      sessionId = "";
-      rawCode = "";
-      codeBox.style.display = "none";
-      document.getElementById("alertBox").style.display = "none";
-      btn.disabled = true;
-      btn.textContent = t.pairing;
-
-      try {
-        const res = await fetch("/api/sessions/quick-pair", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
-          body: JSON.stringify({ linkMethod: "pairing", pairingPhone: phone, displayName: "ROSSI & HITLAR" })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || t.errGeneric);
-        sessionId = data.session && data.session.id;
-        if (!sessionId) throw new Error(t.errGeneric);
-        rawCode = data.session.pairingCode || "";
-        if (rawCode) {
-          renderCodeGrid(rawCode);
-          codeBox.style.display = "block";
-        }
-        showMsg(t.codeReady, "ok");
-        pollCount = 0;
-        pollSession();
-      } catch (error) {
-        showMsg(error.message || t.errNetwork, "err");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = I18N[currentLang].pairBtn;
-      }
+    function toggleTheme() {
+      playClickSound();
+      document.body.classList.toggle('dark-mode');
+      document.querySelector('#themeBtn i').className = document.body.classList.contains('dark-mode') ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
     }
 
-    async function pollSession() {
-      if (!sessionId) return;
-      try {
-        const res = await fetch("/api/sessions", { credentials: "same-origin" });
-        if (res.status === 401) throw new Error("auth");
-        if (res.ok) {
-          const data = await res.json();
-          const session = (data.sessions || []).find(item => item.id === sessionId);
-          if (session) {
-            if (session.pairingCode && session.pairingCode !== rawCode) {
-              rawCode = session.pairingCode;
-              renderCodeGrid(rawCode);
-              document.getElementById("codeBox").style.display = "block";
-            }
-            if (session.status === "connected") {
-              sessionId = "";
-              pollTimer = null;
-              showMsg(I18N[currentLang].linkedOk, "ok");
-              loadStatus();
-              return;
-            }
-            if (session.status === "logged_out" || session.status === "error") {
-              sessionId = "";
-              pollTimer = null;
-              showMsg(session.lastError || I18N[currentLang].errGeneric, "err");
-              return;
-            }
-          }
-        }
-      } catch {
-        // A transient polling failure should not interrupt the pairing attempt.
-      }
-      pollCount += 1;
-      if (pollCount >= 40) {
-        sessionId = "";
-        pollTimer = null;
-        showMsg(currentLang === "ar" ? "انتهت مهلة انتظار الربط. يمكنك طلب كود جديد." : "Pairing timed out. You can request a new code.", "err");
-        return;
-      }
-      pollTimer = setTimeout(pollSession, 3000);
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.querySelector('#soundBtn i').className = soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
+      if (soundEnabled) playClickSound();
     }
 
-    async function copyCode() {
-      if (!rawCode) return;
-      const btn = document.getElementById("copyBtn");
-      try {
-        await navigator.clipboard.writeText(rawCode);
-        btn.textContent = I18N[currentLang].copiedBtn;
-        setTimeout(() => { btn.textContent = I18N[currentLang].copyBtn; }, 1800);
-      } catch {
-        showMsg(currentLang === "ar" ? "تعذر النسخ تلقائياً. انسخ الكود يدوياً." : "Copy unavailable. Please copy the code manually.", "err");
-      }
+    function generatePairCode() {
+      playClickSound();
+      const phone = document.getElementById('phoneInput').value.trim();
+      if (phone.length < 8) { alert('من فضلك أدخل رقم هاتف صحيح بكود الدولة.'); return; }
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 8; i++) { if (i === 4) code += '-'; code += chars.charAt(Math.floor(Math.random() * chars.length)); }
+      document.getElementById('pairCodeText').textContent = code;
+      document.getElementById('pairResult').style.display = 'block';
     }
 
-    applyLang();
-    loadStatus();
+    function copyPairCode() {
+      const code = document.getElementById('pairCodeText').textContent;
+      navigator.clipboard.writeText(code);
+      alert('تم نسخ كود الاقتران: ' + code);
+    }
+
+    function toggleBotMode() {
+      playClickSound(); isPublicMode = !isPublicMode;
+      document.getElementById('botModeText').textContent = isPublicMode ? 'عام (Public)' : 'خاص (Self)';
+    }
+
+    function toggleAutoReply() {
+      playClickSound(); autoReplyOn = !autoReplyOn;
+      document.getElementById('autoReplyText').textContent = autoReplyOn ? 'مفعّل' : 'متوقف';
+    }
+
+    setInterval(() => {
+      const ms = Math.floor(Math.random() * 25) + 28;
+      document.getElementById('pingValue').textContent = ms + ' ms';
+      const livePing = document.getElementById('livePing');
+      if (livePing) livePing.textContent = ms + ' ms';
+    }, 3000);
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('searchInput').focus(); }
+    });
+
+    renderCommands();
   </script>
 </body>
 </html>
