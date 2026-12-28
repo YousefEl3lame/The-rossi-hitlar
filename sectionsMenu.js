@@ -53,7 +53,7 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   // native-flow proto. Manual relay can leave only the preceding image/caption
   // visible on clients that reject or do not render that interactive payload.
   const listRows = rows.map((row) => ({
-    rowId: String(row.id || row.rowId || ""),
+    rowId: String(row.rowId || row.id || ""),
     title: String(row.title || "").slice(0, 24),
     description: String(row.description || "").slice(0, 72),
   }));
@@ -64,7 +64,7 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
     const sent = await sock.sendMessage(
       jid,
       {
-        body: bodyText,
+        text: bodyText,
         title: buttonTitle,
         footer: footerText,
         buttonText: buttonTitle,
