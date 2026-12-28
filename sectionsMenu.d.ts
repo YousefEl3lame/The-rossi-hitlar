@@ -13,6 +13,7 @@ export function resolveSectionReply(msg: unknown, body?: string): string | null;
 export type SectionMenuSelection =
   | { type: "home" }
   | { type: "section"; sectionNumber: number }
+  | { type: "section_page"; sectionNumber: number; pageNumber: number }
   | { type: "command"; commandName: string }
   | null;
 
@@ -25,7 +26,8 @@ export function sendSectionCommandsCard(
   sock: unknown,
   jid: string,
   quoted: unknown,
-  sectionNumber: number
+  sectionNumber: number,
+  requestedPage?: number
 ): Promise<boolean>;
 
 export function sendSectionsMenu(
