@@ -1441,8 +1441,14 @@ export async function startWhatsappSocket(
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
         }
-        if (menuSelection?.type === 'section') {
-          const sent = await sendSectionCommandsCard(sock, remoteJid, msg, menuSelection.sectionNumber);
+        if (menuSelection?.type === 'section' || menuSelection?.type === 'section_page') {
+          const sent = await sendSectionCommandsCard(
+            sock,
+            remoteJid,
+            msg,
+            menuSelection.sectionNumber,
+            menuSelection.type === 'section_page' ? menuSelection.pageNumber : 1,
+          );
           await reactToMessage(sock, remoteJid, msg.key, sent ? '✅' : '❌');
           continue;
         }
