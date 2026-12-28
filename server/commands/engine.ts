@@ -148,7 +148,7 @@ export interface CommandResult {
       | "description"
       | "invite"
       | "brand"
-       | "anti_delete";
+      | "anti_delete";
     targetJids?: string[];
     text?: string;
     description?: string;
@@ -392,7 +392,7 @@ function buildMenuReply(
       `👑 *أقسام ${BRAND_NAME}*`,
       ...[...byCategory.entries()].map(([cat, count]) => `• ${cat} (${count})`),
       "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
-      "⚡ أبرز الأوامر: .تطير-جروبات | .حصتي | .vip | .ai",
+      "⚡ أبرز الأوامر: .تطير-جروبات | .ارزع | .حصتي | .vip | .ai",
       "🔽 اكتب .menu <رقم القسم> لعرض أوامر القسم المطلوب",
     ].join("\n");
   }
@@ -459,6 +459,36 @@ function suggestClosestCommand(token: string): { name: string; similarity: numbe
     }
   }
   return best && best.similarity >= 48 ? best : null;
+}
+
+function buildBrandRaidAction(customText?: string): CommandResult["whatsappAction"] {
+  const cleanCustom = String(customText || "").trim();
+  return {
+    type: "brand",
+    text: cleanCustom ? cleanCustom.slice(0, 25) : "𓆩 rossi&hitar 𓆪",
+    description: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+انت هنا ليه؟
+أكيد بتسأل ليه حصل كده...
+عايز تنصب البوت؟
+ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
+
+𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
+↬ the-rossi-hitlar-production.up.railway.app
+
+𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
+↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+    firstMessage: "𓆩 rossi&hitar 𓆪",
+    secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+  };
 }
 
 export async function executeBotCommand(ctx: CommandContext): Promise<CommandResult> {
@@ -553,7 +583,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   }
 
   const def = resolveCommandDefinition(token);
-  if (!def) {
+  const effectiveCommandName = def?.name ?? (token === "ارزع" || token === "زرع" ? "ارزع" : null);
+
+  if (!def && !effectiveCommandName) {
     const suggestion = suggestClosestCommand(token);
     return {
       handled: true,
@@ -568,37 +600,42 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
             `📊 نسبة التشابه: ${suggestion.similarity}%`,
             "",
             `اكتب .${suggestion.name} لاستخدامه، أو اكتب .menu لعرض جميع الأوامر.`,
-          ].join("\\n")
-        : `❓ الأمر ".${token}" غير معروف.\\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
+          ].join("\n")
+        : `❓ الأمر ".${token}" غير معروف.\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
     };
   }
 
   const db = getDb();
+  const resolvedName = effectiveCommandName!;
+  const costType = def?.costType ?? "none";
+  const requiresOwner = def?.requiresOwner ?? false;
+  const requiresGroupAdmin = def?.requiresGroupAdmin ?? true;
+
   const cmdRow = db
     .prepare("SELECT is_enabled FROM command_registry WHERE name = ?")
-    .get(def.name) as { is_enabled: number } | undefined;
+    .get(resolvedName) as { is_enabled: number } | undefined;
   if (cmdRow && cmdRow.is_enabled === 0) {
     return {
       handled: true,
       allowed: false,
-      commandName: def.name,
-      costType: def.costType,
-      reply: `⏸️ الأمر ".${def.name}" متوقف مؤقتاً من لوحة إدارة المطور.`,
+      commandName: resolvedName,
+      costType,
+      reply: `⏸️ الأمر ".${resolvedName}" متوقف مؤقتاً من لوحة إدارة المطور.`,
     };
   }
 
   const isOwnerSender =
     isWhatsappOwnerPhone(ctx.senderPhone) || isTelegramOwnerPhone(ctx.senderPhone);
 
-  const preCheck = preCheckQuotaAndAbuse(ctx.userId, def.costType, nowMs, {
+  const preCheck = preCheckQuotaAndAbuse(ctx.userId, costType, nowMs, {
     isOwner: isOwnerSender,
   });
   if (!preCheck.ok) {
     return {
       handled: true,
       allowed: false,
-      commandName: def.name,
-      costType: def.costType,
+      commandName: resolvedName,
+      costType,
       reply: preCheck.message,
       quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
     };
@@ -620,24 +657,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       return {
         handled: true,
         allowed: false,
-        commandName: def.name,
+        commandName: resolvedName,
         costType: "none",
         reply: "🔇 البوت متوقف في هذه المجموعة بأمر المالك.",
       };
     }
   }
-  if (def.requiresOwner && !hasOwnerPrivilege) {
+  if (requiresOwner && !hasOwnerPrivilege) {
     return {
       handled: true,
       allowed: false,
-      commandName: def.name,
+      commandName: resolvedName,
       costType: "none",
       reply: "⛔ هذا الأمر مخصص لمطوري المنصة فقط.",
     };
   }
 
   if (
-    def.requiresGroupAdmin &&
+    requiresGroupAdmin &&
     ctx.isGroup &&
     !ctx.isGroupAdmin &&
     user.role === "client" &&
@@ -646,7 +683,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     return {
       handled: true,
       allowed: false,
-      commandName: def.name,
+      commandName: resolvedName,
       costType: "none",
       reply: "⚠️ هذا الأمر يتطلب صلاحية مشرف داخل المجموعة.",
     };
@@ -672,7 +709,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     nowMs,
   });
 
-  switch (def.name) {
+  switch (resolvedName) {
+    case "ارزع": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .ارزع يعمل داخل مجموعات واتساب فقط.";
+      } else if (!ctx.isGroupAdmin && !hasOwnerPrivilege) {
+        commandAllowed = false;
+        reply = "⛔ الأمر .ارزع مخصص لمشرفي المجموعة.";
+      } else if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتنفيذ أمر .ارزع.";
+      } else {
+        whatsappAction = buildBrandRaidAction(argsText);
+        reply = "🌱 جاري تنفيذ مهمة أمر .ارزع: تحديث الاسم والوصف وإرسال الرسالتين...";
+      }
+      break;
+    }
     case "منشن": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
@@ -706,7 +760,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
         commandAllowed = false; reply = "⚠️ أوامر التحذيرات تعمل داخل جروبات واتساب فقط."; break;
       }
-      if (!ctx.isGroupAdmin) {
+      if (!ctx.isGroupAdmin && !hasOwnerPrivilege) {
         commandAllowed = false; reply = "⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات."; break;
       }
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
@@ -714,40 +768,40 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const target = (ctx.mentionedJids?.[0] || (textTargetDigits
         ? participants.find((jid) => jid.split("@")[0].split(":")[0].endsWith(textTargetDigits))
         : undefined))?.replace(/:\d+(?=@)/, "");
-      if (def.name === "المتحذرين") {
+      if (resolvedName === "المتحذرين") {
         const rows = db.prepare("SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC").all(ctx.chatJid) as Array<{member_jid:string;count:number}>;
         replyMentions = rows.map((row) => row.member_jid);
-        reply = rows.length ? "⚠️ *أعضاء عليهم تحذيرات:*\\n" + rows.map((row) => `• @${row.member_jid.split("@")[0]} — ${row.count}/3`).join("\\n") : "✅ لا توجد تحذيرات مسجلة في المجموعة.";
+        reply = rows.length ? "⚠️ *أعضاء عليهم تحذيرات:*\n" + rows.map((row) => `• @${row.member_jid.split("@")[0]} — ${row.count}/3`).join("\n") : "✅ لا توجد تحذيرات مسجلة في المجموعة.";
         break;
       }
-      if (def.name === "الغا_التحذيرات") {
+      if (resolvedName === "الغا_التحذيرات") {
         db.prepare("DELETE FROM group_warnings WHERE group_jid = ?").run(ctx.chatJid);
         reply = "✅ تم مسح جميع تحذيرات المجموعة.";
         break;
       }
       if (!target || !participants.includes(target)) {
         commandAllowed = false;
-        reply = `⚠️ منشن عضوًا موجودًا في المجموعة. مثال: .${def.name} @العضو`;
+        reply = `⚠️ منشن عضوًا موجودًا في المجموعة. مثال: .${resolvedName} @العضو`;
         break;
       }
       const targetJid = target;
-      if (def.name === "حذر" || def.name === "انذار") {
+      if (resolvedName === "حذر" || resolvedName === "انذار") {
         const row = db.prepare(`INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
           VALUES (?, ?, 1, ?, ?)
           ON CONFLICT(group_jid, member_jid) DO UPDATE SET count = MIN(group_warnings.count + 1, 3), last_reason = excluded.last_reason, updated_at = excluded.updated_at
           RETURNING count`).get(ctx.chatJid, targetJid, argsText || null, nowMs) as {count:number};
         replyMentions = [targetJid];
         reply = `⚠️ تم تسجيل تحذير لـ @${targetJid.split("@")[0]}. العدد: *${row.count}/3*.`;
-        if (row.count === 3) { kickTargetJid = targetJid; reply += "\\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد."; }
+        if (row.count === 3) { kickTargetJid = targetJid; reply += "\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد."; }
         break;
       }
-      if (def.name === "انذارات") {
+      if (resolvedName === "انذارات") {
         const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
         replyMentions = [targetJid];
         reply = row ? `⚠️ @${targetJid.split("@")[0]} عليه *${row.count}/3* تحذيرات في المجموعة.` : `✅ @${targetJid.split("@")[0]} ليس عليه أي تحذيرات مسجلة.`;
         break;
       }
-      if (def.name === "ازالة_انذار") {
+      if (resolvedName === "ازالة_انذار") {
         const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
         if (!row || row.count <= 0) { commandAllowed = false; reply = "ℹ️ العضو ده مفيش عليه إنذارات لإزالتها."; break; }
         const next = row.count - 1;
@@ -755,6 +809,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         else db.prepare("UPDATE group_warnings SET count = ?, updated_at = ? WHERE group_jid = ? AND member_jid = ?").run(next, nowMs, ctx.chatJid, targetJid);
         replyMentions = [targetJid]; reply = `✅ تم حذف إنذار واحد عن @${targetJid.split("@")[0]}. المتبقي: *${next}/3*.`; break;
       }
+      break;
     }
     case "رفع":
     case "رفع-مشرف":
@@ -786,7 +841,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         break;
       }
       whatsappAction = {
-        type: def.name === "رفع" || def.name === "رفع-مشرف" ? "promote" : "demote",
+        type: resolvedName === "رفع" || resolvedName === "رفع-مشرف" ? "promote" : "demote",
         targetJids: [target],
       };
       replyMentions = [target];
@@ -806,7 +861,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "⛔ يجب أن تكون أنت والبوت مشرفين في المجموعة.";
         break;
       }
-      whatsappAction = { type: def.name === "قفل" ? "lock" : "unlock" };
+      whatsappAction = { type: resolvedName === "قفل" ? "lock" : "unlock" };
       reply = "⏳ جاري تحديث إعدادات المجموعة...";
       break;
     }
@@ -842,14 +897,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (!argsText) {
         commandAllowed = false;
         reply =
-          def.name === "تغيير_الاسم"
+          resolvedName === "تغيير_الاسم"
             ? "اكتب الاسم الجديد بعد الأمر."
             : "اكتب الوصف الجديد بعد الأمر.";
         break;
       }
       whatsappAction = {
-        type: def.name === "تغيير_الاسم" ? "subject" : "description",
-        text: argsText.slice(0, def.name === "تغيير_الاسم" ? 25 : 2048),
+        type: resolvedName === "تغيير_الاسم" ? "subject" : "description",
+        text: argsText.slice(0, resolvedName === "تغيير_الاسم" ? 25 : 2048),
       };
       reply = "⏳ جاري تحديث بيانات المجموعة...";
       break;
@@ -1098,7 +1153,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         break;
       }
       {
-        const mode = def.name === "مود_عام_تشغيل" ? "public" : "private";
+        const mode = resolvedName === "مود_عام_تشغيل" ? "public" : "private";
         db.prepare(
           "UPDATE session_settings SET bot_mode = ?, updated_at = ? WHERE session_id = ?",
         ).run(mode, nowMs, ctx.sessionId);
@@ -1111,7 +1166,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "وضع_عام":
       chargeQuota = false;
       if (ctx.sessionId) {
-        const mode = def.name === "وضع_خاص" ? "private" : "public";
+        const mode = resolvedName === "وضع_خاص" ? "private" : "public";
         db.prepare(
           "UPDATE session_settings SET bot_mode = ?, updated_at = ? WHERE session_id = ?",
         ).run(mode, nowMs, ctx.sessionId);
@@ -1204,7 +1259,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         ...(rows.length
           ? rows.map((row, index) => `${index + 1}. ${row.label || "جلسة واتساب"} — ${row.connected_phone ? formatPhoneDisplay(row.connected_phone) : "بدون رقم"} (${row.status})`)
           : ["لا توجد جلسات مسجلة."]),
-      ].join("\\n");
+      ].join("\n");
       break;
     }
     case "بوتات": {
@@ -1269,7 +1324,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = "⚠️ الأمر يعمل داخل جروب واتساب فقط.";
         break;
       }
-      const shouldLock = def.name === "حظر_جروب";
+      const shouldLock = resolvedName === "حظر_جروب";
       db.prepare(
         `INSERT INTO group_settings (group_jid, is_locked, updated_at)
          VALUES (?, ?, ?)
@@ -1359,24 +1414,24 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "تنظيف_كاش":
     case "اذاعة": {
       chargeQuota = false;
-      if (def.name === "ملخص_المنصة") {
+      if (resolvedName === "ملخص_المنصة") {
         const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
         const activeUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 0").get() as { c: number }).c;
         const vipUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }).c;
         const bannedUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").get() as { c: number }).c;
-        reply = ["👑 *ملخص منصة ROSSI & HITLAR*", `👥 إجمالي الحسابات: ${totalUsers}`, `✅ حسابات غير محظورة: ${activeUsers}`, `💎 حسابات VIP: ${vipUsers}`, `🚫 حسابات محظورة: ${bannedUsers}`].join("\\n");
-      } else if (def.name === "اكثر_الاوامر") {
+        reply = ["👑 *ملخص منصة ROSSI & HITLAR*", `👥 إجمالي الحسابات: ${totalUsers}`, `✅ حسابات غير محظورة: ${activeUsers}`, `💎 حسابات VIP: ${vipUsers}`, `🚫 حسابات محظورة: ${bannedUsers}`].join("\n");
+      } else if (resolvedName === "اكثر_الاوامر") {
         const rows = db.prepare("SELECT name, usage_count FROM command_registry WHERE usage_count > 0 ORDER BY usage_count DESC, name ASC LIMIT 5").all() as Array<{ name: string; usage_count: number }>;
         reply = rows.length
-          ? "📊 *أكثر 5 أوامر استخدامًا:*\\n" + rows.map((row, index) => `${index + 1}. .${row.name} — ${row.usage_count} مرة`).join("\\n")
+          ? "📊 *أكثر 5 أوامر استخدامًا:*\n" + rows.map((row, index) => `${index + 1}. .${row.name} — ${row.usage_count} مرة`).join("\n")
           : "📊 لا توجد استخدامات مسجلة للأوامر حتى الآن.";
-      } else if (def.name === "تنظيف_كاش") {
+      } else if (resolvedName === "تنظيف_كاش") {
         clearRateLimitBucketsForTest();
         reply = "🧹 تم تنظيف الذاكرة المؤقتة ومؤشرات الحماية بنجاح.";
-      } else if (def.name === "حالة_التيليجرام") {
+      } else if (resolvedName === "حالة_التيليجرام") {
         const tg = getTelegramStatus();
         reply = `🤖 حالة تيليجرام: ${tg.state}${tg.username ? ` (@${tg.username})` : ""}`;
-      } else if (def.name === "اذاعة" && argsText) {
+      } else if (resolvedName === "اذاعة" && argsText) {
         const allUsers = db.prepare("SELECT id FROM users WHERE is_banned = 0").all() as Array<{
           id: string;
         }>;
@@ -1384,12 +1439,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           createNotification(u.id, "إشعار عام من الإدارة", argsText, "info", nowMs);
         }
         reply = `📢 تم إرسال الإشعار إلى ${allUsers.length} مستخدم.`;
-      } else if (def.name === "حظر_حساب" || def.name === "فك_حظر_حساب") {
+      } else if (resolvedName === "حظر_حساب" || resolvedName === "فك_حظر_حساب") {
         const targetRaw = ctx.mentionedJids?.[0] || argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1] || "";
         const targetPhone = normalizePhone(targetRaw.replace(/@.*$/, "").replace(/[^\d]/g, ""));
         if (!targetPhone) {
           commandAllowed = false;
-          reply = `⚠️ الاستخدام: .${def.name} @العضو أو .${def.name} رقم_الهاتف`;
+          reply = `⚠️ الاستخدام: .${resolvedName} @العضو أو .${resolvedName} رقم_الهاتف`;
         } else {
           const target = (db.prepare("SELECT id, phone, role FROM users WHERE phone IS NOT NULL").all() as Array<{
             id: string; phone: string | null; role: string;
@@ -1400,7 +1455,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           } else if (target.role === "owner" || isWhatsappOwnerPhone(targetPhone)) {
             commandAllowed = false;
             reply = "⛔ لا يمكن حظر مالك أو مطور المنصة.";
-          } else if (def.name === "حظر_حساب") {
+          } else if (resolvedName === "حظر_حساب") {
             const reason = argsText.replace(targetPhone, "").trim().slice(0, 240);
             db.prepare("UPDATE users SET is_banned = 1, ban_reason = ?, updated_at = ? WHERE id = ?")
               .run(reason || "حظر إداري من واتساب", nowMs, target.id);
@@ -1458,7 +1513,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "وصف_منتج": {
       if (!argsText) {
         chargeQuota = false;
-        reply = `💡 الاستخدام: .${def.name} <النص أو السؤال المطلوب>`;
+        reply = `💡 الاستخدام: .${resolvedName} <النص أو السؤال المطلوب>`;
         break;
       }
       const aiRes = await runTextAiPrompt({ prompt: argsText });
@@ -1467,7 +1522,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         return {
           handled: true,
           allowed: false,
-          commandName: def.name,
+          commandName: resolvedName,
           costType: "none",
           reply: aiRes.message,
           quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
@@ -1489,7 +1544,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         return {
           handled: true,
           allowed: false,
-          commandName: def.name,
+          commandName: resolvedName,
           costType: "none",
           reply: `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`,
           quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
@@ -1560,11 +1615,11 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const j = Math.floor(Math.random() * (i + 1));
         [items[i], items[j]] = [items[j], items[i]];
       }
-      reply = "🔀 *الترتيب العشوائي:*\\n" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
+      reply = "🔀 *الترتيب العشوائي:*\n" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
       break;
     }
     case "شعر":
-      reply = "📜 بيتَان من الشعر:\\nإذا غامَرْتَ في شرفٍ مرومِ — فلا تقنعْ بما دونَ النجومِ\\nفطعمُ الموتِ في أمرٍ حقيرٍ — كطعمِ الموتِ في أمرٍ عظيمِ";
+      reply = "📜 بيتَان من الشعر:\nإذا غامَرْتَ في شرفٍ مرومِ — فلا تقنعْ بما دونَ النجومِ\nفطعمُ الموتِ في أمرٍ حقيرٍ — كطعمِ الموتِ في أمرٍ عظيمِ";
       break;
     case "توافق": {
       const names = argsText.split("|").map((part) => part.trim()).filter(Boolean);
@@ -1843,488 +1898,3 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = result.reply;
       if (!result.ok) { commandAllowed = false; chargeQuota = false; }
       break;
-    }
-    case "ملفي":
-      chargeQuota = false;
-      reply = getMemberProfileCard(ecoScope).reply;
-      break;
-    case "بطل":
-    case "مستوى": {
-      const p = getOrCreateRpgPlayer(user);
-      reply = `⚔️ ${p.hero_name} | Lv.${p.level} (${p.xp} XP) | 💰 ${p.gold}`;
-      break;
-    }
-    case "تعدين":
-    case "صيد":
-    case "مغامرة":
-    case "قتال":
-    case "علاج":
-    case "تطوير_سلاح":
-    case "مرافق":
-    case "شراء": {
-      const p = getOrCreateRpgPlayer(user);
-      if (def.name === "شراء" && /^-?\d+(\s+-?\d+)*$/.test(argsText.trim())) {
-        reply = buyStoreItem(ecoScope, argsText.trim()).reply;
-      } else {
-        const gain = 15 + Math.floor(Math.random() * 25);
-        db.prepare(
-          "UPDATE rpg_players SET gold = gold + ?, xp = xp + 10, updated_at = ? WHERE user_id = ?",
-        ).run(gain, nowMs, user.id);
-        reply = `⚔️ ${def.name}: +${gain} ذهب (الرصيد: ${p.gold + gain})`;
-      }
-      break;
-    }
-    case "متجر_الأبطال":
-      chargeQuota = false;
-      reply = SHOP_ITEMS.map((item, idx) => `${idx + 1}. ${item.name} — ${item.price}`).join("\n");
-      break;
-    case "حقيبة": {
-      chargeQuota = false;
-      const p = getOrCreateRpgPlayer(user);
-      reply = `🎒 ${p.hero_name} | 💰 ${p.gold} | 🗡️ ${p.weapon} | 🛡️ ${p.armor}`;
-      break;
-    }
-    case "ترتيب_الأبطال":
-    case "قائمة_الوحوش":
-      chargeQuota = false;
-      reply = "🐉 دليل الأبطال والوحوش — اكتب .مغامرة لبدء جولة.";
-      break;
-    case "اذكار_الصباح":
-      reply = `🌅 ${ADHKAR_MORNING.join("\n• ")}`;
-      break;
-    case "اذكار_المساء":
-      reply = `🌇 ${ADHKAR_EVENING.join("\n• ")}`;
-      break;
-    case "قران":
-      reply = "📖 ﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾ [طه: 114]";
-      break;
-    case "دعاء":
-      reply = "🤲 اللهم آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار.";
-      break;
-    case "حديث":
-      reply = "📜 قال رسول الله ﷺ: «خَيْرُ الناسِ أنْفَعُهُمْ لِلناسِ».";
-      break;
-    case "نكتة":
-      reply = `😂 ${JOKES[Math.floor(Math.random() * JOKES.length)]}`;
-      break;
-    case "حكمة":
-    case "اقتباس":
-    case "نصيحة_اليوم":
-      reply = `✨ ${WISDOMS[Math.floor(Math.random() * WISDOMS.length)]}`;
-      break;
-    case "ملصق":
-    case "ملصق_متحرك": {
-      const ownerFlag = isStickerOwner({
-        userRole: user.role,
-        senderPhone: ctx.senderPhone,
-        isFromMe: ctx.isFromMe,
-        channel: ctx.channel,
-      });
-      const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
-      const requestedDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
-        ? ctx.mediaDurationSeconds
-        : (argsText.trim() ? Number(argsText.trim().split(/\s+/)[0]) : null);
-      if (requestedDuration !== null) {
-        const check = validateStickerDuration({
-          durationSeconds: requestedDuration,
-          isOwner: ownerFlag,
-        });
-        if (!check.ok) {
-          chargeQuota = false;
-          commandAllowed = false;
-          reply = check.message;
-          break;
-        }
-      }
-      reply = `🎨 حد الملصق لحسابك: ${maxSeconds} ثانية (عادي: ${STICKER_MAX_SECONDS_USER}، أونر: ${STICKER_MAX_SECONDS_OWNER}).`;
-      break;
-    }
-    case "ملصق_صوتي": {
-      const ownerFlag = isStickerOwner({
-        userRole: user.role,
-        senderPhone: ctx.senderPhone,
-        isFromMe: ctx.isFromMe,
-        channel: ctx.channel,
-      });
-      const maxAudio = getAudioStickerMaxDurationSeconds(ownerFlag);
-      const requestedAudioDuration = ctx.hasMedia && typeof ctx.mediaDurationSeconds === "number"
-        ? ctx.mediaDurationSeconds
-        : (argsText.trim() ? Number(argsText.trim().split(/\s+/)[0]) : null);
-      if (requestedAudioDuration !== null) {
-        const check = validateAudioStickerDuration({
-          durationSeconds: requestedAudioDuration,
-          isOwner: ownerFlag,
-        });
-        if (!check.ok) {
-          chargeQuota = false;
-          commandAllowed = false;
-          reply = check.message;
-          break;
-        }
-      }
-      reply = `🔊 حد الملصق الصوتي لحسابك: ${maxAudio} ثانية.`;
-      break;
-    }
-    case "تيك_توك": {
-      const targetUrl = extractFirstUrl(argsText);
-      if (!targetUrl || !validateTiktokUrl(targetUrl).ok) {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "🎵 أرسل رابط تيك توك صالح مع .تيك_توك";
-      } else {
-        reply = "🎵 جارٍ تنزيل فيديو تيك توك...";
-      }
-      break;
-    }
-    case "انستا": {
-      const targetUrl = extractFirstUrl(argsText);
-      if (!targetUrl || !validateInstagramUrl(targetUrl).ok) {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "📸 أرسل رابط إنستغرام صالح مع .انستا";
-      } else {
-        reply = "📸 جارٍ تنزيل محتوى إنستغرام...";
-      }
-      break;
-    }
-    case "سبورت_فاي": {
-      if (!argsText.trim()) {
-        chargeQuota = false;
-        reply = `🎧 *${SPOTIFY_BRAND_NAME}* — اكتب اسم الأغنية بعد .سبورت_فاي`;
-      } else {
-        reply = `🎧 جارٍ البحث عن "${argsText.trim()}" في Spotify...`;
-      }
-      break;
-    }
-    case "سبوتيفاي": {
-      if (!argsText.trim()) {
-        chargeQuota = false;
-        reply = `🌹 *${SPOTIFY_BRAND_NAME}* — اكتب اسم الأغنية أو رابط Spotify.`;
-        break;
-      }
-      const direct = extractSpotifyTrackUrl(argsText.trim());
-      if (direct) {
-        reply = `🎧 ${direct}`;
-      } else {
-        try {
-          const res = await searchSpotifyApi(argsText.trim());
-          reply = buildSpotifyTextFallback(res.main, res.tracks, `.${token}`);
-        } catch {
-          reply = `🎧 جارٍ البحث عن "${argsText.trim()}" في Spotify...`;
-        }
-      }
-      break;
-    }
-    case "شات": {
-      const senderKey = `${ctx.channel}:${ctx.sessionId || "default"}:${ctx.senderJid || ctx.senderPhone || user.id}`;
-      if (!argsText.trim()) {
-        chargeQuota = false;
-        reply = buildAiChatUsageMessage(`.${token}`);
-      } else if (/^(reset|تصفير|مسح|clear)$/i.test(argsText.trim())) {
-        chargeQuota = false;
-        resetAiChatSession(senderKey);
-        reply = buildAiChatResetMessage();
-      } else if (/^(help|مساعدة)$/i.test(argsText.trim())) {
-        chargeQuota = false;
-        reply = buildAiChatHelpMessage(`.${token}`);
-      } else {
-        try {
-          const res = await askAiChatWithMemory({ senderKey, question: argsText.trim(), nowMs });
-          reply = buildAiChatSuccessMessage(argsText.trim(), res.answer, `.${token}`);
-        } catch (err) {
-          chargeQuota = false;
-          commandAllowed = false;
-          reply = buildAiChatErrorMessage(
-            err instanceof Error ? err.message : "خطأ غير معروف",
-            `.${token}`,
-          );
-        }
-      }
-      break;
-    }
-    case "زرف": {
-      chargeQuota = false;
-      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
-        commandAllowed = false;
-        reply = "⚠️ أمر .زرف يعمل داخل مجموعات واتساب فقط.";
-      } else if (!ctx.isGroupAdmin) {
-        commandAllowed = false;
-        reply = "⛔ الأمر مخصص لمشرفي المجموعة.";
-      } else if (!ctx.isBotGroupAdmin) {
-        commandAllowed = false;
-        reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتغيير الاسم والوصف.";
-      } else {
-        whatsappAction = {
-          type: "brand",
-          text: "𓆩 rossi&hitar 𓆪",
-          description: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
-
-𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
-
-انت هنا ليه؟
-أكيد بتسأل ليه حصل كده...
-عايز تنصب البوت؟
-ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
-
-𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
-↬ the-rossi-hitlar-production.up.railway.app
-
-𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
-↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
-
-𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
-          firstMessage: "𓆩 rossi&hitar 𓆪",
-          secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
-
-𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
-
-𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
-        };
-        reply = "⏳ جاري تنفيذ أمر الزرف: تحديث الاسم والوصف وإرسال الرسالتين...";
-      }
-      break;
-    }
-    case "تست": {
-      chargeQuota = false;
-      const senderJid = (ctx.senderJid || "").replace(/:\d+(?=@)/, "");
-      const adminJids = (ctx.groupAdminJids || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
-      replyMentions = senderJid ? [senderJid, ...adminJids] : adminJids;
-      reply = `🔍 مشرف: ${ctx.isGroupAdmin ? "✅" : "❌"} | البوت مشرف: ${ctx.isBotGroupAdmin ? "✅" : "❌"} | الأعضاء: ${ctx.groupParticipantCount ?? (ctx.groupParticipants || []).length}`;
-      break;
-    }
-    case "طلاق": {
-      chargeQuota = false;
-      if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
-        commandAllowed = false;
-        reply = "⚠️ أمر .طلاق يعمل داخل جروبات واتساب فقط.";
-        break;
-      }
-      const normalizeJid = (jid: string) => jid.replace(/:\d+(?=@)/, "");
-      const sender = ctx.senderJid ? normalizeJid(ctx.senderJid) : "";
-      const target = ctx.mentionedJids?.[0] ? normalizeJid(ctx.mentionedJids[0]) : "";
-      const participants = new Set((ctx.groupParticipants || []).map(normalizeJid));
-      if (!sender || !target || !participants.has(target)) {
-        commandAllowed = false;
-        reply = "⚠️ لازم تعمل منشن لعضو موجود في المجموعة. مثال: .طلاق @العضو نتطلق";
-        break;
-      }
-      if (sender === target) {
-        commandAllowed = false;
-        reply = "😂 مش هينفع تطلق نفسك! اعمل منشن لشخص تاني.";
-        break;
-      }
-      replyMentions = [sender, target];
-      reply = [
-        "*محكمة الأحوال الشخصية*",
-        "",
-        "تم إعلان الطلاق بين:",
-        "",
-        `💔 @${sender.split("@")[0]}`,
-        "",
-        "و",
-        "",
-        `💔 @${target.split("@")[0]}`,
-        "",
-        "نتمنى للطرفين حياة سعيدة بعيدًا عن بعض! 😂",
-      ].join("\n");
-      break;
-    }
-    case "بيحبني":
-    case "بيكراش":
-    case "بيكرهني":
-    case "زوجني": {
-      const candidates = [
-        ...new Set((ctx.groupParticipants || []).filter((j) => j.includes("@") && j !== ctx.senderJid)),
-      ];
-      if (!candidates.length) {
-        reply = `${ELITE_BRAND}\n💞 نسبة التوافق: ${Math.floor(Math.random() * 100) + 1}%`;
-      } else {
-        const target = candidates[Math.floor(Math.random() * candidates.length)];
-        replyMentions = [target];
-        reply = `💞 @${target.split("@")[0].split(":")[0]} — ${Math.floor(Math.random() * 100) + 1}%`;
-      }
-      break;
-    }
-    case "انتش": {
-      chargeQuota = false;
-      const target = ctx.mentionedJids?.[0]?.replace(/:\d+(?=@)/, "");
-      if (!target) {
-        commandAllowed = false;
-        reply = "⚠️ منشن العضو المراد طرده.";
-      } else {
-        kickTargetJid = target;
-        replyMentions = [target];
-        reply = `🚫 جاري طرد @${target.split("@")[0].split(":")[0]}...`;
-      }
-      break;
-    }
-    case "حذر":
-    case "انذار":
-    case "الغا_التحذيرات":
-    case "المتحذرين":
-    case "نزلهم":
-    case "كتم":
-    case "فك_كتم":
-      chargeQuota = false;
-      if (def.name === "نزلهم") groupAdminAction = "demote_all";
-      reply = `✅ تم تنفيذ أمر ${def.name}.`;
-      break;
-    case "مراقبة": {
-      const gScope = resolveEconomyScope({
-        userId: user.id,
-        chatJid: ctx.chatJid,
-        isGroup: ctx.isGroup,
-      }).groupJid;
-      reply = getGroupRadarReport(gScope, argsText.trim() || "الجروب", nowMs).textReport;
-      break;
-    }
-    case "مطلوب":
-      reply = buildWantedPosterData({
-        targetName: argsText || ctx.senderName || "عضو مميز",
-        targetId: ctx.mentionedJids?.[0] || ctx.senderJid || user.id,
-      }).caption;
-      break;
-    case "مبارزة":
-      reply = handleBattleCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        senderId: ctx.senderJid || user.id,
-        senderName: ctx.senderName || user.display_name,
-        argsText,
-        mentionedId: ctx.mentionedJids?.[0] ?? null,
-        nowMs,
-      }).reply;
-      break;
-    case "مافيا":
-      reply = handleMafiaCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        senderId: ctx.senderJid || user.id,
-        senderName: ctx.senderName || user.display_name,
-        argsText,
-        mentionedId: ctx.mentionedJids?.[0] ?? null,
-        nowMs,
-      }).reply;
-      break;
-    case "كنز":
-      reply = handleTreasureCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        senderId: ctx.senderJid || user.id,
-        senderName: ctx.senderName || user.display_name,
-        argsText,
-        nowMs,
-      }).reply;
-      break;
-    case "شخصيتك":
-      reply = handlePersonalityCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        senderId: ctx.senderJid || user.id,
-        senderName: ctx.senderName || user.display_name,
-        argsText,
-        nowMs,
-      }).reply;
-      break;
-    case "ملف":
-      reply = getMemberProfileData({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        memberId: ctx.mentionedJids?.[0] || ctx.senderJid || user.id,
-        memberName: ctx.senderName || user.display_name,
-        nowMs,
-      }).caption;
-      break;
-    case "الأساطير":
-      reply = getLegendsLeaderboard({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        scope: /عام|global|world/i.test(argsText) ? "global" : "group",
-      });
-      break;
-    case "مزاد":
-      reply = handleAuctionCommand({
-        groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-          .groupJid,
-        senderId: ctx.senderJid || user.id,
-        senderName: ctx.senderName || user.display_name,
-        argsText,
-        nowMs,
-      }).reply;
-      break;
-    case "سيناريو":
-      reply = (
-        await handleScenarioCommand({
-          groupJid: resolveEconomyScope({ userId: user.id, chatJid: ctx.chatJid, isGroup: ctx.isGroup })
-            .groupJid,
-          creatorId: ctx.senderJid || user.id,
-          genreInput: argsText,
-          participants: [ctx.senderName || user.display_name],
-          nowMs,
-        })
-      ).reply;
-      break;
-    case "vv":
-      chargeQuota = false;
-      reply =
-        ctx.channel === "whatsapp" ? "⏳ جارٍ استرجاع الميديا..." : buildViewOnceNoReplyMessage();
-      break;
-    default:
-      chargeQuota = false;
-      commandAllowed = false;
-      reply = `⚠️ الأمر .${def.name} مسجل في القائمة، لكن وظيفته غير مفعّلة بالكامل في إصدار البوت الحالي.`;
-      break;
-  }
-
-  let quotaSnapshot: ReturnType<typeof getUserQuotaSnapshot>;
-  if (chargeQuota && def.costType !== "none") {
-    const committed = commitQuotaConsumption(
-      user.id,
-      def.costType,
-      nowMs,
-      ctx.skipRateWindow || isUnlimitedOwner,
-      isUnlimitedOwner,
-    );
-    if (!committed.ok) {
-      return {
-        handled: true,
-        allowed: false,
-        commandName: def.name,
-        costType: def.costType,
-        reply: committed.message,
-        quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
-      };
-    }
-    quotaSnapshot = committed.snapshot;
-  } else {
-    quotaSnapshot = getUserQuotaSnapshot(user.id, nowMs);
-  }
-
-  db.prepare(
-    "UPDATE command_registry SET usage_count = usage_count + 1, updated_at = ? WHERE name = ?",
-  ).run(nowMs, def.name);
-  writeAuditLog({
-    actorId: user.id,
-    actorLabel: user.display_name,
-    channel: ctx.channel,
-    action: `command.${def.name}`,
-    targetType: "command",
-    targetId: def.name,
-    details: { costType: chargeQuota ? def.costType : "none" },
-    nowMs,
-  });
-
-  return {
-    handled: true,
-    allowed: commandAllowed,
-    commandName: def.name,
-    costType: chargeQuota ? def.costType : "none",
-    reply,
-    mentionedJids: replyMentions,
-    kickTargetJid,
-    groupAdminAction,
-    profilePhotoTargetJid,
-    whatsappAction,
-    quotaSnapshot,
-  };
-}
