@@ -67,7 +67,7 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
         body: bodyText,
         title: buttonTitle,
         footer: footerText,
-        buttonText,
+        buttonText: buttonTitle,
         sections: [{ title: sectionTitle, rows: listRows }],
       },
       { quoted }
