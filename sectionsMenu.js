@@ -191,21 +191,44 @@ export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber) 
 }
 
 export function extractSelectedRowId(msg) {
-  const normalized = normalizeMessageContent(msg.message) || msg.message || {};
-  const listId = normalized.listResponseMessage?.singleSelectReply?.selectedRowId;
-  if (listId) return listId;
+  const normalized = normalizeMessageContent(msg?.message) || msg?.message || {};
+  const roots = [normalized, msg?.message].filter(Boolean);
+  const seen = new Set();
+  const queue = roots.map((value) => ({ value, depth: 0 }));
 
-  const paramsJson =
-    normalized.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
-  if (paramsJson) {
-    try {
-      const parsed = JSON.parse(paramsJson);
-      if (parsed?.id) return parsed.id;
-    } catch {
-      return null;
+  while (queue.length) {
+    const { value, depth } = queue.shift();
+    if (!value || typeof value !== "object" || seen.has(value) || depth > 10) continue;
+    seen.add(value);
+
+    const listId = value.listResponseMessage?.singleSelectReply?.selectedRowId;
+    if (typeof listId === "string" && listId.trim()) return listId.trim();
+
+    const paramsJson = value.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
+    if (typeof paramsJson === "string" && paramsJson.trim()) {
+      try {
+        const parsed = JSON.parse(paramsJson);
+        const selectedId = parsed?.id ?? parsed?.selected_id ?? parsed?.selectedId ??
+          parsed?.selectedRowId ?? parsed?.row_id ?? parsed?.button_id;
+        if (typeof selectedId === "string" && selectedId.trim()) return selectedId.trim();
+      } catch {
+        // Continue through nested WhatsApp message wrappers.
+      }
+    }
+
+    for (const [key, child] of Object.entries(value)) {
+      if (child && typeof child === "object") {
+        queue.push({ value: child, depth: depth + 1 });
+      } else if (
+        typeof child === "string" &&
+        ["selectedButtonId", "selectedRowId", "buttonId", "rowId"].includes(key) &&
+        child.trim()
+      ) {
+        return child.trim();
+      }
     }
   }
-  return null;
+  return "";
 }
 
 export function resolveSectionSelection(msg, body = "") {
