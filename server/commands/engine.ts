@@ -415,6 +415,52 @@ function buildMenuReply(
   ].join("\n");
 }
 
+function normalizeCommandForSimilarity(value: string): string {
+  return String(value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, "")
+    .replace(/[\\s_.-]+/g, "")
+    .trim();
+}
+
+function commandEditDistance(left: string, right: string): number {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      current[j] = Math.min(
+        current[j - 1] + 1,
+        previous[j] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+function suggestClosestCommand(token: string): { name: string; similarity: number } | null {
+  const input = normalizeCommandForSimilarity(token);
+  if (input.length < 3) return null;
+
+  let best: { name: string; similarity: number } | null = null;
+  const seen = new Set<string>();
+  for (const command of getAllCommandDefinitions()) {
+    for (const candidate of [command.name, ...command.aliases]) {
+      const normalized = normalizeCommandForSimilarity(candidate);
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      const distance = commandEditDistance(input, normalized);
+      const similarity = Math.max(0, Math.round((1 - distance / Math.max(input.length, normalized.length)) * 100));
+      if (!best || similarity > best.similarity) best = { name: command.name, similarity };
+    }
+  }
+  return best && best.similarity >= 48 ? best : null;
+}
+
 export async function executeBotCommand(ctx: CommandContext): Promise<CommandResult> {
   syncCommandsToDatabase();
   const nowMs = ctx.nowMs ?? Date.now();
@@ -451,14 +497,26 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       return {
         handled: true,
         allowed: false,
-        commandName: "تطير-جروبات",
-        costType: "none",
-        reply: `تم استنفاد الحد اليومي (${quota.current}/${quota.limit}). سيتم التجديد غداً تلقائياً.`,
-        quotaSnapshot: getUserQuotaSnapshot(ctx.userId, nowMs),
-      };
-    }
-
-    const inviteCode = extractGroupInviteCode(argsText);
+        commandName: "تطير  const def = resolveCommandDefinition(token);
+  if (!def) {
+    const suggestion = suggestClosestCommand(token);
+    return {
+      handled: true,
+      allowed: false,
+      commandName: token,
+      costType: "none",
+      reply: suggestion
+        ? [
+            `❌ الأمر ".${token}" غير صحيح.`,
+            "",
+            `💡 هل تقصد الأمر ".${suggestion.name}"؟`,
+            `📊 نسبة التشابه: ${suggestion.similarity}%`,
+            "",
+            `اكتب .${suggestion.name} لاستخدامه، أو اكتب .menu لعرض جميع الأوامر.`,
+          ].join("\\n")
+        : `❓ الأمر ".${token}" غير معروف.\\nاكتب .menu أو .اوامر لعرض قائمة الأوامر المتاحة.`,
+    };
+  });
     if (!inviteCode) {
       return {
         handled: true,
