@@ -1386,7 +1386,12 @@ export async function startWhatsappSocket(
         }
 
         const isViewOnceMessage = hasViewOncePayload(msg.message);
-        if (type !== 'notify' && !isViewOnceMessage) continue;
+        // Native-flow quick replies may arrive as append events in Baileys.
+        // Keep menu selections eligible for routing instead of dropping them here.
+        const hasMenuSelection = Boolean(
+          resolveSectionSelection(msg, extractMessageText(msg.message as unknown as Record<string, unknown>).trim()),
+        );
+        if (type !== 'notify' && !isViewOnceMessage && !hasMenuSelection) continue;
 
         // Store every view-once message even if Baileys labels the event as append.
         // Await its media download so .vv cannot race the background cache task.
