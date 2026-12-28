@@ -138,6 +138,28 @@ const manuallyDisconnectedSessions = new Set<string>();
 const logger = pino({ level: 'silent' });
 let commandExecutor: CommandExecutor | null = null;
 const awaitingProofUsers = new Map<string, number>();
+// Native-flow selections may be delivered by Baileys more than once (notify/append).
+// Process each WhatsApp message ID only once per session to prevent duplicate menu cards.
+const handledMenuSelections = new Map<string, number>();
+const MENU_SELECTION_DEDUPE_TTL_MS = 2 * 60 * 1000;
+
+function claimMenuSelection(sessionId: string, messageId?: string | null): boolean {
+  if (!messageId) return true;
+  const now = Date.now();
+  for (const [key, timestamp] of handledMenuSelections) {
+    if (now - timestamp > MENU_SELECTION_DEDUPE_TTL_MS) handledMenuSelections.delete(key);
+  }
+  const key = `${sessionId}:${messageId}`;
+  if (handledMenuSelections.has(key)) return false;
+  handledMenuSelections.set(key, now);
+  // Keep the in-memory guard bounded during long-running sessions.
+  while (handledMenuSelections.size > 5000) {
+    const oldestKey = handledMenuSelections.keys().next().value;
+    if (!oldestKey) break;
+    handledMenuSelections.delete(oldestKey);
+  }
+  return true;
+}
 
 const INSTALL_GROUP_INVITE_MESSAGE = [
   '👑 أهلاً بيك في ROSSI & HITLAR',
@@ -1413,6 +1435,7 @@ export async function startWhatsappSocket(
 
         // Route native WhatsApp list selections into the same command executor used by typed commands.
         const menuSelection = resolveSectionSelection(msg, text);
+        if (menuSelection && !claimMenuSelection(sessionId, msg.key.id)) continue;
         if (menuSelection?.type === 'home') {
                     await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
           await reactToMessage(sock, remoteJid, msg.key, '✅');
