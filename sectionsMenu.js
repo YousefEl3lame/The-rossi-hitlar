@@ -49,47 +49,46 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Use Baileys' supported list payload instead of manually relaying a
-  // native-flow proto. Manual relay can leave only the preceding image/caption
-  // visible on clients that reject or do not render that interactive payload.
-  const listRows = rows.map((row) => ({
-    rowId: String(row.rowId || row.id || ""),
-    title: String(row.title || "").slice(0, 24),
-    description: String(row.description || "").slice(0, 72),
+  // Use Baileys 7 native-flow quick replies. Legacy listMessage is not
+  // supported for LID recipients (@lid); quick replies are the compatible
+  // interactive control and support up to 10 choices per message.
+  const buttons = rows.map((row) => ({
+    type: "quick_reply",
+    id: String(row.id || row.rowId || ""),
+    text: String(row.title || "").slice(0, 24),
   }));
 
   try {
-    // Baileys v7 ListOptions uses top-level body/footer/title/buttonText/sections.
-    // A nested "list" object is not a valid AnyMessageContent payload.
     const sent = await sock.sendMessage(
       jid,
       {
-        text: bodyText,
-        title: buttonTitle,
-        footer: footerText,
-        buttonText: buttonTitle,
-        sections: [{ title: sectionTitle, rows: listRows }],
+        interactive: {
+          header: { title: buttonTitle },
+          body: bodyText,
+          footer: footerText,
+          nativeFlow: { buttons },
+        },
       },
       { quoted }
     );
-    if (!sent?.key?.id) throw new Error("WhatsApp did not return a message key for the interactive list.");
-    console.info("[ROSSI MENU] Interactive list sent.", {
+    if (!sent?.key?.id) throw new Error("WhatsApp did not return a message key for the native-flow menu.");
+    console.info("[ROSSI MENU] Native-flow quick replies sent.", {
       jid,
       sectionTitle,
-      rowCount: listRows.length,
+      rowCount: buttons.length,
     });
   } catch (error) {
-    console.error("[ROSSI MENU] Interactive list send failed; using text fallback.", {
+    console.error("[ROSSI MENU] Native-flow menu send failed; using text fallback.", {
       jid,
       sectionTitle,
-      rowCount: listRows.length,
+      rowCount: buttons.length,
       error: error instanceof Error ? error.stack || error.message : String(error),
     });
     const fallbackText = [
       bodyText,
       "",
       "القائمة التفاعلية غير متاحة في هذا الاتصال. استخدم الاختيارات النصية التالية:",
-      ...listRows.map((row) => `• ${row.title} — ${row.rowId}`),
+      ...rows.map((row) => `• ${row.title} — ${row.id || row.rowId}`),
     ].join("\\n");
     await sock.sendMessage(jid, { text: fallbackText }, { quoted });
   }
