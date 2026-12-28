@@ -1510,7 +1510,9 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         reply = `📈 *إحصائيات المنصة*\n• المستخدمون: ${users}\n• الجلسات: ${sessions}\n• الطلبات: ${orders}`;
       } else if (resolvedName === "حالة_التيليجرام") {
         const tg = await getTelegramStatus();
-        reply = `✈️ حالة تيليجرام: ${tg.configured ? (tg.running ? "متصل" : "متوقف") : "غير مضبوط"}`;
+        const isTgRunning =
+          tg.state === "running_polling" || tg.state === "running_webhook";
+        reply = `✈️ حالة تيليجرام: ${tg.configured ? (isTgRunning ? "متصل" : "متوقف") : "غير مضبوط"}`;
       } else if (resolvedName === "تنظيف_كاش") {
         clearRateLimitBucketsForTest();
         PENDING_QUIZZES.clear();
@@ -1524,7 +1526,12 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
             id: string;
           }>;
           for (const u of users) {
-            createNotification(u.id, `إشعار من ${BRAND_NAME}`, argsText.slice(0, 500), nowMs);
+            createNotification(
+              u.id,
+              `إشعار من ${BRAND_NAME}`,
+              argsText.slice(0, 500),
+              "info",
+            );
           }
           reply = `📢 تم إرسال الإشعار إلى ${users.length} مستخدم.`;
         }
@@ -1550,7 +1557,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       actorUserId: user.id,
       action: `command:${resolvedName}`,
       channel: ctx.channel,
-      details: argsText.slice(0, 200),
+      details: { query: argsText.slice(0, 200) },
       createdAt: nowMs,
     });
   }
