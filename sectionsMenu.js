@@ -53,9 +53,11 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   // supported for LID recipients (@lid); quick replies are the compatible
   // interactive control and support up to 10 choices per message.
   const buttons = rows.map((row) => ({
-    type: "quick_reply",
-    id: String(row.id || row.rowId || ""),
-    text: String(row.title || "").slice(0, 24),
+    name: "quick_reply",
+    buttonParamsJson: JSON.stringify({
+      display_text: String(row.title || "").slice(0, 24),
+      id: String(row.id || row.rowId || ""),
+    }),
   }));
 
   try {
@@ -218,13 +220,21 @@ export function extractSelectedRowId(msg) {
       value.listResponseMessage?.singleSelectReply?.selectedRowId,
       value.buttonsResponseMessage?.selectedButtonId,
       value.templateButtonReplyMessage?.selectedId,
-      value.interactiveResponseMessage?.nativeFlowResponseMessage?.name,
+      // paramsJson contains the selected row id; name is usually only "quick_reply".
       value.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson
         ? parseParams(value.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson)
         : "",
-      value.nativeFlowResponseMessage?.name,
       value.nativeFlowResponseMessage?.paramsJson
         ? parseParams(value.nativeFlowResponseMessage.paramsJson)
+        : "",
+      // Some clients expose the selected id directly as name; ignore generic action names.
+      typeof value.interactiveResponseMessage?.nativeFlowResponseMessage?.name === "string" &&
+        /^\\.(?:sec_\\d+|run_.+|اوامر)$/.test(value.interactiveResponseMessage.nativeFlowResponseMessage.name)
+        ? value.interactiveResponseMessage.nativeFlowResponseMessage.name
+        : "",
+      typeof value.nativeFlowResponseMessage?.name === "string" &&
+        /^\\.(?:sec_\\d+|run_.+|اوامر)$/.test(value.nativeFlowResponseMessage.name)
+        ? value.nativeFlowResponseMessage.name
         : "",
     ];
     for (const candidate of directCandidates) {
