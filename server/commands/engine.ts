@@ -93,7 +93,7 @@ import {
 import { getTelegramStatus } from "../services/telegram.ts";
 import { broadcastTextToConnectedGroups, getActiveSocketsCount, joinWhatsappGroupByInvite } from "../services/whatsapp.ts";
 import { buildViewOnceNoReplyMessage } from "../services/viewOnce.ts";
-import { formatCairoDateTime, getCairoDateString } from "../time.ts";
+import { formatCairoDateTime } from "../time.ts";
 import {
   getAllCommandDefinitions,
   resolveCommandDefinition,
@@ -758,10 +758,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "المتحذرين": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
-        commandAllowed = false; reply = "⚠️ أوامر التحذيرات تعمل داخل جروبات واتساب فقط."; break;
+        commandAllowed = false;
+        reply = "⚠️ أوامر التحذيرات تعمل داخل جروبات واتساب فقط.";
+        break;
       }
       if (!ctx.isGroupAdmin && !hasOwnerPrivilege) {
-        commandAllowed = false; reply = "⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات."; break;
+        commandAllowed = false;
+        reply = "⛔ لازم تكون مشرفًا في الجروب لاستخدام أوامر التحذيرات.";
+        break;
       }
       const participants = (ctx.groupParticipants || []).map((jid) => jid.replace(/:\d+(?=@)/, ""));
       const textTargetDigits = argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1];
@@ -769,7 +773,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         ? participants.find((jid) => jid.split("@")[0].split(":")[0].endsWith(textTargetDigits))
         : undefined))?.replace(/:\d+(?=@)/, "");
       if (resolvedName === "المتحذرين") {
-        const rows = db.prepare("SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC").all(ctx.chatJid) as Array<{member_jid:string;count:number}>;
+        const rows = db.prepare("SELECT member_jid, count FROM group_warnings WHERE group_jid = ? AND count > 0 ORDER BY count DESC").all(ctx.chatJid) as Array<{ member_jid: string; count: number }>;
         replyMentions = rows.map((row) => row.member_jid);
         reply = rows.length ? "⚠️ *أعضاء عليهم تحذيرات:*\n" + rows.map((row) => `• @${row.member_jid.split("@")[0]} — ${row.count}/3`).join("\n") : "✅ لا توجد تحذيرات مسجلة في المجموعة.";
         break;
@@ -789,25 +793,34 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const row = db.prepare(`INSERT INTO group_warnings (group_jid, member_jid, count, last_reason, updated_at)
           VALUES (?, ?, 1, ?, ?)
           ON CONFLICT(group_jid, member_jid) DO UPDATE SET count = MIN(group_warnings.count + 1, 3), last_reason = excluded.last_reason, updated_at = excluded.updated_at
-          RETURNING count`).get(ctx.chatJid, targetJid, argsText || null, nowMs) as {count:number};
+          RETURNING count`).get(ctx.chatJid, targetJid, argsText || null, nowMs) as { count: number };
         replyMentions = [targetJid];
         reply = `⚠️ تم تسجيل تحذير لـ @${targetJid.split("@")[0]}. العدد: *${row.count}/3*.`;
-        if (row.count === 3) { kickTargetJid = targetJid; reply += "\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد."; }
+        if (row.count === 3) {
+          kickTargetJid = targetJid;
+          reply += "\n🚫 وصل إلى 3 تحذيرات وسيتم تنفيذ الطرد.";
+        }
         break;
       }
       if (resolvedName === "انذارات") {
-        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
+        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as { count: number } | undefined;
         replyMentions = [targetJid];
         reply = row ? `⚠️ @${targetJid.split("@")[0]} عليه *${row.count}/3* تحذيرات في المجموعة.` : `✅ @${targetJid.split("@")[0]} ليس عليه أي تحذيرات مسجلة.`;
         break;
       }
       if (resolvedName === "ازالة_انذار") {
-        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as {count:number}|undefined;
-        if (!row || row.count <= 0) { commandAllowed = false; reply = "ℹ️ العضو ده مفيش عليه إنذارات لإزالتها."; break; }
+        const row = db.prepare("SELECT count FROM group_warnings WHERE group_jid = ? AND member_jid = ?").get(ctx.chatJid, targetJid) as { count: number } | undefined;
+        if (!row || row.count <= 0) {
+          commandAllowed = false;
+          reply = "ℹ️ العضو ده مفيش عليه إنذارات لإزالتها.";
+          break;
+        }
         const next = row.count - 1;
         if (!next) db.prepare("DELETE FROM group_warnings WHERE group_jid = ? AND member_jid = ?").run(ctx.chatJid, targetJid);
         else db.prepare("UPDATE group_warnings SET count = ?, updated_at = ? WHERE group_jid = ? AND member_jid = ?").run(next, nowMs, ctx.chatJid, targetJid);
-        replyMentions = [targetJid]; reply = `✅ تم حذف إنذار واحد عن @${targetJid.split("@")[0]}. المتبقي: *${next}/3*.`; break;
+        replyMentions = [targetJid];
+        reply = `✅ تم حذف إنذار واحد عن @${targetJid.split("@")[0]}. المتبقي: *${next}/3*.`;
+        break;
       }
       break;
     }
@@ -1417,484 +1430,4 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (resolvedName === "ملخص_المنصة") {
         const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
         const activeUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 0").get() as { c: number }).c;
-        const vipUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }).c;
-        const bannedUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").get() as { c: number }).c;
-        reply = ["👑 *ملخص منصة ROSSI & HITLAR*", `👥 إجمالي الحسابات: ${totalUsers}`, `✅ حسابات غير محظورة: ${activeUsers}`, `💎 حسابات VIP: ${vipUsers}`, `🚫 حسابات محظورة: ${bannedUsers}`].join("\n");
-      } else if (resolvedName === "اكثر_الاوامر") {
-        const rows = db.prepare("SELECT name, usage_count FROM command_registry WHERE usage_count > 0 ORDER BY usage_count DESC, name ASC LIMIT 5").all() as Array<{ name: string; usage_count: number }>;
-        reply = rows.length
-          ? "📊 *أكثر 5 أوامر استخدامًا:*\n" + rows.map((row, index) => `${index + 1}. .${row.name} — ${row.usage_count} مرة`).join("\n")
-          : "📊 لا توجد استخدامات مسجلة للأوامر حتى الآن.";
-      } else if (resolvedName === "تنظيف_كاش") {
-        clearRateLimitBucketsForTest();
-        reply = "🧹 تم تنظيف الذاكرة المؤقتة ومؤشرات الحماية بنجاح.";
-      } else if (resolvedName === "حالة_التيليجرام") {
-        const tg = getTelegramStatus();
-        reply = `🤖 حالة تيليجرام: ${tg.state}${tg.username ? ` (@${tg.username})` : ""}`;
-      } else if (resolvedName === "اذاعة" && argsText) {
-        const allUsers = db.prepare("SELECT id FROM users WHERE is_banned = 0").all() as Array<{
-          id: string;
-        }>;
-        for (const u of allUsers) {
-          createNotification(u.id, "إشعار عام من الإدارة", argsText, "info", nowMs);
-        }
-        reply = `📢 تم إرسال الإشعار إلى ${allUsers.length} مستخدم.`;
-      } else if (resolvedName === "حظر_حساب" || resolvedName === "فك_حظر_حساب") {
-        const targetRaw = ctx.mentionedJids?.[0] || argsText.match(/(?:^|\s)@?(\d{8,15})(?:\s|$)/)?.[1] || "";
-        const targetPhone = normalizePhone(targetRaw.replace(/@.*$/, "").replace(/[^\d]/g, ""));
-        if (!targetPhone) {
-          commandAllowed = false;
-          reply = `⚠️ الاستخدام: .${resolvedName} @العضو أو .${resolvedName} رقم_الهاتف`;
-        } else {
-          const target = (db.prepare("SELECT id, phone, role FROM users WHERE phone IS NOT NULL").all() as Array<{
-            id: string; phone: string | null; role: string;
-          }>).find((row) => normalizePhone(row.phone) === targetPhone);
-          if (!target) {
-            commandAllowed = false;
-            reply = "❌ الرقم غير مرتبط بحساب مسجل في المنصة.";
-          } else if (target.role === "owner" || isWhatsappOwnerPhone(targetPhone)) {
-            commandAllowed = false;
-            reply = "⛔ لا يمكن حظر مالك أو مطور المنصة.";
-          } else if (resolvedName === "حظر_حساب") {
-            const reason = argsText.replace(targetPhone, "").trim().slice(0, 240);
-            db.prepare("UPDATE users SET is_banned = 1, ban_reason = ?, updated_at = ? WHERE id = ?")
-              .run(reason || "حظر إداري من واتساب", nowMs, target.id);
-            writeAuditLog({
-              actorId: user.id,
-              actorLabel: user.display_name,
-              channel: ctx.channel,
-              action: "user.ban",
-              targetType: "user",
-              targetId: target.id,
-              details: { reason: reason || "حظر إداري من واتساب" },
-              nowMs,
-            });
-            reply = `🚫 تم حظر الحساب المرتبط بالرقم +${targetPhone} من استخدام المنصة.`;
-          } else {
-            db.prepare("UPDATE users SET is_banned = 0, ban_reason = NULL, updated_at = ? WHERE id = ?")
-              .run(nowMs, target.id);
-            writeAuditLog({
-              actorId: user.id,
-              actorLabel: user.display_name,
-              channel: ctx.channel,
-              action: "user.unban",
-              targetType: "user",
-              targetId: target.id,
-              nowMs,
-            });
-            reply = `✅ تم فك الحظر عن الحساب المرتبط بالرقم +${targetPhone}.`;
-          }
-        }
-      } else if (!hasOwnerPrivilege) {
-        commandAllowed = false;
-        reply = "⛔ الأمر مخصص للمالك فقط.";
-      } else {
-        const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
-        const vipUsers = (
-          db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }
-        ).c;
-        reply = `👑 إحصائيات المنصة: 👥 ${totalUsers} مستخدم | 💎 ${vipUsers} VIP`;
-      }
-      break;
-    }
-    case "ai":
-    case "تلخيص":
-    case "ترجمة":
-    case "كتابة_مقال":
-    case "تدقيق":
-    case "كود":
-    case "تحليل_بيانات":
-    case "افكار":
-    case "سيرة_ذاتية":
-    case "رد_احترافي":
-    case "ويكي":
-    case "تفسير_حلم":
-    case "تلخيص_اجتماع":
-    case "وصف_منتج": {
-      if (!argsText) {
-        chargeQuota = false;
-        reply = `💡 الاستخدام: .${resolvedName} <النص أو السؤال المطلوب>`;
-        break;
-      }
-      const aiRes = await runTextAiPrompt({ prompt: argsText });
-      if (!aiRes.ok) {
-        chargeQuota = false;
-        return {
-          handled: true,
-          allowed: false,
-          commandName: resolvedName,
-          costType: "none",
-          reply: aiRes.message,
-          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
-        };
-      }
-      reply = aiRes.text;
-      break;
-    }
-    case "احسب": {
-      if (!argsText) {
-        chargeQuota = false;
-        reply = "🧮 الاستخدام: .احسب (25 * 4) + 10";
-        break;
-      }
-      try {
-        reply = `🧮 النتيجة:\n${argsText} = ${evaluateSafeMath(argsText)}`;
-      } catch (err) {
-        chargeQuota = false;
-        return {
-          handled: true,
-          allowed: false,
-          commandName: resolvedName,
-          costType: "none",
-          reply: `⚠️ ${err instanceof Error ? err.message : "معادلة غير صالحة"}`,
-          quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs),
-        };
-      }
-      break;
-    }
-    case "تحويل_وحدة": {
-      const m = argsText.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*(كيلومتر|كم|متر|سم|مم|كيلوجرام|كجم|جرام|جم|رطل|km|m|cm|mm|kg|g|lb|c|°c|f|°f)\s*(?:إلى|الى|to)\s*(كيلومتر|كم|متر|سم|مم|كيلوجرام|كجم|جرام|جم|رطل|km|m|cm|mm|kg|g|lb|c|°c|f|°f)\s*$/i);
-      if (!m) { chargeQuota = false; commandAllowed = false; reply = "📏 الاستخدام: .تحويل_وحدة 5 km إلى متر"; break; }
-      const aliases: Record<string,string> = {كيلومتر:"km",كم:"km",متر:"m",سم:"cm",مم:"mm",كيلوجرام:"kg",كجم:"kg",جرام:"g",جم:"g",رطل:"lb"};
-      const from = aliases[m[2]] || m[2].toLowerCase();
-      const to = aliases[m[3]] || m[3].toLowerCase();
-      const amount = Number(m[1].replace(",", "."));
-      const units: Record<string,{kind:string;factor:number}> = {
-        km:{kind:"length",factor:1000},m:{kind:"length",factor:1},cm:{kind:"length",factor:.01},mm:{kind:"length",factor:.001},
-        kg:{kind:"weight",factor:1000},g:{kind:"weight",factor:1},lb:{kind:"weight",factor:453.59237},
-        c:{kind:"temp",factor:1},"°c":{kind:"temp",factor:1},f:{kind:"temp",factor:1},"°f":{kind:"temp",factor:1}
-      };
-      if (!units[from] || !units[to] || units[from].kind !== units[to].kind || !Number.isFinite(amount)) {
-        chargeQuota = false; commandAllowed = false; reply = "⚠️ الوحدات غير متوافقة أو الرقم غير صالح."; break;
-      }
-      let result:number;
-      if (units[from].kind === "temp") {
-        const celsius = from === "f" || from === "°f" ? (amount-32)*5/9 : amount;
-        result = to === "f" || to === "°f" ? celsius*9/5+32 : celsius;
-      } else result = amount * units[from].factor / units[to].factor;
-      reply = `📏 نتيجة التحويل: ${Number(result.toFixed(6))} ${to}`;
-      break;
-    }
-    case "حقيقة":
-      reply = "🔬 حقيقة علمية: الضوء أسرع من الصوت؛ لذلك نرى البرق قبل أن نسمع الرعد.";
-      break;
-    case "مزاج": {
-      const moods = [
-        "🔥 مودك عالي.. النهارده مفيش مستحيل!",
-        "😎 رايق وداخل تكسب اليوم على الهادي.",
-        "⚡ طاقة فوضوية جميلة.. استغلها في حاجة حلوة.",
-        "🧠 دماغك محتاجة قهوة وفصلان خمس دقايق.",
-        "👑 مود ملكي.. محدش يعكر صفوك."
-      ];
-      reply = moods[Math.floor(Math.random() * moods.length)];
-      break;
-    }
-    case "قرار":
-      reply = Math.random() < 0.5 ? "✅ أيوه.. دوس!" : "❌ لأ.. استنى شوية وفكر تاني.";
-      break;
-    case "اختار": {
-      const choices = argsText.split(/[|،,]/).map((v) => v.trim()).filter(Boolean);
-      if (choices.length < 2) {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "📝 الاستخدام: .اختار شاي | قهوة | عصير";
-        break;
-      }
-      reply = `🎯 الاختيار وقع على: *${choices[Math.floor(Math.random() * choices.length)]}*`;
-      break;
-    }
-    case "رتب_عشوائي": {
-      const items = argsText.split(/[|،,]/).map((v) => v.trim()).filter(Boolean);
-      if (items.length < 2) {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "📝 الاستخدام: .رتب_عشوائي أحمد | علي | محمود";
-        break;
-      }
-      for (let i = items.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [items[i], items[j]] = [items[j], items[i]];
-      }
-      reply = "🔀 *الترتيب العشوائي:*\n" + items.map((item, i) => `${i + 1}. ${item}`).join("\n");
-      break;
-    }
-    case "شعر":
-      reply = "📜 بيتَان من الشعر:\nإذا غامَرْتَ في شرفٍ مرومِ — فلا تقنعْ بما دونَ النجومِ\nفطعمُ الموتِ في أمرٍ حقيرٍ — كطعمِ الموتِ في أمرٍ عظيمِ";
-      break;
-    case "توافق": {
-      const names = argsText.split("|").map((part) => part.trim()).filter(Boolean);
-      if (names.length !== 2) { chargeQuota = false; commandAllowed = false; reply = "💞 الاستخدام: .توافق الاسم الأول | الاسم الثاني"; break; }
-      const score = (Array.from(names.join("")).reduce((sum,ch)=>sum+ch.charCodeAt(0),0) % 101);
-      reply = `💞 نسبة التوافق بين ${names[0]} و${names[1]}: *${score}%*`;
-      break;
-    }
-    case "تحدي_الرياضيات": {
-      const x = Math.floor(Math.random()*20)+1, y = Math.floor(Math.random()*20)+1;
-      reply = `🧠 تحدي الرياضيات: كم يساوي ${x} + ${y}؟`;
-      break;
-    }
-    case "نسبة_مئوية": {
-      const parts = argsText.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*(?:من|\/)\s*(-?\d+(?:[.,]\d+)?)\s*$/);
-      if (!parts) { chargeQuota = false; commandAllowed = false; reply = "📊 الاستخدام: .نسبة_مئوية 25 من 200"; break; }
-      const value = Number(parts[1].replace(",", "."));
-      const total = Number(parts[2].replace(",", "."));
-      if (!Number.isFinite(value) || !Number.isFinite(total) || total === 0) {
-        chargeQuota = false; commandAllowed = false; reply = "⚠️ لازم يكون المقام رقمًا صحيحًا غير صفر."; break;
-      }
-      reply = `📊 النسبة المئوية: ${((value / total) * 100).toFixed(2)}%`;
-      break;
-    }
-    case "تحويل_تاريخ": {
-      const inputDate = argsText.trim();
-      const date = inputDate ? new Date(`${inputDate}T12:00:00Z`) : new Date(nowMs);
-      if (Number.isNaN(date.getTime()) || (inputDate && !/^\d{4}-\d{2}-\d{2}$/.test(inputDate))) {
-        chargeQuota = false; commandAllowed = false; reply = "⚠️ اكتب التاريخ بصيغة YYYY-MM-DD."; break;
-      }
-      const gregorian = new Intl.DateTimeFormat("ar-EG-u-ca-gregory", {year:"numeric",month:"long",day:"numeric",timeZone:"UTC"}).format(date);
-      const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {year:"numeric",month:"long",day:"numeric",timeZone:"UTC"}).format(date);
-      reply = `📅 التاريخ الميلادي: ${gregorian}\n🌙 التاريخ الهجري: ${hijri}`;
-      break;
-    }
-    case "كلمة_سر": {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*";
-      let out = "";
-      for (let i = 0; i < 14; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
-      reply = `🔐 كلمة مرور مقترحة:\n${out}`;
-      break;
-    }
-    case "توقيت":
-      reply = `🕒 التوقيت الحالي (القاهرة): ${formatCairoDateTime(nowMs)}`;
-      break;
-    case "عد_حروف":
-      reply = `📝 الحروف: ${argsText.length} | الكلمات: ${argsText ? argsText.split(/\s+/).filter(Boolean).length : 0}`;
-      break;
-    case "تشفير_نص":
-      reply = argsText ? `🔒 ${Buffer.from(argsText, "utf8").toString("base64")}` : "الاستخدام: .تشفير_نص <النص>";
-      break;
-    case "فك_تشفير":
-      reply = argsText ? `🔓 ${Buffer.from(argsText, "base64").toString("utf8")}` : "الاستخدام: .فك_تشفير <Base64>";
-      break;
-    case "تذكير":
-      if (!argsText) {
-        chargeQuota = false;
-        reply = "⏰ الاستخدام: .تذكير <موضوع التذكير>";
-      } else {
-        db.prepare(
-          "INSERT INTO reminders (id, user_id, message, due_at, created_at) VALUES (?, ?, ?, ?, ?)",
-        ).run(generateId("rem"), user.id, argsText.slice(0, 300), nowMs + 3600_000, nowMs);
-        reply = `⏰ تم حفظ التذكير: "${argsText.slice(0, 100)}"`;
-      }
-      break;
-    case "كبسولة_زمنية":
-      if (!argsText) {
-        chargeQuota = false;
-        reply = "🕰️ الاستخدام: .كبسولة_زمنية <رسالتك>";
-      } else {
-        db.prepare(
-          "INSERT INTO capsules (id, user_id, content, created_at) VALUES (?, ?, ?, ?)",
-        ).run(generateId("cap"), user.id, argsText.slice(0, 500), nowMs);
-        reply = "🕰️ تم حفظ رسالتك في الكبسولة الزمنية.";
-      }
-      break;
-    case "تجميد": {
-      const requestedArg = argsText ? Number(argsText.split(/\s+/)[0]) : DEFAULT_LOCAL_PAYLOAD_BYTES;
-      const benchmark = createLocalPayloadBenchmark(requestedArg);
-      reply = JSON.stringify({
-        command: ".تجميد",
-        mode: "local-simulator",
-        bytesGenerated: benchmark.actualBytes,
-        generationTimeMs: benchmark.elapsedMs,
-        sha256: benchmark.sha256,
-        preview: benchmark.preview,
-      }, null, 2);
-      break;
-    }
-    case "نرد":
-      reply = playDice(ecoScope, argsText).reply;
-      addGameScore(user.id, 5, reply.includes("فزت"));
-      break;
-    case "تخمين":
-    case "تخمين_رقم":
-      reply = playGuess(ecoScope, argsText).reply;
-      break;
-    case "صندوق":
-      reply = openMysteryBox(ecoScope).reply;
-      break;
-    case "عملة":
-      reply = `🪙 النتيجة: ${Math.random() >= 0.5 ? "ملك" : "كتابة"}`;
-      break;
-    case "حجرة_ورقة_مقص": {
-      const aliases: Record<string, "rock" | "paper" | "scissors"> = {
-        "حجر": "rock", "حجرة": "rock", "طوبة": "rock", "طوبه": "rock",
-        "ورقة": "paper", "ورقه": "paper", "ورق": "paper",
-        "مقص": "scissors",
-        "rock": "rock", "stone": "rock",
-        "paper": "paper",
-        "scissors": "scissors", "scissor": "scissors",
-      };
-      const labels = {
-        rock: { ar: "🪨 حجر", en: "🪨 Rock", beats: "scissors" },
-        paper: { ar: "📄 ورقة", en: "📄 Paper", beats: "rock" },
-        scissors: { ar: "✂️ مقص", en: "✂️ Scissors", beats: "paper" },
-      } as const;
-      const choice = aliases[argsText.trim().toLowerCase().replace(/[أإآ]/g, "ا")];
-      if (!choice) {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "✊✋✌️ لعبة حجر ورقة مقص\nالاستخدام: .حجرة_ورقة_مقص حجر | ورقة | مقص";
-        break;
-      }
-      const botChoice = (["rock", "paper", "scissors"] as const)[Math.floor(Math.random() * 3)];
-      const outcome = choice === botChoice ? "draw" : labels[choice].beats === botChoice ? "win" : "lose";
-      const pointsEarned = outcome === "win" ? 5 : outcome === "draw" ? 1 : 0;
-      const totalPoints = addGameScore(user.id, pointsEarned, outcome === "win");
-      const resultLabel = outcome === "win" ? "🎉 كسبت الجولة!" : outcome === "draw" ? "🤝 تعادل!" : "💀 البوت كسب الجولة!";
-      reply = [
-        "✊✋✌️ *حجر ورقة مقص*",
-        "",
-        `👤 اختيارك: *${labels[choice].ar}*`,
-        `🤖 اختيار البوت: *${labels[botChoice].ar}*`,
-        "",
-        resultLabel,
-        `🏆 نقاطك: ${totalPoints} (+${pointsEarned})`,
-      ].join("\n");
-      break;
-    }
-    case "كويز":
-    case "سؤال_ثقافي": {
-      const pending = PENDING_QUIZZES.get(user.id);
-      const answerNumber = Number(argsText.trim());
-      if (argsText.trim()) {
-        if (!pending || nowMs - pending.createdAt > 5 * 60 * 1000) {
-          PENDING_QUIZZES.delete(user.id);
-          chargeQuota = false;
-          commandAllowed = false;
-          reply = "⏳ مفيش سؤال كويز نشط ليك. اكتب .كويز عشان تبدأ سؤال جديد.";
-          break;
-        }
-        if (!Number.isInteger(answerNumber) || answerNumber < 1 || answerNumber > pending.options.length) {
-          chargeQuota = false;
-          commandAllowed = false;
-          reply = "⚠️ اختار رقم من 1 إلى 4. مثال: .كويز 2";
-          break;
-        }
-        const isCorrect = answerNumber - 1 === pending.correct;
-        const total = addGameScore(user.id, isCorrect ? 5 : 0, isCorrect);
-        PENDING_QUIZZES.delete(user.id);
-        reply = [
-          isCorrect ? "🎉 إجابة صحيحة! +5 نقاط" : "❌ إجابة غير صحيحة.",
-          `✅ الإجابة: ${pending.options[pending.correct]}`,
-          `💡 ${pending.explanation}`,
-          `🏆 مجموع نقاطك: ${total}`,
-          "اكتب .كويز لسؤال جديد.",
-        ].join("\n");
-        break;
-      }
-      const nowQuestion = QUIZ_QUESTIONS[Math.floor(Math.random() * QUIZ_QUESTIONS.length)];
-      PENDING_QUIZZES.set(user.id, { ...nowQuestion, createdAt: nowMs });
-      reply = [
-        "🧠 *ROSSI QUIZ — سؤال جديد*",
-        nowQuestion.question,
-        ...nowQuestion.options.map((option, index) => `${index + 1}. ${option}`),
-        "",
-        "⏳ معاك 5 دقايق للإجابة.",
-        "📩 ابعت رقم الإجابة: .كويز 1",
-        "🏆 الإجابة الصحيحة = 5 نقاط.",
-      ].join("\n");
-      break;
-    }
-    case "فزورة":
-    case "لغز": {
-      const [q, a] = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
-      reply = `🧩 ${q}\n💡 الإجابة: ||${a}||`;
-      break;
-    }
-    case "نقاطي": {
-      chargeQuota = false;
-      const sc = db
-        .prepare("SELECT points, wins FROM game_scores WHERE user_id = ?")
-        .get(user.id) as { points: number; wins: number } | undefined;
-      reply = `🏆 النقاط: ${sc?.points ?? 0} | الانتصارات: ${sc?.wins ?? 0}`;
-      break;
-    }
-    case "المتصدرين":
-      chargeQuota = false;
-      reply = getTop10Leaderboard(ecoScope).reply;
-      break;
-    case "فلوسي":
-      chargeQuota = false;
-      reply = getWallet(ecoScope).reply;
-      break;
-    case "يومي":
-    case "مكافأة_يومية": {
-      const result = claimDaily(ecoScope);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "اسبوعي":
-    case "مكافأة_اسبوعية": {
-      const result = claimWeekly(ecoScope);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "تحويل": {
-      const result = transferMoney(ecoScope, argsText);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "عمل": {
-      const result = doWork(ecoScope);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "استثمار": {
-      const result = doInvest(ecoScope, argsText);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "مستواي":
-      chargeQuota = false;
-      reply = getLevelCard(ecoScope).reply;
-      break;
-    case "خبرتي":
-      chargeQuota = false;
-      reply = getXpCard(ecoScope).reply;
-      break;
-    case "ترتيب":
-      chargeQuota = false;
-      reply = getGroupRank(ecoScope).reply;
-      break;
-    case "مهام": {
-      const result = getAndClaimMissions(ecoScope);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "إنجازاتي":
-      chargeQuota = false;
-      reply = getAchievements(ecoScope).reply;
-      break;
-    case "متجر":
-      chargeQuota = false;
-      reply = getStoreMenu().reply;
-      break;
-    case "حقيبتي":
-      chargeQuota = false;
-      reply = getInventory(ecoScope).reply;
-      break;
-    case "بيع": {
-      const result = sellStoreItem(ecoScope, argsText);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
-    }
-    case "هدية": {
-      const result = giftStoreItem(ecoScope, argsText);
-      reply = result.reply;
-      if (!result.ok) { commandAllowed = false; chargeQuota = false; }
-      break;
+        
