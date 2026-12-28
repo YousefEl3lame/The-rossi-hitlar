@@ -1430,4 +1430,142 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       if (resolvedName === "ملخص_المنصة") {
         const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
         const activeUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 0").get() as { c: number }).c;
-        
+        const vipUsers = (
+          db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }
+        ).c;
+        const bannedUsers = (
+          db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").get() as { c: number }
+        ).c;
+        reply = [
+          `📊 *ملخص منصة ${BRAND_NAME}*`,
+          `• إجمالي المستخدمين: ${totalUsers}`,
+          `• النشطون: ${activeUsers}`,
+          `• مشتركو VIP: ${vipUsers}`,
+          `• المحظورون: ${bannedUsers}`,
+        ].join("\n");
+      } else if (resolvedName === "اكثر_الاوامر") {
+        const rows = db
+          .prepare(
+            "SELECT name, usage_count FROM command_registry ORDER BY usage_count DESC LIMIT 5",
+          )
+          .all() as Array<{ name: string; usage_count: number }>;
+        reply = rows.length
+          ? "🔥 *أكثر 5 أوامر استخداماً*\n" +
+            rows.map((r, i) => `${i + 1}. .${r.name} — ${r.usage_count}`).join("\n")
+          : "ℹ️ لا توجد بيانات استخدام مسجلة بعد.";
+      } else if (resolvedName === "فحص_النظام") {
+        const integrity = db.pragma("quick_check") as Array<{ quick_check?: string }>;
+        const ok = integrity.length > 0 && integrity.every((r) => r.quick_check === "ok");
+        reply = ok ? "✅ النظام وقاعدة البيانات بحالة سليمة." : "⚠️ قاعدة البيانات تحتاج مراجعة.";
+      } else if (resolvedName === "تقرير_الامان") {
+        const rows = db
+          .prepare(
+            "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 5",
+          )
+          .all() as Array<{ level: string; source: string; message: string; created_at: number }>;
+        reply = rows.length
+          ? "🛡️ *آخر تنبيهات الأمان*\n" +
+            rows.map((r) => `• [${r.level}] ${r.source}: ${r.message.slice(0, 120)}`).join("\n")
+          : "✅ لا توجد تنبيهات أمنية حديثة.";
+      } else if (resolvedName === "المشتركين") {
+        const rows = db
+          .prepare("SELECT display_name, phone, vip_expires_at FROM users WHERE plan = 'vip' LIMIT 20")
+          .all() as Array<{ display_name: string; phone: string | null; vip_expires_at: number | null }>;
+        reply = rows.length
+          ? "👑 *مشتركو VIP النشطون*\n" +
+            rows.map((u, i) => `${i + 1}. ${u.display_name} — ${formatPhoneDisplay(u.phone)}`).join("\n")
+          : "ℹ️ لا يوجد مشتركو VIP حالياً.";
+      } else if (resolvedName === "الطلبات_المعلقة") {
+        const rows = db
+          .prepare(
+            "SELECT order_code, amount_egp FROM payment_requests WHERE status = 'pending' ORDER BY created_at DESC LIMIT 15",
+          )
+          .all() as Array<{ order_code: string; amount_egp: number }>;
+        reply = rows.length
+          ? "⏳ *الطلبات المعلقة*\n" +
+            rows.map((o) => `• ${o.order_code} — ${o.amount_egp} EGP`).join("\n")
+          : "✅ لا توجد طلبات معلقة.";
+      } else if (resolvedName === "حظر_حساب" || resolvedName === "فك_حظر_حساب") {
+        const targetPhone = normalizePhone(argsText);
+        if (!targetPhone) {
+          commandAllowed = false;
+          reply = `⚠️ الاستخدام: .${resolvedName} <رقم الهاتف>`;
+        } else {
+          const isBan = resolvedName === "حظر_حساب" ? 1 : 0;
+          db.prepare("UPDATE users SET is_banned = ?, updated_at = ? WHERE phone = ?").run(
+            isBan,
+            nowMs,
+            targetPhone,
+          );
+          reply = isBan ? `🚫 تم حظر الحساب ${targetPhone}.` : `✅ تم فك الحظر عن ${targetPhone}.`;
+        }
+      } else if (resolvedName === "احصائيات_المنصة") {
+        const users = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
+        const sessions = (
+          db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions").get() as { c: number }
+        ).c;
+        const orders = (
+          db.prepare("SELECT COUNT(*) AS c FROM payment_requests").get() as { c: number }
+        ).c;
+        reply = `📈 *إحصائيات المنصة*\n• المستخدمون: ${users}\n• الجلسات: ${sessions}\n• الطلبات: ${orders}`;
+      } else if (resolvedName === "حالة_التيليجرام") {
+        const tg = await getTelegramStatus();
+        reply = `✈️ حالة تيليجرام: ${tg.configured ? (tg.running ? "متصل" : "متوقف") : "غير مضبوط"}`;
+      } else if (resolvedName === "تنظيف_كاش") {
+        clearRateLimitBucketsForTest();
+        PENDING_QUIZZES.clear();
+        reply = "🧹 تم تنظيف الكاش المؤقت ومؤشرات Rate Limit.";
+      } else if (resolvedName === "اذاعة") {
+        if (!argsText) {
+          commandAllowed = false;
+          reply = "📢 الاستخدام: .اذاعة <نص الرسالة>";
+        } else {
+          const users = db.prepare("SELECT id FROM users WHERE is_banned = 0").all() as Array<{
+            id: string;
+          }>;
+          for (const u of users) {
+            createNotification(u.id, `إشعار من ${BRAND_NAME}`, argsText.slice(0, 500), nowMs);
+          }
+          reply = `📢 تم إرسال الإشعار إلى ${users.length} مستخدم.`;
+        }
+      }
+      break;
+    }
+    default: {
+      chargeQuota = false;
+      reply = `ℹ️ الأمر .${resolvedName} مسجل في الكتالوج، أضف منطق التنفيذ الخاص به داخل engine.ts.`;
+      break;
+    }
+  }
+
+  if (chargeQuota && commandAllowed && costType !== "none") {
+    commitQuotaConsumption(user.id, costType, nowMs);
+  }
+
+  if (commandAllowed) {
+    db.prepare(
+      "UPDATE command_registry SET usage_count = usage_count + 1, updated_at = ? WHERE name = ?",
+    ).run(nowMs, resolvedName);
+    writeAuditLog({
+      actorUserId: user.id,
+      action: `command:${resolvedName}`,
+      channel: ctx.channel,
+      details: argsText.slice(0, 200),
+      createdAt: nowMs,
+    });
+  }
+
+  return {
+    handled: true,
+    allowed: commandAllowed,
+    commandName: resolvedName,
+    costType,
+    reply,
+    mentionedJids: replyMentions,
+    kickTargetJid,
+    groupAdminAction,
+    profilePhotoTargetJid,
+    whatsappAction,
+    quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner),
+  };
+}
