@@ -1,628 +1,699 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 — لوحة تحكم البوت</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-
+  <title>𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 — دفتر القيادة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-paper: #f3f7f9;
-      --line-color: #dbe6ec;
-      --sidebar-bg: #d9e6eb;
-      --card-bg: #ffffff;
-      --text-main: #152229;
-      --text-muted: #4b616e;
-      --border-color: #152229;
-      --primary: #1a6d75;
-      --primary-hover: #14585f;
-      --primary-light: #e2f1f2;
-      --accent-yellow: #ffe962;
-      --accent-purple: #e6d5ff;
-      --accent-green: #d8f8e1;
-      --accent-green-text: #146c38;
-      --shadow: 4px 4px 0px #152229;
-      --shadow-sm: 2px 2px 0px #152229;
+      --bg: #eef3f5;
+      --paper: #f8fafb;
+      --line: rgba(33, 66, 82, 0.14);
+      --ink: #10242d;
+      --muted: #4b626d;
+      --teal: #156d78;
+      --teal-dark: #0e525b;
+      --yellow: #f9e27d;
+      --lavender: #e4dcfa;
+      --mint: #dff4ea;
+      --shadow: 4px 4px 0 #10242d;
+      --border: 2px solid #10242d;
     }
 
-    body.dark-mode {
-      --bg-paper: #11181c;
-      --line-color: #1d282f;
-      --sidebar-bg: #162026;
-      --card-bg: #1b272e;
-      --text-main: #f0f6f9;
-      --text-muted: #9eb3bf;
-      --border-color: #4f6b7a;
-      --primary: #258d97;
-      --primary-hover: #2fa8b4;
-      --primary-light: #18363a;
-      --shadow: 4px 4px 0px #06090b;
-      --shadow-sm: 2px 2px 0px #06090b;
+    [data-theme="dark"] {
+      --bg: #0f161a;
+      --paper: #162026;
+      --line: rgba(163, 206, 222, 0.11);
+      --ink: #eef6f9;
+      --muted: #9eb3bd;
+      --teal: #2496a4;
+      --teal-dark: #18727d;
+      --yellow: #c8ad3b;
+      --lavender: #383054;
+      --mint: #1d4336;
+      --shadow: 4px 4px 0 #05090b;
+      --border: 2px solid #88a7b4;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+    * { box-sizing: border-box; }
 
     body {
-      background-color: var(--bg-paper);
-      background-image: repeating-linear-gradient(0deg, transparent, transparent 31px, var(--line-color) 31px, var(--line-color) 32px);
-      color: var(--text-main);
+      margin: 0;
+      font-family: "Cairo", system-ui, sans-serif;
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 33px,
+        var(--line) 34px
+      );
       min-height: 100vh;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      min-height: 100vh;
+    }
+
+    .main {
+      padding: 18px 24px 36px;
       display: flex;
-      transition: background-color 0.25s ease, color 0.25s ease;
-      overflow-x: hidden;
+      flex-direction: column;
+      gap: 20px;
     }
-
-    .sidebar {
-      width: 245px; min-width: 245px; background-color: var(--sidebar-bg);
-      border-left: 2px solid var(--border-color); padding: 18px 16px;
-      display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 20;
-    }
-
-    .sidebar::before {
-      content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 14px;
-      background-image: radial-gradient(circle, var(--bg-paper) 5px, var(--border-color) 6px, transparent 7px);
-      background-size: 14px 28px; background-repeat: repeat-y; opacity: 0.7; pointer-events: none;
-    }
-
-    .brand-card {
-      background: var(--card-bg); border: 2px solid var(--border-color); border-radius: 14px;
-      padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      box-shadow: var(--shadow-sm); margin-bottom: 18px; margin-left: 16px;
-    }
-
-    .brand-info { display: flex; flex-direction: column; align-items: flex-start; overflow: hidden; }
-    .brand-name { font-size: 14px; font-weight: 900; white-space: nowrap; color: var(--text-main); }
-
-    .status-pill {
-      display: inline-flex; align-items: center; gap: 5px; background: var(--accent-green);
-      color: var(--accent-green-text); font-size: 11px; font-weight: 800; padding: 2px 8px;
-      border-radius: 99px; border: 1.5px solid var(--accent-green-text); margin-top: 3px;
-    }
-
-    .brand-avatar {
-      width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--border-color);
-      object-fit: cover; flex-shrink: 0; background: var(--primary);
-    }
-
-    .nav-list { display: flex; flex-direction: column; gap: 10px; margin-left: 16px; flex: 1; }
-
-    .nav-btn {
-      width: 100%; background: var(--card-bg); color: var(--text-main);
-      border: 2px solid var(--border-color); border-radius: 12px; padding: 10px 14px;
-      font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 10px;
-      cursor: pointer; box-shadow: var(--shadow-sm); transition: transform 0.12s ease, box-shadow 0.12s ease;
-    }
-
-    .nav-btn:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0px var(--border-color); }
-    .nav-btn.active { background: var(--primary); color: #ffffff; }
-
-    .sidebar-sticky-note {
-      background: var(--accent-yellow); color: #152229; border: 2px solid var(--border-color);
-      border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; font-weight: 800;
-      box-shadow: var(--shadow-sm); margin: 16px 0 12px 16px; transform: rotate(-1.5deg);
-    }
-
-    .owner-footer-btn {
-      margin-left: 16px; background: var(--card-bg); color: var(--text-main);
-      border: 2px solid var(--border-color); border-radius: 12px; padding: 9px 14px;
-      font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px;
-      cursor: pointer; box-shadow: var(--shadow-sm);
-    }
-
-    .main-wrapper { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
     .topbar {
-      padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
-      border-bottom: 2px solid var(--line-color); flex-wrap: wrap;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill, .icon-btn, .search-box {
+      background: var(--paper);
+      border: var(--border);
+      box-shadow: 2px 2px 0 var(--ink);
+      border-radius: 10px;
+      color: var(--ink);
+      font-family: inherit;
+      font-weight: 700;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #16a34a;
+      display: inline-block;
+    }
+
+    .icon-btn {
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+
+    .icon-btn.primary {
+      background: var(--teal);
+      color: #fff;
     }
 
     .search-box {
-      flex: 1; max-width: 440px; min-width: 220px; background: var(--card-bg);
-      border: 2px solid var(--border-color); border-radius: 12px; padding: 7px 12px;
-      display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      min-width: 260px;
     }
 
     .search-box input {
-      border: none; outline: none; background: transparent; color: var(--text-main);
-      width: 100%; font-size: 13px; font-weight: 600;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      outline: none;
+      width: 100%;
     }
 
-    .kbd-tag {
-      background: var(--bg-paper); border: 1.5px solid var(--border-color); border-radius: 6px;
-      padding: 2px 6px; font-size: 11px; font-weight: 800; white-space: nowrap;
+    .kbd {
+      font-size: 0.75rem;
+      padding: 2px 6px;
+      border: 1.5px solid var(--ink);
+      border-radius: 6px;
+      background: var(--bg);
     }
 
-    .ping-badge {
-      background: var(--card-bg); border: 2px solid var(--border-color); border-radius: 99px;
-      padding: 6px 14px; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px;
-      box-shadow: var(--shadow-sm);
+    .hero {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 28px;
+      align-items: start;
+      margin-top: 6px;
     }
 
-    .ping-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
-    .topbar-actions { display: flex; align-items: center; gap: 8px; }
-
-    .icon-btn {
-      width: 38px; height: 38px; background: var(--card-bg); color: var(--text-main);
-      border: 2px solid var(--border-color); border-radius: 10px; display: flex; align-items: center; justify-content: center;
-      cursor: pointer; box-shadow: var(--shadow-sm);
+    .polaroid-wrap {
+      position: relative;
+      padding-top: 10px;
     }
 
-    .portal-btn {
-      background: var(--primary); color: #fff; border: 2px solid var(--border-color); border-radius: 10px;
-      padding: 7px 14px; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;
-      cursor: pointer; box-shadow: var(--shadow-sm);
+    .polaroid {
+      background: #fff;
+      color: #10242d;
+      border: 2px solid #10242d;
+      box-shadow: 6px 6px 0 #10242d;
+      padding: 12px 12px 18px;
+      transform: rotate(-1.5deg);
+      border-radius: 4px;
     }
 
-    .content-area { padding: 28px; flex: 1; }
-    .page-section { display: none; animation: fadeIn 0.25s ease; }
-    .page-section.active { display: block; }
-
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-
-    .hero-grid {
-      display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 32px; align-items: center;
-      max-width: 1120px; margin: 0 auto;
+    .polaroid img {
+      width: 100%;
+      height: 290px;
+      object-fit: cover;
+      border: 2px solid #10242d;
+      display: block;
     }
 
-    .engine-pill {
-      display: inline-flex; align-items: center; gap: 8px; background: var(--card-bg);
-      border: 2px solid var(--border-color); border-radius: 99px; padding: 5px 14px;
-      font-size: 12px; font-weight: 800; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    .polaroid-badge {
+      position: absolute;
+      top: 0;
+      right: -12px;
+      background: var(--mint);
+      color: #0e4a38;
+      border: 2px solid #10242d;
+      box-shadow: 2px 2px 0 #10242d;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      z-index: 2;
     }
 
-    .engine-tag { background: var(--primary-light); color: var(--primary); padding: 1px 8px; border-radius: 99px; font-weight: 900; }
-
-    .hero-title {
-      font-family: 'Fredoka', 'Cairo', sans-serif; font-size: clamp(34px, 4.5vw, 54px);
-      font-weight: 900; letter-spacing: 1px; line-height: 1.15; margin-bottom: 12px; color: var(--text-main);
+    .polaroid-tag {
+      position: absolute;
+      bottom: 42px;
+      left: -14px;
+      background: var(--paper);
+      border: 2px solid #10242d;
+      box-shadow: 2px 2px 0 #10242d;
+      border-radius: 8px;
+      padding: 3px 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      z-index: 2;
     }
 
-    .hero-subtitle {
-      font-size: clamp(22px, 2.8vw, 32px); font-weight: 900; margin-bottom: 16px;
-      display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    .polaroid-caption {
+      margin-top: 12px;
+      text-align: center;
+      font-weight: 900;
+      background: var(--yellow);
+      border: 2px solid #10242d;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.9rem;
     }
 
-    .strike-badge {
-      background: var(--accent-purple); color: #2e1065; border: 2px dashed #5b21b6;
-      padding: 2px 12px; border-radius: 10px; text-decoration: line-through; transform: rotate(-2deg); display: inline-block;
+    .hero-copy {
+      text-align: right;
     }
 
-    .digits-badge {
-      display: inline-flex; align-items: center; gap: 8px; background: var(--card-bg);
-      border: 2px solid var(--border-color); border-radius: 8px; padding: 5px 14px;
-      font-size: 12px; font-weight: 900; letter-spacing: 1px; margin-bottom: 18px; box-shadow: var(--shadow-sm);
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--paper);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--teal);
     }
 
-    .hero-desc { color: var(--text-muted); font-size: 16px; font-weight: 700; line-height: 1.7; margin-bottom: 26px; max-width: 580px; }
-    .hero-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
-
-    .action-card {
-      border: 2.5px solid var(--border-color); border-radius: 16px; padding: 20px; cursor: pointer;
-      box-shadow: var(--shadow); transition: transform 0.15s ease, box-shadow 0.15s ease;
-      text-align: right; display: flex; flex-direction: column; gap: 8px;
+    .brand-display {
+      margin: 8px 0 6px;
+      font-size: clamp(2.1rem, 4.4vw, 3.4rem);
+      font-weight: 900;
+      line-height: 1.08;
+      color: var(--ink);
+      letter-spacing: 0.5px;
     }
 
-    .action-card:hover { transform: translate(-3px, -3px); box-shadow: 7px 7px 0px var(--border-color); }
-    .action-card.primary-card { background: var(--primary); color: #ffffff; }
-    .action-card.secondary-card { background: var(--card-bg); color: var(--text-main); }
-    .action-card-top { display: flex; align-items: center; justify-content: space-between; }
-
-    .action-icon {
-      width: 38px; height: 38px; border-radius: 10px; background: rgba(255,255,255,0.2);
-      border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    .headline {
+      margin: 0 0 12px;
+      font-size: clamp(1.3rem, 2.4vw, 1.9rem);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .action-card h3 { font-size: 18px; font-weight: 900; }
-    .action-card p { font-size: 12px; opacity: 0.85; font-weight: 700; }
-    .quick-pills { display: flex; flex-wrap: wrap; gap: 10px; }
-
-    .quick-pill {
-      background: var(--card-bg); color: var(--text-main); border: 2px solid var(--border-color);
-      border-radius: 10px; padding: 7px 14px; font-size: 12px; font-weight: 800;
-      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+    .strike-note {
+      background: var(--lavender);
+      border: 2px dashed var(--ink);
+      border-radius: 10px;
+      padding: 2px 10px;
+      text-decoration: line-through;
+      font-size: 1rem;
     }
 
-    .polaroid-wrap { position: relative; display: flex; justify-content: center; align-items: center; }
-
-    .polaroid-card {
-      background: #ffffff; border: 3px solid var(--border-color); border-radius: 16px;
-      padding: 14px 14px 48px 14px; box-shadow: 8px 8px 0px var(--border-color);
-      transform: rotate(-3deg); width: 100%; max-width: 330px; position: relative;
+    .spec-chip {
+      display: inline-block;
+      background: var(--paper);
+      border: var(--border);
+      box-shadow: 2px 2px 0 var(--ink);
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
     }
 
-    .polaroid-image-box {
-      width: 100%; aspect-ratio: 1 / 1; border: 2px solid var(--border-color);
-      border-radius: 10px; overflow: hidden; background: #1a6d75;
+    .lead {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 620px;
     }
 
-    .polaroid-image-box img {
-      width: 100%; height: 100%; object-fit: cover; display: block;
+    .cta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      max-width: 640px;
     }
 
-    .sticker-top {
-      position: absolute; top: -14px; right: -12px; background: var(--accent-green);
-      color: var(--accent-green-text); border: 2px solid var(--border-color); border-radius: 99px;
-      padding: 4px 12px; font-size: 12px; font-weight: 900; box-shadow: var(--shadow-sm); transform: rotate(3deg);
+    .cta-card {
+      border: var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 14px;
+      padding: 16px 18px;
+      cursor: pointer;
+      text-align: right;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
     }
 
-    .sticker-bottom {
-      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-      background: var(--accent-yellow); color: #152229; border: 2px solid var(--border-color);
-      border-radius: 99px; padding: 4px 16px; font-size: 12px; font-weight: 900; white-space: nowrap;
+    .cta-card.primary {
+      background: linear-gradient(135deg, var(--teal), var(--teal-dark));
+      color: #fff;
     }
 
-    .sticker-left {
-      position: absolute; bottom: 58px; left: -18px; background: #e0f2fe; color: #0c4a6e;
-      border: 2px solid var(--border-color); border-radius: 10px; padding: 5px 12px;
-      font-size: 12px; font-weight: 900; box-shadow: var(--shadow-sm); transform: rotate(-4deg);
+    .cta-title { font-weight: 800; font-size: 1.05rem; }
+    .cta-sub { font-size: 0.84rem; opacity: 0.88; margin-top: 4px; }
+
+    .sub-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
     }
 
-    .panel-card {
-      background: var(--card-bg); border: 2.5px solid var(--border-color); border-radius: 16px;
-      padding: 24px; box-shadow: var(--shadow); max-width: 960px; margin: 0 auto;
+    .panel {
+      display: none;
+      background: var(--paper);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 14px;
+      padding: 20px;
     }
 
-    .panel-title { font-size: 24px; font-weight: 900; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
-    .panel-desc { color: var(--text-muted); font-size: 14px; font-weight: 700; margin-bottom: 20px; }
-    .form-group { margin-bottom: 16px; }
-    .form-group label { display: block; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+    .panel.active { display: block; }
 
-    .form-input {
-      width: 100%; padding: 12px 14px; border: 2px solid var(--border-color); border-radius: 10px;
-      background: var(--bg-paper); color: var(--text-main); font-size: 15px; font-weight: 700; outline: none;
+    .field {
+      width: 100%;
+      padding: 10px 12px;
+      border: var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      margin: 8px 0 12px;
     }
 
-    .submit-btn {
-      background: var(--primary); color: #fff; border: 2px solid var(--border-color); border-radius: 12px;
-      padding: 12px 24px; font-size: 15px; font-weight: 900; cursor: pointer;
-      box-shadow: var(--shadow-sm); display: inline-flex; align-items: center; gap: 8px;
+    .code-out {
+      font-family: monospace;
+      font-size: 1.35rem;
+      font-weight: 900;
+      text-align: center;
+      padding: 12px;
+      border: var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      margin-top: 10px;
     }
 
-    .pair-code-box {
-      margin-top: 20px; background: var(--accent-yellow); color: #152229;
-      border: 2.5px dashed var(--border-color); border-radius: 14px; padding: 18px; text-align: center; display: none;
+    .cmd-row {
+      border: 1.5px solid var(--ink);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: var(--bg);
     }
 
-    .pair-code-text { font-family: 'Fredoka', monospace; font-size: 32px; font-weight: 900; letter-spacing: 6px; margin: 8px 0; }
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
-
-    .stat-box {
-      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 14px;
-      padding: 16px; box-shadow: var(--shadow-sm);
+    .sidebar {
+      background: #cfdce3;
+      border-right: var(--border);
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
     }
 
-    .stat-box .label { font-size: 12px; font-weight: 800; color: var(--text-muted); }
-    .stat-box .value { font-size: 26px; font-weight: 900; margin-top: 4px; }
-    .commands-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-
-    .cmd-item {
-      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 12px;
-      padding: 12px 14px; box-shadow: var(--shadow-sm);
+    [data-theme="dark"] .sidebar {
+      background: #121c22;
     }
 
-    .cmd-name { font-family: monospace; font-size: 14px; font-weight: 900; color: var(--primary); margin-bottom: 4px; }
-    .cmd-desc { font-size: 12px; font-weight: 700; color: var(--text-muted); }
-    .steps-list { display: flex; flex-direction: column; gap: 12px; }
-
-    .step-item {
-      background: var(--bg-paper); border: 2px solid var(--border-color); border-radius: 12px;
-      padding: 14px 16px; display: flex; align-items: center; gap: 14px; font-weight: 800;
+    .sidebar::before {
+      content: "";
+      position: absolute;
+      top: 18px;
+      bottom: 18px;
+      left: -8px;
+      width: 14px;
+      background-image: radial-gradient(circle, var(--bg) 4.5px, transparent 5px);
+      background-size: 14px 26px;
     }
 
-    .step-num {
-      width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff;
-      display: flex; align-items: center; justify-content: center; border: 2px solid var(--border-color); flex-shrink: 0;
+    .profile-card {
+      background: var(--paper);
+      border: var(--border);
+      box-shadow: 3px 3px 0 var(--ink);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .profile-card img {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 2px solid var(--ink);
+    }
+
+    .nav-item {
+      width: 100%;
+      padding: 9px 12px;
+      border: var(--border);
+      box-shadow: 2px 2px 0 var(--ink);
+      border-radius: 10px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: inherit;
+      font-weight: 700;
+      text-align: right;
+      cursor: pointer;
+    }
+
+    .nav-item.active {
+      background: var(--teal);
+      color: #fff;
+    }
+
+    .sticky {
+      margin-top: auto;
+      background: var(--yellow);
+      color: #10242d;
+      border: 2px solid #10242d;
+      box-shadow: 3px 3px 0 #10242d;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      transform: rotate(-1deg);
     }
 
     @media (max-width: 900px) {
-      body { flex-direction: column; }
-      .sidebar { width: 100%; height: auto; position: static; border-left: none; border-bottom: 2px solid var(--border-color); }
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: var(--border); }
       .sidebar::before { display: none; }
-      .brand-card, .nav-list, .sidebar-sticky-note, .owner-footer-btn { margin-left: 0; }
-      .nav-list { flex-direction: row; flex-wrap: wrap; }
-      .nav-btn { width: auto; flex: 1 1 130px; }
-      .hero-grid, .hero-cards { grid-template-columns: 1fr; }
+      .hero { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
+  <div class="shell">
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn primary" type="button" onclick="openTab('panel-owner')">بوابة المالك</button>
+          <button class="icon-btn" type="button" id="themeBtn" title="تبديل المظهر">🌙</button>
+          <button class="icon-btn" type="button" id="soundBtn" title="تنبيه صوتي">🔊</button>
+        </div>
 
-  <aside class="sidebar">
-    <div class="brand-card">
-      <div class="brand-info">
-        <span class="brand-name">𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</span>
-        <span class="status-pill"><i class="fa-solid fa-circle" style="font-size:7px;"></i> Online!</span>
-      </div>
-      <img class="brand-avatar" src="rossi-hitlar.png" alt="𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
-    </div>
+        <div class="topbar-right">
+          <div class="pill"><span class="dot"></span> النواة متصلة • 1949ms</div>
+          <label class="search-box">
+            <span>🔍</span>
+            <input id="globalSearch" type="search" placeholder="ابحث في الأوامر والأقسام..." />
+            <span class="kbd">Ctrl+K</span>
+          </label>
+        </div>
+      </header>
 
-    <nav class="nav-list">
-      <button class="nav-btn active" onclick="openPage('home', this)"><i class="fa-solid fa-house"></i> المرصد</button>
-      <button class="nav-btn" onclick="openPage('deploy', this)"><i class="fa-solid fa-rocket"></i> التنصيب</button>
-      <button class="nav-btn" onclick="openPage('network', this)"><i class="fa-solid fa-diagram-project"></i> الشبكة الحية</button>
-      <button class="nav-btn" onclick="openPage('arsenal', this)"><i class="fa-solid fa-code"></i> الترسانة</button>
-      <button class="nav-btn" onclick="openPage('guide', this)"><i class="fa-solid fa-book-open"></i> الدليل</button>
-      <button class="nav-btn" onclick="openPage('support', this)"><i class="fa-solid fa-headset"></i> الدعم</button>
-    </nav>
-
-    <div class="sidebar-sticky-note">
-      بوت واتساب خاص بك،<br />ليه لسه بـ QR؟
-    </div>
-
-    <button class="owner-footer-btn" onclick="openPage('owner')">
-      <i class="fa-solid fa-shield-halved"></i> لوحة المالك
-    </button>
-  </aside>
-
-  <div class="main-wrapper">
-    <header class="topbar">
-      <div class="search-box">
-        <i class="fa-solid fa-magnifying-glass"></i>
-        <input id="searchInput" type="text" placeholder="ابحث في الأوامر والأقسام... (Ctrl+K)" oninput="handleSearch(this.value)" />
-        <span class="kbd-tag">Ctrl K</span>
-      </div>
-
-      <div class="ping-badge">
-        <span class="ping-dot"></span>
-        <span>النواة متصلة <strong id="pingValue">42 ms</strong></span>
-      </div>
-
-      <div class="topbar-actions">
-        <button class="icon-btn" id="soundBtn" title="الصوت" onclick="toggleSound()"><i class="fa-solid fa-volume-xmark"></i></button>
-        <button class="icon-btn" id="themeBtn" title="الوضع الليلي" onclick="toggleTheme()"><i class="fa-solid fa-moon"></i></button>
-        <button class="portal-btn" onclick="openPage('owner')"><i class="fa-solid fa-sliders"></i> بوابة المالك</button>
-      </div>
-    </header>
-
-    <main class="content-area">
-      <section id="page-home" class="page-section active">
-        <div class="hero-grid">
-          <div>
-            <div class="engine-pill">
-              <span class="engine-tag">ENGINE v4.2</span>
-              <span>• مفكرة 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 • ربط فوري • بدون مسح QR</span>
+      <section class="panel active" id="panel-home" style="background:transparent;border:none;box-shadow:none;padding:0;">
+        <div class="hero">
+          <div class="polaroid-wrap">
+            <span class="polaroid-badge">● جلسة معزولة 100%</span>
+            <div class="polaroid">
+              <img src="rossi-hitlar.png" alt="𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
+              <div class="polaroid-caption">دفتر القيادة • 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹</div>
             </div>
+            <span class="polaroid-tag">⚡ أقل من 60 ثانية</span>
+          </div>
 
-            <h1 class="hero-title">𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</h1>
-
-            <div class="hero-subtitle">
-              <span>أطلِق بوتك في 60 ثانية،</span>
-              <span class="strike-badge">بـ QR قديم؟</span>
+          <div class="hero-copy">
+            <div class="kicker">● مفكرة 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 • ربط فوري • بدون مسح QR</div>
+            <h1 class="brand-display">𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹</h1>
+            <div class="headline">
+              <span>أطلق بوتك في 60 ثانية ،</span>
+              <span class="strike-note">بـ QR قديم؟</span>
             </div>
-
-            <div class="digits-badge">
-              <span>NO QR CODE • 8 DIGITS</span>
-              <i class="fa-solid fa-key"></i>
-            </div>
-
-            <p class="hero-desc">
+            <div class="spec-chip">NO QR CODE • 8 DIGITS</div>
+            <p class="lead">
               منظومة بوتات فرعية معزولة الجلسات بتعافٍ ذاتي فوري، واستجابة فائقة، ومقصورة قيادة تمنحك السيطرة الكاملة على بوتك في أي لحظة.
             </p>
 
-            <div class="hero-cards">
-              <div class="action-card primary-card" onclick="openPage('deploy')">
-                <div class="action-card-top">
-                  <div class="action-icon"><i class="fa-solid fa-rocket"></i></div>
-                  <i class="fa-solid fa-arrow-left"></i>
-                </div>
-                <h3>إطلاق بوت جديد</h3>
-                <p>اقتران فوري برقم الهاتف • بدون QR</p>
-              </div>
-
-              <div class="action-card secondary-card" onclick="openPage('owner')">
-                <div class="action-card-top">
-                  <div class="action-icon"><i class="fa-solid fa-sliders"></i></div>
-                  <i class="fa-solid fa-arrow-left"></i>
-                </div>
-                <h3>مقصورة التحكم</h3>
-                <p>إدارة السكون والخاص ومقاييس الجلسة</p>
-              </div>
+            <div class="cta-grid">
+              <button class="cta-card primary" type="button" onclick="openTab('panel-pair')">
+                <div class="cta-title">🚀 إطلاق بوت جديد</div>
+                <div class="cta-sub">اقتران فوري برقم الهاتف • بدون QR</div>
+              </button>
+              <button class="cta-card" type="button" onclick="openTab('panel-owner')">
+                <div class="cta-title">🎛️ مقصورة التحكم</div>
+                <div class="cta-sub">إدارة السكون والخواص ومقاييس الجلسة</div>
+              </button>
             </div>
 
-            <div class="quick-pills">
-              <button class="quick-pill" onclick="openPage('arsenal')"><i class="fa-solid fa-code"></i> ترسانة الأوامر</button>
-              <button class="quick-pill" onclick="openPage('network')"><i class="fa-solid fa-diagram-project"></i> الشبكة النشطة</button>
-              <button class="quick-pill" onclick="openPage('guide')"><i class="fa-solid fa-circle-question"></i> كيف يعمل الربط؟</button>
-            </div>
-          </div>
-
-          <div class="polaroid-wrap">
-            <div class="polaroid-card">
-              <div class="sticker-top"><i class="fa-solid fa-circle" style="font-size:8px;"></i> جلسة معزولة 100%</div>
-
-              <div class="polaroid-image-box">
-                <img src="rossi-hitlar.png" alt="صورة بوت 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
-              </div>
-
-              <div class="sticker-left"><i class="fa-solid fa-bolt"></i> أقل من 60 ثانية</div>
-              <div class="sticker-bottom">• دفتر النهار المشرق •</div>
+            <div class="sub-pills">
+              <button class="pill" style="cursor:pointer" type="button" onclick="openTab('panel-commands')">📜 ترسانة الأوامر</button>
+              <button class="pill" style="cursor:pointer" type="button" onclick="openTab('panel-live')">📡 الشبكة النشطة</button>
+              <button class="pill" style="cursor:pointer" type="button" onclick="openTab('panel-guide')">📖 كيف يعمل الربط؟</button>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="page-deploy" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-rocket"></i> تنصيب بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹</h2>
-          <p class="panel-desc">أدخل رقم الواتساب بكود الدولة لتوليد كود اقتران مكون من 8 أرقام.</p>
-          <div class="form-group">
-            <label>رقم الهاتف (بكود الدولة بدون +)</label>
-            <input id="phoneInput" type="tel" class="form-input" placeholder="مثال: 2010XXXXXXXX" />
-          </div>
-          <button class="submit-btn" onclick="generatePairCode()"><i class="fa-solid fa-key"></i> توليد كود الاقتران</button>
-          <div id="pairResult" class="pair-code-box">
-            <div>كود الاقتران الخاص بك:</div>
-            <div id="pairCodeText" class="pair-code-text">XXXX-XXXX</div>
-            <button class="quick-pill" onclick="copyPairCode()"><i class="fa-regular fa-copy"></i> نسخ الكود</button>
-          </div>
+      <section class="panel" id="panel-pair">
+        <h3>🔗 التنصيب الفوري (Pairing Code)</h3>
+        <input class="field" id="phoneInput" type="tel" placeholder="مثال: 201140554100" />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="icon-btn primary" type="button" onclick="generatePairCode()">توليد كود الربط</button>
+          <button class="icon-btn" type="button" onclick="copyPairCode()">نسخ الكود</button>
         </div>
+        <div class="code-out" id="pairCodeOut">ABCD-1234</div>
+        <div id="pairMsg" style="margin-top:8px;color:var(--muted);"></div>
       </section>
 
-      <section id="page-network" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-diagram-project"></i> الشبكة الحية</h2>
-          <p class="panel-desc">إحصائيات فورية لحالة خوادم وجلسات بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹.</p>
-          <div class="stats-grid">
-            <div class="stat-box"><div class="label">الجلسات النشطة</div><div class="value" id="activeSessions">18</div></div>
-            <div class="stat-box"><div class="label">وقت التشغيل</div><div class="value">99.9%</div></div>
-            <div class="stat-box"><div class="label">سرعة الاستجابة</div><div class="value" id="livePing">42 ms</div></div>
-            <div class="stat-box"><div class="label">إصدار النواة</div><div class="value">v4.2</div></div>
-          </div>
-        </div>
+      <section class="panel" id="panel-live">
+        <h3>📡 الشبكة الحية</h3>
+        <p style="color:var(--muted);">حالة الجلسات المتصلة وتدفق الأوامر في الوقت الفعلي.</p>
+        <div class="cmd-row"><strong>الجلسة الرئيسية:</strong> متصلة (WhatsApp Engine)</div>
+        <div class="cmd-row"><strong>حالة المزامنة:</strong> مستقرة</div>
       </section>
 
-      <section id="page-arsenal" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-code"></i> ترسانة الأوامر</h2>
-          <p class="panel-desc">استعرض أوامر بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 المتاحة.</p>
-          <div id="commandsGrid" class="commands-grid"></div>
-        </div>
+      <section class="panel" id="panel-commands">
+        <h3>📜 ترسانة الأوامر</h3>
+        <input class="field" id="cmdFilter" type="search" placeholder="ابحث عن أمر أو اختصار..." oninput="renderCommands()" />
+        <div id="cmdResults"></div>
       </section>
 
-      <section id="page-guide" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-book-open"></i> دليل الربط السريع</h2>
-          <p class="panel-desc">خطوات ربط رقمك بالبوت خلال أقل من دقيقة:</p>
-          <div class="steps-list">
-            <div class="step-item"><span class="step-num">1</span> اذهب إلى قسم "التنصيب" وأدخل رقم هاتفك بكود الدولة.</div>
-            <div class="step-item"><span class="step-num">2</span> اضغط على "توليد كود الاقتران" وانسخ الكود المكون من 8 خانات.</div>
-            <div class="step-item"><span class="step-num">3</span> افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف.</div>
-            <div class="step-item"><span class="step-num">4</span> الصق الكود وسيتصل بوت 𝑹𝑶𝑺𝑺𝑰&amp;𝑯𝑰𝑻𝑳𝑨𝑹 فوراً.</div>
-          </div>
-        </div>
+      <section class="panel" id="panel-guide">
+        <h3>📖 دليل الربط</h3>
+        <p style="color:var(--muted);">1. افتح تبويب التنصيب. 2. أدخل رقمك مع كود الدولة. 3. أدخل الكود المكون من 8 خانات في واتساب.</p>
       </section>
 
-      <section id="page-support" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-headset"></i> الدعم الفني</h2>
-          <p class="panel-desc">إذا واجهتك أي مشكلة في الربط أو تشغيل الأوامر، تواصل مع فريق الدعم.</p>
-          <div class="quick-pills">
-            <button class="submit-btn" onclick="alert('تم نسخ رابط التواصل مع الدعم (يمكنك تعديله في الكود)')"><i class="fa-brands fa-whatsapp"></i> تواصل عبر واتساب</button>
-            <button class="quick-pill" onclick="alert('تم نسخ رابط قناة التليجرام (يمكنك تعديله في الكود)')"><i class="fa-brands fa-telegram"></i> قناة التحديثات</button>
-          </div>
+      <section class="panel" id="panel-support">
+        <h3>🛠️ الدعم والقنوات</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="icon-btn primary" style="text-decoration:none" href="https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336" target="_blank" rel="noopener noreferrer">قناة التحديثات</a>
+          <button class="icon-btn" type="button" onclick="copySupportPhone()">نسخ رقم الدعم</button>
         </div>
+        <div id="supportMsg" style="margin-top:10px;color:var(--muted);"></div>
       </section>
 
-      <section id="page-owner" class="page-section">
-        <div class="panel-card">
-          <h2 class="panel-title"><i class="fa-solid fa-shield-halved"></i> مقصورة المالك</h2>
-          <p class="panel-desc">تحكم سريع في وضع البوت الخاص بك.</p>
-          <div class="stats-grid">
-            <div class="stat-box">
-              <div class="label">وضع البوت</div>
-              <div class="value" id="botModeText" style="font-size:20px;">عام (Public)</div>
-              <button class="quick-pill" style="margin-top:10px;" onclick="toggleBotMode()">تبديل عام / خاص</button>
-            </div>
-            <div class="stat-box">
-              <div class="label">الرد التلقائي</div>
-              <div class="value" id="autoReplyText" style="font-size:20px;">مفعّل</div>
-              <button class="quick-pill" style="margin-top:10px;" onclick="toggleAutoReply()">تشغيل / إيقاف</button>
-            </div>
-          </div>
+      <section class="panel" id="panel-owner">
+        <h3>🛡️ بوابة المالك</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="icon-btn primary" type="button" id="modeToggleBtn" onclick="toggleMode()">الوضع: عام</button>
+          <button class="icon-btn" type="button" id="autoToggleBtn" onclick="toggleAuto()">الرد التلقائي: مفعل</button>
         </div>
+        <div id="ownerMsg" style="margin-top:10px;color:var(--muted);"></div>
       </section>
     </main>
+
+    <aside class="sidebar">
+      <div class="profile-card">
+        <img src="rossi-hitlar.png" alt="𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" />
+        <div>
+          <div style="font-weight:900;font-size:0.95rem;">𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹</div>
+          <span class="pill" style="padding:2px 8px;font-size:0.72rem;"><span class="dot"></span> Online!</span>
+        </div>
+      </div>
+
+      <button class="nav-item active" data-tab="panel-home" type="button">🏠 المرصد</button>
+      <button class="nav-item" data-tab="panel-pair" type="button">🚀 التنصيب</button>
+      <button class="nav-item" data-tab="panel-live" type="button">📡 الشبكة الحية</button>
+      <button class="nav-item" data-tab="panel-commands" type="button">📜 الترسانة</button>
+      <button class="nav-item" data-tab="panel-guide" type="button">📖 الدليل</button>
+      <button class="nav-item" data-tab="panel-support" type="button">💬 الدعم</button>
+
+      <div class="sticky">بوت واتساب خاص بك، ليه لسه بـ QR؟</div>
+
+      <button class="nav-item" data-tab="panel-owner" type="button">🛡️ لوحة المالك</button>
+    </aside>
   </div>
 
   <script>
-    const commandsData = [
-      { cmd: ".menu", desc: "عرض قائمة جميع الأوامر الرئيسية" },
-      { cmd: ".ping", desc: "فحص سرعة استجابة البوت والخادم" },
-      { cmd: ".sticker", desc: "تحويل الصور والفيديوهات إلى ملصق" },
-      { cmd: ".play", desc: "البحث عن الصوتيات وتحميلها" },
-      { cmd: ".kick", desc: "طرد عضو من المجموعة (للمشرفين)" },
-      { cmd: ".tagall", desc: "منشن جماعي لجميع أعضاء الجروب" },
-      { cmd: ".ai", desc: "الدردشة الذكية مع المساعد" },
-      { cmd: ".owner", desc: "عرض بيانات مطور البوت 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹" }
+    const COMMANDS = [
+      { cmd: ".menu", desc: "عرض قائمة الأقسام والأوامر" },
+      { cmd: ".ارزع", desc: "تنفيذ مهمة المجموعة للمشرفين" },
+      { cmd: ".منشن", desc: "منشن جماعي لأعضاء الجروب" },
+      { cmd: ".حذر", desc: "تسجيل تحذير لعضو (3 تحذيرات = طرد)" },
+      { cmd: ".حصتي", desc: "عرض الرصيد والحصة اليومية" },
+      { cmd: ".vip", desc: "معلومات الباقة والترقية" }
     ];
 
-    let soundEnabled = false, isPublicMode = true, autoReplyOn = true;
+    const FIXED_PAIR_CODE = "ABCD-1234";
+    let currentCode = FIXED_PAIR_CODE;
+    let modePublic = true;
+    let autoReply = true;
+    let soundOn = true;
 
-    function playClickSound() {
-      if (!soundEnabled) return;
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = "sine"; osc.frequency.setValueAtTime(520, ctx.currentTime);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.06);
+    function escapeHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
-    function openPage(pageId, btnEl) {
-      playClickSound();
-      document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
-      const target = document.getElementById('page-' + pageId);
-      if (target) target.classList.add('active');
-      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-      if (btnEl) btnEl.classList.add('active');
-      else {
-        const match = document.querySelector(`.nav-btn[onclick*="'${pageId}'"]`);
-        if (match) match.classList.add('active');
+    function openTab(panelId) {
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === panelId);
+      });
+      const target = document.getElementById(panelId);
+      if (target) target.classList.add("active");
+    }
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => openTab(btn.dataset.tab));
+    });
+
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      const html = document.documentElement;
+      const next = html.dataset.theme === "dark" ? "light" : "dark";
+      html.dataset.theme = next;
+      document.getElementById("themeBtn").textContent = next === "dark" ? "☀️" : "🌙";
+    });
+
+    document.getElementById("soundBtn").addEventListener("click", () => {
+      soundOn = !soundOn;
+      document.getElementById("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openTab("panel-commands");
+        document.getElementById("cmdFilter").focus();
+      }
+    });
+
+    document.getElementById("globalSearch").addEventListener("input", (e) => {
+      document.getElementById("cmdFilter").value = e.target.value;
+      renderCommands();
+    });
+
+    async function copySafe(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
       }
     }
 
-    function renderCommands(filter = "") {
-      const grid = document.getElementById('commandsGrid');
-      const f = filter.trim().toLowerCase();
-      const filtered = commandsData.filter(c => c.cmd.toLowerCase().includes(f) || c.desc.toLowerCase().includes(f));
-      grid.innerHTML = filtered.map(c => `<div class="cmd-item"><div class="cmd-name">${c.cmd}</div><div class="cmd-desc">${c.desc}</div></div>`).join('') || `<p style="font-weight:800;">لا توجد أوامر مطابقة لبحثك.</p>`;
-    }
-
-    function handleSearch(val) { if (val.trim().length > 0) openPage('arsenal'); renderCommands(val); }
-
-    function toggleTheme() {
-      playClickSound();
-      document.body.classList.toggle('dark-mode');
-      document.querySelector('#themeBtn i').className = document.body.classList.contains('dark-mode') ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-    }
-
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      document.querySelector('#soundBtn i').className = soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
-      if (soundEnabled) playClickSound();
-    }
-
     function generatePairCode() {
-      playClickSound();
-      const phone = document.getElementById('phoneInput').value.trim();
-      if (phone.length < 8) { alert('من فضلك أدخل رقم هاتف صحيح بكود الدولة.'); return; }
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 8; i++) { if (i === 4) code += '-'; code += chars.charAt(Math.floor(Math.random() * chars.length)); }
-      document.getElementById('pairCodeText').textContent = code;
-      document.getElementById('pairResult').style.display = 'block';
+      const phone = document.getElementById("phoneInput").value.replace(/\D/g, "");
+      const msg = document.getElementById("pairMsg");
+      currentCode = FIXED_PAIR_CODE;
+      document.getElementById("pairCodeOut").textContent = currentCode;
+      msg.textContent = phone.length >= 8
+        ? `كود الربط الثابت للرقم ${phone}: ${currentCode}`
+        : `كود الربط الثابت: ${currentCode}`;
     }
 
-    function copyPairCode() {
-      const code = document.getElementById('pairCodeText').textContent;
-      navigator.clipboard.writeText(code);
-      alert('تم نسخ كود الاقتران: ' + code);
+    async function copyPairCode() {
+      const msg = document.getElementById("pairMsg");
+      const ok = await copySafe(currentCode || FIXED_PAIR_CODE);
+      msg.textContent = ok ? "تم نسخ الكود." : "تعذر النسخ تلقائياً.";
     }
 
-    function toggleBotMode() {
-      playClickSound(); isPublicMode = !isPublicMode;
-      document.getElementById('botModeText').textContent = isPublicMode ? 'عام (Public)' : 'خاص (Self)';
+    function renderCommands() {
+      const q = (document.getElementById("cmdFilter").value || "").trim().toLowerCase();
+      const box = document.getElementById("cmdResults");
+      const list = COMMANDS.filter(
+        (c) => c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q)
+      );
+      box.innerHTML = list.length
+        ? list.map((c) => `<div class="cmd-row"><strong>${escapeHtml(c.cmd)}</strong><div style="color:var(--muted);font-size:0.9rem;">${escapeHtml(c.desc)}</div></div>`).join("")
+        : `<div style="color:var(--muted);">لا توجد نتائج.</div>`;
     }
 
-    function toggleAutoReply() {
-      playClickSound(); autoReplyOn = !autoReplyOn;
-      document.getElementById('autoReplyText').textContent = autoReplyOn ? 'مفعّل' : 'متوقف';
+    function toggleMode() {
+      modePublic = !modePublic;
+      document.getElementById("modeToggleBtn").textContent = modePublic ? "الوضع: عام" : "الوضع: خاص";
+      document.getElementById("ownerMsg").textContent = "تم تحديث وضع التشغيل.";
     }
 
-    setInterval(() => {
-      const ms = Math.floor(Math.random() * 25) + 28;
-      document.getElementById('pingValue').textContent = ms + ' ms';
-      const livePing = document.getElementById('livePing');
-      if (livePing) livePing.textContent = ms + ' ms';
-    }, 3000);
+    function toggleAuto() {
+      autoReply = !autoReply;
+      document.getElementById("autoToggleBtn").textContent = autoReply ? "الرد التلقائي: مفعل" : "الرد التلقائي: متوقف";
+      document.getElementById("ownerMsg").textContent = "تم تحديث الرد التلقائي.";
+    }
 
-    document.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('searchInput').focus(); }
-    });
+    async function copySupportPhone() {
+      const ok = await copySafe("01140554100");
+      document.getElementById("supportMsg").textContent = ok ? "تم نسخ رقم الدعم: 01140554100" : "رقم الدعم: 01140554100";
+    }
 
     renderCommands();
   </script>
