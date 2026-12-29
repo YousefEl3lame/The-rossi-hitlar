@@ -1097,7 +1097,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const tid = generateId("tkt");
         db.prepare(
           `INSERT INTO support_tickets (id, user_id, subject, message, priority, status, source, created_at, updated_at)
-           VALUES (?, ?, 'طلب دعم من الأوامر', ?, ?, 'open', ?, ?, ?)`,
+           VALUES (?, ?,  طلب دعم من الأوامر , ?, ?,  open , ?, ?, ?)`,
         ).run(
           tid,
           user.id,
@@ -1204,7 +1204,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       const rows = db
         .prepare(
-          "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 8",
+          "SELECT level, source, message, created_at FROM system_logs WHERE level IN ( warn ,  err
+          or ) ORDER BY created_at DESC LIMIT 8",
         )
         .all() as Array<{ level: string; source: string; message: string; created_at: number }>;
       reply = rows.length
@@ -1228,7 +1229,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const mem = process.memoryUsage();
       const connected = (
         db
-          .prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status = 'connected'")
+          .prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status =  connected ")
           .get() as { c: number }
       ).c;
       const total = (db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions").get() as { c: number })
@@ -1435,7 +1436,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const totalUsers = (db.prepare("SELECT COUNT(*) AS c FROM users").get() as { c: number }).c;
         const activeUsers = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 0").get() as { c: number }).c;
         const vipUsers = (
-          db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan = 'vip'").get() as { c: number }
+          db.prepare("SELECT COUNT(*) AS c FROM users WHERE plan =  vip ").get() as { c: number }
         ).c;
         const bannedUsers = (
           db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").get() as { c: number }
@@ -1464,7 +1465,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       } else if (resolvedName === "تقرير_الامان") {
         const rows = db
           .prepare(
-            "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 5",
+            "SELECT level, source, message, created_at FROM system_logs WHERE level IN ( warn ,  error ) ORDER BY created_at DESC LIMIT 5",
           )
           .all() as Array<{ level: string; source: string; message: string; created_at: number }>;
         reply = rows.length
@@ -1473,7 +1474,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           : "✅ لا توجد تنبيهات أمنية حديثة.";
       } else if (resolvedName === "المشتركين") {
         const rows = db
-          .prepare("SELECT display_name, phone, vip_expires_at FROM users WHERE plan = 'vip' LIMIT 20")
+          .prepare("SELECT display_name, phone, vip_expires_at FROM users WHERE plan =  vip  LIMIT 20")
           .all() as Array<{ display_name: string; phone: string | null; vip_expires_at: number | null }>;
         reply = rows.length
           ? "👑 *مشتركو VIP النشطون*\n" +
@@ -1482,7 +1483,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       } else if (resolvedName === "الطلبات_المعلقة") {
         const rows = db
           .prepare(
-            "SELECT order_code, amount_egp FROM payment_requests WHERE status = 'pending' ORDER BY created_at DESC LIMIT 15",
+            "SELECT order_code, amount_egp FROM payment_requests WHERE status =  pending  ORDER BY created_at DESC LIMIT 15",
           )
           .all() as Array<{ order_code: string; amount_egp: number }>;
         reply = rows.length
