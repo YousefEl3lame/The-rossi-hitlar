@@ -4,9 +4,11 @@ const BOT_CONFIG = {
   brand: "ROSSI&HITLAR",
   title: "COMMAND CENTER",
   bannerUrl: "https://example.com/banner.jpg",
-  channelUrl: "https://whatsapp.com/channel/0029Vb9gBRI3WHTTN2NMD336",
+  channelUrl: "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336",
   footer: "ROSSI&HITLAR"
 };
+
+const MAX_ROWS_PER_SECTION = 10;
 
 export function getTotalCommandsCount() {
   return CATEGORIES.reduce((sum, cat) => sum + cat.commands.length, 0);
@@ -16,6 +18,24 @@ export function formatDateTimeCairo(date = new Date()) {
   const d = date.toLocaleDateString("en-GB", { timeZone: "Africa/Cairo" });
   const t = date.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour12: false });
   return { date: d, time: t };
+}
+
+function buildHeaderMedia() {
+  const url = String(BOT_CONFIG.bannerUrl || "").trim();
+  const hasRealUrl = url && !url.includes("example.com");
+  if (!hasRealUrl) return undefined;
+  return {
+    hasMediaAttachment: true,
+    imageMessage: { url }
+  };
+}
+
+function chunkArray(items, size) {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
 }
 
 export function buildMainMenuInteractive(senderNumber, uptimeText) {
@@ -34,12 +54,11 @@ export function buildMainMenuInteractive(senderNumber, uptimeText) {
     `اضغط *الأقسام* لاختيار القسم المطلوب.`
   ].join("\n");
 
+  const header = buildHeaderMedia();
+
   return {
     interactiveMessage: {
-      header: {
-        hasMediaAttachment: true,
-        imageMessage: { url: BOT_CONFIG.bannerUrl }
-      },
+      ...(header ? { header } : {}),
       body: { text: body },
       footer: { text: BOT_CONFIG.footer },
       nativeFlowMessage: {
@@ -65,9 +84,14 @@ export function buildMainMenuInteractive(senderNumber, uptimeText) {
 export function buildCategoriesPickerInteractive() {
   const rows = CATEGORIES.map((cat, idx) => ({
     header: `قسم ${idx + 1}`,
-    title: cat.title,
+    title: String(cat.title || "").slice(0, 24),
     description: `${cat.commands.length} أمر`,
     id: `cat_${idx}`
+  }));
+
+  const sections = chunkArray(rows, MAX_ROWS_PER_SECTION).map((chunk, i, arr) => ({
+    title: arr.length > 1 ? `الأقسام (${i + 1}/${arr.length})` : `الأقسام الـ ${CATEGORIES.length}`,
+    rows: chunk
   }));
 
   return {
@@ -80,7 +104,7 @@ export function buildCategoriesPickerInteractive() {
             name: "single_select",
             buttonParamsJson: JSON.stringify({
               title: "اختر القسم",
-              sections: [{ title: "الأقسام الـ 14", rows }]
+              sections
             })
           },
           {
@@ -97,10 +121,19 @@ export function buildCategoryCardInteractive(catIndex) {
   const cat = CATEGORIES[catIndex];
   if (!cat) return null;
 
-  const cmdRows = cat.commands.map((cmd) => ({
-    title: cmd,
-    description: `تشغيل ${cmd}`,
-    id: `run_${catIndex}_${encodeURIComponent(cmd)}`
+  const cmdRows = cat.commands.map((rawCmd) => {
+    const cmd = String(rawCmd || "").trim();
+    const displayCmd = cmd.startsWith(".") ? cmd : `.${cmd}`;
+    return {
+      title: displayCmd.slice(0, 24),
+      description: `تشغيل ${displayCmd}`,
+      id: `run_${catIndex}_${encodeURIComponent(displayCmd)}`
+    };
+  });
+
+  const sections = chunkArray(cmdRows, MAX_ROWS_PER_SECTION).map((chunk, i, arr) => ({
+    title: arr.length > 1 ? `${cat.title} (${i + 1}/${arr.length})` : cat.title,
+    rows: chunk
   }));
 
   const body = [
@@ -110,12 +143,11 @@ export function buildCategoryCardInteractive(catIndex) {
     `اضغط *اختيار الأمر* لتشغيل أمر مباشرة.`
   ].join("\n");
 
+  const header = buildHeaderMedia();
+
   return {
     interactiveMessage: {
-      header: {
-        hasMediaAttachment: true,
-        imageMessage: { url: BOT_CONFIG.bannerUrl }
-      },
+      ...(header ? { header } : {}),
       body: { text: body },
       footer: { text: BOT_CONFIG.footer },
       nativeFlowMessage: {
@@ -124,7 +156,7 @@ export function buildCategoryCardInteractive(catIndex) {
             name: "single_select",
             buttonParamsJson: JSON.stringify({
               title: "اختيار الأمر",
-              sections: [{ title: cat.title, rows: cmdRows }]
+              sections
             })
           },
           {
