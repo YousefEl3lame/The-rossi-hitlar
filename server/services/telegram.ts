@@ -976,6 +976,23 @@ export async function startTelegramBot(): Promise<void> {
       );
     });
 
+    instance.command('developers', async (ctx) => {
+      await ctx.reply(
+        [
+          '👑 مطورو 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹',
+          '',
+          '👑 Yousef — العمر: 15 سنة',
+          '📞 01140554100',
+          '⚜️ Moataz — العمر: 16 سنة',
+          '📞 01123785198',
+        ].join('\\n'),
+        Markup.inlineKeyboard([
+          [Markup.button.url('تواصل مع Yousef', 'https://wa.me/201140554100')],
+          [Markup.button.url('تواصل مع Moataz', 'https://wa.me/201123785198')],
+        ]),
+      );
+    });
+
     instance.command('admin', async (ctx) => {
       if (!isAuthorizedTelegramDeveloper(ctx.from.id)) {
         const hasOwner = Boolean(getEffectiveTelegramRuntimeConfig().ownerId);
