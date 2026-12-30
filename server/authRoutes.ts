@@ -20,9 +20,14 @@ function normalizePhone(raw: unknown): string {
 }
 
 function getOwnerPhones(): string[] {
-  const fromEnv = (process.env.OWNER_PHONES || "")
+  const fromEnv = (process.env.WHATSAPP_OWNER_PHONES || process.env.OWNER_PHONES || "")
     .split(",")
-    .map((p) => normalizePhone(p))
+    .map((p) => {
+      const digits = normalizePhone(p);
+      if (digits.startsWith("01") && digits.length === 11) return `20${digits.slice(1)}`;
+      if (digits.startsWith("00")) return digits.slice(2);
+      return digits;
+    })
     .filter(Boolean);
   return fromEnv.length ? fromEnv : DEFAULT_OWNER_PHONES;
 }
