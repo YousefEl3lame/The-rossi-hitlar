@@ -1662,11 +1662,14 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       "UPDATE command_registry SET usage_count = usage_count + 1, updated_at = ? WHERE name = ?",
     ).run(nowMs, resolvedName);
     writeAuditLog({
-      actorUserId: user.id,
-      action: `command:${resolvedName}`,
+      actorId: user.id,
+      actorLabel: user.display_name || user.username || user.id,
       channel: ctx.channel,
+      action: `command:${resolvedName}`,
+      targetType: "command",
+      targetId: resolvedName,
       details: { query: argsText.slice(0, 200) },
-      createdAt: nowMs,
+      nowMs,
     });
   }
 
@@ -1681,6 +1684,6 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     groupAdminAction,
     profilePhotoTargetJid,
     whatsappAction,
-    updatedUser: getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner),
+    quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner),
   };
 }
