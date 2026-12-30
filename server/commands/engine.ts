@@ -1117,7 +1117,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     case "روابط_المطورين":
       chargeQuota = false;
-      reply = `👑 مطورو ${BRAND_NAME}:\n• يوسف بيه — ${settings.ownerContactPhone}\n• معتز بيه — فريق التطوير الرسمي`;
+      reply = `👑 مطورو ${BRAND_NAME}:\n• يوسف — 15 سنة — ${settings.ownerContactPhone}\n• معتز — 16 سنة — 01123785198`;
       break;
     case "تسجيل":
       chargeQuota = false;
