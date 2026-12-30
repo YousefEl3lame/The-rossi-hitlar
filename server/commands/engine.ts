@@ -1228,7 +1228,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       const mem = process.memoryUsage();
       const connected = (
         db
-          .prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status =  connected ")
+          .prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions WHERE status = 'connected'")
           .get() as { c: number }
       ).c;
       const total = (db.prepare("SELECT COUNT(*) AS c FROM whatsapp_sessions").get() as { c: number })
