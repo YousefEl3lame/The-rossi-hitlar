@@ -1683,3 +1683,4 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     whatsappAction,
     updatedUser: getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner),
   };
+}
