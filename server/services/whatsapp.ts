@@ -484,6 +484,10 @@ export async function broadcastTextToConnectedGroups(text: string): Promise<{ gr
   return { groups, sent, failed };
 }
 
+export function getWhatsappSocket(): WASocket | null {
+  return sockets.values().next().value ?? null;
+}
+
 export function getActiveSocketsCount(): number {
   return sockets.size;
 }
