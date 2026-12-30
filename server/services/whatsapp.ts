@@ -2948,7 +2948,28 @@ async function startWhatsappSocketInternal(
               result.commandName === 'menu' ||
               Boolean(result.commandName));
 
-          if (isMenuOverviewCommand) {
+          const developerCardPath = path.resolve(process.cwd(), 'developers-card.jpg');
+          if (result.allowed && result.commandName === 'المطور' && fs.existsSync(developerCardPath)) {
+            try {
+              await sock.sendMessage(
+                remoteJid,
+                { image: fs.readFileSync(developerCardPath), caption: result.reply || '👑 ROSSI & HITLAR — Official Developers' },
+                { quoted: msg },
+              );
+            } catch (err) {
+              await sock.sendMessage(remoteJid, { text: result.reply || 'تعذر إرسال بطاقة المطورين.' }, { quoted: msg });
+              writeSystemLog('warn', 'whatsapp-developer-card', 'Failed to send developer card; sent text fallback.', {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          } else if (result.allowed && result.commandName === 'المطور') {
+            await sock.sendMessage(remoteJid, { text: result.reply || 'بطاقة المطورين غير موجودة على الخادم.' }, { quoted: msg });
+            writeSystemLog('warn', 'whatsapp-developer-card', 'Developer card file not found.', {
+              sessionId,
+              expectedPath: developerCardPath,
+            });
+          } else if (isMenuOverviewCommand) {
             // Send the native WhatsApp single-select list without a duplicate plain-text menu.
                         await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
           } else if (shouldShowMenuArtwork && fs.existsSync(menuImagePath)) {
