@@ -9,19 +9,9 @@ export const PREFIX = ".";
 
 const MAX_ROWS_PER_LIST = 10;
 const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
-const LEGACY_ARZAA_ROW = {
-  header: "أمر خاص",
-  title: ".ارزع",
-  description: "إضافة الجروبات",
-  id: `${PREFIX}run_${encodeURIComponent("ارزع")}`,
-};
-
 function getLiveSections() {
   const grouped = new Map();
   for (const command of getAllCommandDefinitions()) {
-    // Keep the legacy .ارزع command entirely outside the menu refactor.
-    // It remains registered and executable through the existing command engine.
-    if (command.name === "ارزع" || /^15\.\s*إضافة الجروبات/.test(String(command.category))) continue;
     if (!grouped.has(command.category)) grouped.set(command.category, []);
     grouped.get(command.category).push(command);
   }
@@ -117,14 +107,13 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
   const liveSections = getLiveSections();
-  const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0) + 1;
+  const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
   const displayName = String(userName || "").trim() || "صديقي";
 
   const introText = [
     `👋 أهلاً ${displayName}`,
     `👑 *قائمة أوامر ${BOT_NAME}*`,
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
-    `⚡ أمر مباشر: .ارزع — إضافة الجروبات`,
     "",
     "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
     "",
@@ -151,14 +140,6 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
       description: `${section.commands.length} أمر`,
       id: section.rowId,
     }));
-
-    if (pageIndex === pages.length - 1) {
-      if (rows.length < MAX_ROWS_PER_LIST) {
-        rows.push(LEGACY_ARZAA_ROW);
-      } else {
-        rows[rows.length - 1] = LEGACY_ARZAA_ROW;
-      }
-    }
 
     await sendNativeFlowList(
       sock,
