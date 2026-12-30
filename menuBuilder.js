@@ -1,11 +1,11 @@
 import { CATEGORIES } from "./commandsData.js";
 
 const BOT_CONFIG = {
-  brand: "ROSSI&HITLAR",
-  title: "COMMAND CENTER",
-  bannerUrl: "https://example.com/banner.jpg",
+  brand: "𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹",
+  title: "𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹",
+  bannerUrl: "https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/rossi-hitlar.png",
   channelUrl: "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336",
-  footer: "ROSSI&HITLAR"
+  footer: "𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹"
 };
 
 const MAX_ROWS_PER_SECTION = 10;
