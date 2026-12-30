@@ -1204,8 +1204,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       }
       const rows = db
         .prepare(
-          "SELECT level, source, message, created_at FROM system_logs WHERE level IN ( warn ,  err
-          or ) ORDER BY created_at DESC LIMIT 8",
+          "SELECT level, source, message, created_at FROM system_logs WHERE level IN ('warn', 'error') ORDER BY created_at DESC LIMIT 8",
         )
         .all() as Array<{ level: string; source: string; message: string; created_at: number }>;
       reply = rows.length
