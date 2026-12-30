@@ -1134,8 +1134,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       chargeQuota = false;
       reply = [
         "👑 𝑹𝑶𝑺𝑺𝑰 & 𝑯𝑰𝑻𝑳𝑨𝑹 | 𝐃𝐄𝐕𝐄𝐋𝐎𝐏𝐄𝐑𝐒",
-        "👑 المطور الأول: يوسف بيه — 01140554100",
-        "⚜️ المطور الثاني: معتز بيه — 01123785198",
+        "👑 المطور الأول: يوسف — 15 سنة — 01140554100",
+        "⚜️ المطور الثاني: معتز — 16 سنة — 01123785198",
       ].join("\n");
       break;
     case "إشعاراتي": {
