@@ -33,6 +33,19 @@ function getLiveSections() {
   }));
 }
 
+export const sections = getLiveSections().map((section) => ({
+  title: section.title,
+  rows: section.commands.map((cmd) => ({
+    title: `.${cmd.name}`,
+    rowId: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
+    description: String(cmd.description || "تشغيل الأمر"),
+  })),
+}));
+
+export const allSectionCommands = Object.fromEntries(
+  getAllCommandDefinitions().map((cmd) => [cmd.name, String(cmd.description || "")])
+);
+
 function getArtworkBuffer() {
   const referenceArtworkPath = path.resolve(process.cwd(), "image", "menu-reference.jpg");
   const bannerPath = path.resolve(process.cwd(), "rossi-hitlar.png");
@@ -295,7 +308,14 @@ export function extractSelectedRowId(msg) {
       }
     }
   }
-  return "";
+  return null;
+}
+
+export function resolveSectionReply(msg, body = "") {
+  const rowId = extractSelectedRowId(msg);
+  if (rowId) return rowId;
+  const trimmed = String(body || "").trim();
+  return trimmed || null;
 }
 
 export function resolveSectionSelection(msg, body = "") {
