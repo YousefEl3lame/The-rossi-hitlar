@@ -54,6 +54,85 @@
       min-height: 100vh;
     }
 
+    /* شاشة تسجيل الدخول / إنشاء الحساب */
+    .auth-gate {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--paper);
+      border: var(--border);
+      box-shadow: 6px 6px 0 var(--ink);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .auth-brand {
+      text-align: center;
+      font-weight: 900;
+      font-size: 1.5rem;
+      margin-bottom: 4px;
+    }
+
+    .auth-sub {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .auth-tab {
+      padding: 9px 10px;
+      border: var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .auth-tab.active {
+      background: var(--teal);
+      color: #fff;
+    }
+
+    .auth-msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: none;
+    }
+
+    .auth-msg.show { display: block; }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      color: var(--teal);
+      font-family: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px 0;
+    }
+
     .shell {
       display: grid;
       grid-template-columns: 1fr 270px;
@@ -214,9 +293,7 @@
       font-size: 0.9rem;
     }
 
-    .hero-copy {
-      text-align: right;
-    }
+    .hero-copy { text-align: right; }
 
     .kicker {
       display: inline-flex;
@@ -331,7 +408,7 @@
       background: var(--bg);
       color: var(--ink);
       font-family: inherit;
-      margin: 8px 0 12px;
+      margin: 6px 0 12px;
     }
 
     .code-out {
@@ -364,9 +441,7 @@
       position: relative;
     }
 
-    [data-theme="dark"] .sidebar {
-      background: #121c22;
-    }
+    [data-theme="dark"] .sidebar { background: #121c22; }
 
     .sidebar::before {
       content: "";
@@ -439,17 +514,75 @@
   </style>
 </head>
 <body>
-  <div class="shell">
+  <!-- بوابة الحسابات (تظهر حتى يتم تسجيل الدخول أو تأكيد الجلسة) -->
+  <div id="auth-box" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹</div>
+      <div class="auth-sub">حساب واحد لكل مستخدم • التفعيل بكود يوصَل للمالك</div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tabLogin" onclick="switchAuthMode('login')">تسجيل الدخول</button>
+        <button type="button" class="auth-tab" id="tabRegister" onclick="switchAuthMode('register')">إنشاء حساب</button>
+      </div>
+
+      <label style="font-weight:800;font-size:0.88rem;">رقم الهاتف</label>
+      <input class="field" id="authPhone" type="tel" placeholder="مثال: 201140554100" />
+
+      <div id="authPassWrap">
+        <label style="font-weight:800;font-size:0.88rem;">كلمة السر</label>
+        <input class="field" id="authPassword" type="password" placeholder="اكتب كلمة السر" />
+      </div>
+
+      <!-- أزرار الدخول -->
+      <div id="loginActions">
+        <button class="icon-btn primary" style="width:100%;padding:10px;" type="button" onclick="login()">تسجيل الدخول</button>
+        <div style="margin-top:10px;text-align:center;">
+          <button type="button" class="link-btn" onclick="switchAuthMode('forgot')">هل نسيت كلمة السر؟</button>
+        </div>
+      </div>
+
+      <!-- أزرار إنشاء حساب جديد -->
+      <div id="registerActions" style="display:none;">
+        <button class="icon-btn primary" style="width:100%;padding:10px;" type="button" onclick="registerRequest()">إنشاء حساب وإرسال الكود للمالك</button>
+        <div id="otp-box" style="display:none;margin-top:12px;">
+          <label style="font-weight:800;font-size:0.88rem;">كود التفعيل (من خاص المالك)</label>
+          <input class="field" id="otpInput" placeholder="اكتب الكود المكون من 6 أرقام" />
+          <button class="icon-btn primary" style="width:100%;padding:10px;" type="button" onclick="verifyOtp()">تأكيد الكود وتفعيل الحساب</button>
+        </div>
+      </div>
+
+      <!-- خطوات هل نسيت كلمة السر -->
+      <div id="forgotActions" style="display:none;">
+        <button class="icon-btn primary" style="width:100%;padding:10px;" type="button" onclick="requestForgotOtp()">إرسال كود الاستعادة للمالك</button>
+        <div id="forgot-box" style="display:none;margin-top:12px;">
+          <label style="font-weight:800;font-size:0.88rem;">كود الاستعادة</label>
+          <input class="field" id="resetOtpInput" placeholder="اكتب الكود اللي وصلك من المالك" />
+          <label style="font-weight:800;font-size:0.88rem;">كلمة السر الجديدة</label>
+          <input class="field" id="newPasswordInput" type="password" placeholder="اكتب كلمة السر الجديدة" />
+          <button class="icon-btn primary" style="width:100%;padding:10px;" type="button" onclick="confirmReset()">حفظ كلمة السر الجديدة</button>
+        </div>
+        <div style="margin-top:10px;text-align:center;">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">الرجوع لتسجيل الدخول</button>
+        </div>
+      </div>
+
+      <div id="authMsg" class="auth-msg"></div>
+    </div>
+  </div>
+
+  <!-- الداشبورد الأساسي -->
+  <div class="shell" id="dashboard-box" style="display:none;">
     <main class="main">
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-btn primary" type="button" onclick="openTab('panel-owner')">بوابة المالك</button>
           <button class="icon-btn" type="button" id="themeBtn" title="تبديل المظهر">🌙</button>
           <button class="icon-btn" type="button" id="soundBtn" title="تنبيه صوتي">🔊</button>
+          <button class="icon-btn" type="button" onclick="logout()">خروج</button>
         </div>
 
         <div class="topbar-right">
-          <div class="pill"><span class="dot"></span> النواة متصلة • 1949ms</div>
+          <div class="pill" id="userBadge"><span class="dot"></span> النواة متصلة • 1949ms</div>
           <label class="search-box">
             <span>🔍</span>
             <input id="globalSearch" type="search" placeholder="ابحث في الأوامر والأقسام..." />
@@ -596,6 +729,110 @@
         .replace(/'/g, "&#39;");
     }
 
+    function showAuthMsg(text) {
+      const el = document.getElementById("authMsg");
+      el.textContent = text;
+      el.classList.add("show");
+    }
+
+    function switchAuthMode(mode) {
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabRegister").classList.toggle("active", mode === "register");
+      document.getElementById("authPassWrap").style.display = mode === "forgot" ? "none" : "block";
+      document.getElementById("loginActions").style.display = mode === "login" ? "block" : "none";
+      document.getElementById("registerActions").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("forgotActions").style.display = mode === "forgot" ? "block" : "none";
+      document.getElementById("authMsg").classList.remove("show");
+    }
+
+    async function postAuth(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, data };
+    }
+
+    function enterDashboard(phone) {
+      document.getElementById("auth-box").style.display = "none";
+      document.getElementById("dashboard-box").style.display = "grid";
+      if (phone) {
+        document.getElementById("userBadge").innerHTML = `<span class="dot"></span> ${escapeHtml(phone)}`;
+      }
+    }
+
+    async function checkSession() {
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (data && data.authenticated) {
+          enterDashboard(data.phone);
+        }
+      } catch {
+        // السيرفر لم يُفعّل بعد
+      }
+    }
+
+    async function registerRequest() {
+      const phone = document.getElementById("authPhone").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const { ok, data } = await postAuth("/api/auth/register/request", { phone, password });
+      showAuthMsg(data.message || (ok ? "تم إرسال الكود إلى خاص المالك." : "تعذر إرسال الكود."));
+      if (ok) document.getElementById("otp-box").style.display = "block";
+    }
+
+    async function verifyOtp() {
+      const phone = document.getElementById("authPhone").value.trim();
+      const code = document.getElementById("otpInput").value.trim();
+      const { ok, data } = await postAuth("/api/auth/register/verify", { phone, code });
+      if (ok) {
+        enterDashboard(phone);
+      } else {
+        showAuthMsg(data.message || "الكود غير صحيح أو منتهي.");
+      }
+    }
+
+    async function login() {
+      const phone = document.getElementById("authPhone").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const { ok, data } = await postAuth("/api/auth/login", { phone, password });
+      if (ok) {
+        enterDashboard(phone);
+      } else {
+        showAuthMsg(data.message || "رقم الهاتف أو كلمة السر غير صحيحة.");
+      }
+    }
+
+    async function requestForgotOtp() {
+      const phone = document.getElementById("authPhone").value.trim();
+      const { ok, data } = await postAuth("/api/auth/forgot/request", { phone });
+      showAuthMsg(data.message || (ok ? "تم إرسال كود الاستعادة إلى خاص المالك." : "تعذر الإرسال."));
+      if (ok) document.getElementById("forgot-box").style.display = "block";
+    }
+
+    async function confirmReset() {
+      const phone = document.getElementById("authPhone").value.trim();
+      const code = document.getElementById("resetOtpInput").value.trim();
+      const newPassword = document.getElementById("newPasswordInput").value;
+      const { ok, data } = await postAuth("/api/auth/forgot/reset", { phone, code, newPassword });
+      showAuthMsg(data.message || (ok ? "تم تغيير كلمة السر، سجل دخول الآن." : "فشل التغيير."));
+      if (ok) {
+        document.getElementById("forgot-box").style.display = "none";
+        switchAuthMode("login");
+      }
+    }
+
+    async function logout() {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+      document.getElementById("dashboard-box").style.display = "none";
+      document.getElementById("auth-box").style.display = "grid";
+      switchAuthMode("login");
+    }
+
     function openTab(panelId) {
       document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
       document.querySelectorAll(".nav-item").forEach((b) => {
@@ -696,6 +933,7 @@
     }
 
     renderCommands();
+    checkSession();
   </script>
 </body>
 </html>
