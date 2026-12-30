@@ -9,6 +9,12 @@ export const PREFIX = ".";
 
 const MAX_ROWS_PER_LIST = 10;
 const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336";
+const LEGACY_ARZAA_ROW = {
+  header: "أمر خاص",
+  title: ".ارزع",
+  description: "إضافة الجروبات",
+  id: `${PREFIX}run_${encodeURIComponent("ارزع")}`,
+};
 
 function getLiveSections() {
   const grouped = new Map();
@@ -91,20 +97,21 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
       "",
       "القائمة التفاعلية غير متاحة في هذا الاتصال. استخدم الاختيارات النصية التالية:",
       ...rows.map((row) => `• ${row.title} — ${row.id || row.rowId}`),
-    ].join("\\n");
+    ].join("\n");
     await sock.sendMessage(jid, { text: fallbackText }, { quoted });
   }
 }
 
 export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
   const liveSections = getLiveSections();
-  const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
+  const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0) + 1;
   const displayName = String(userName || "").trim() || "صديقي";
 
   const introText = [
     `👋 أهلاً ${displayName}`,
     `👑 *قائمة أوامر ${BOT_NAME}*`,
     `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
+    `⚡ أمر مباشر: .ارزع — إضافة الجروبات`,
     "",
     "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
     "",
@@ -131,6 +138,14 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
       description: `${section.commands.length} أمر`,
       id: section.rowId,
     }));
+
+    if (pageIndex === pages.length - 1) {
+      if (rows.length < MAX_ROWS_PER_LIST) {
+        rows.push(LEGACY_ARZAA_ROW);
+      } else {
+        rows[rows.length - 1] = LEGACY_ARZAA_ROW;
+      }
+    }
 
     await sendNativeFlowList(
       sock,
@@ -256,11 +271,11 @@ export function extractSelectedRowId(msg) {
         : "",
       // Some clients expose the selected id directly as name; ignore generic action names.
       typeof value.interactiveResponseMessage?.nativeFlowResponseMessage?.name === "string" &&
-        /^\\.(?:sec_\\d+|run_.+|اوامر)$/.test(value.interactiveResponseMessage.nativeFlowResponseMessage.name)
+        /^\.(?:sec_\d+|run_.+|اوامر)$/.test(value.interactiveResponseMessage.nativeFlowResponseMessage.name)
         ? value.interactiveResponseMessage.nativeFlowResponseMessage.name
         : "",
       typeof value.nativeFlowResponseMessage?.name === "string" &&
-        /^\\.(?:sec_\\d+|run_.+|اوامر)$/.test(value.nativeFlowResponseMessage.name)
+        /^\.(?:sec_\d+|run_.+|اوامر)$/.test(value.nativeFlowResponseMessage.name)
         ? value.nativeFlowResponseMessage.name
         : "",
     ];
