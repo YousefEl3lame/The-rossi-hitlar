@@ -638,10 +638,10 @@
         <h3>🔗 التنصيب الفوري (Pairing Code)</h3>
         <input class="field" id="phoneInput" type="tel" placeholder="مثال: 201140554100" />
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="icon-btn primary" type="button" onclick="generatePairCode()">توليد كود الربط</button>
+          <button class="icon-btn primary" id="generatePairBtn" type="button" onclick="generatePairCode()">توليد كود الربط</button>
           <button class="icon-btn" type="button" onclick="copyPairCode()">نسخ الكود</button>
         </div>
-        <div class="code-out" id="pairCodeOut">ABCD-1234</div>
+        <div class="code-out" id="pairCodeOut">سيظهر كود واتساب هنا</div>
         <div id="pairMsg" style="margin-top:8px;color:var(--muted);"></div>
       </section>
 
@@ -716,7 +716,7 @@
       { cmd: ".vip", desc: "معلومات الباقة والترقية" }
     ];
 
-    let currentCode = "ABCD-1234";
+    let currentCode = "";
     let soundOn = true;
 
     function escapeHtml(v) {
@@ -887,18 +887,70 @@
       }
     }
 
-    function generatePairCode() {
-      const phone = document.getElementById("phoneInput").value.replace(/\D/g, "");
+    async function generatePairCode() {
+      const phone = document.getElementById("phoneInput").value.replace(/\\D/g, "");
       const msg = document.getElementById("pairMsg");
-      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      const bytes = new Uint8Array(8);
-      crypto.getRandomValues(bytes);
-      currentCode = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
-      currentCode = currentCode.slice(0, 4) + "-" + currentCode.slice(4);
-      document.getElementById("pairCodeOut").textContent = currentCode;
-      msg.textContent = phone.length >= 8
-        ? `الكود العشوائي للرقم ${phone}: ${currentCode}`
-        : `الكود العشوائي: ${currentCode}`;
+      const output = document.getElementById("pairCodeOut");
+      const button = document.getElementById("generatePairBtn");
+
+      if (phone.length < 10 || phone.length > 15) {
+        msg.textContent = "اكتب رقم واتساب صحيح مع كود الدولة.";
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "جارٍ طلب كود واتساب...";
+      currentCode = "";
+      output.textContent = "بانتظار كود واتساب الحقيقي...";
+      msg.textContent = "جارٍ إنشاء جلسة وربطها بواتساب.";
+
+      try {
+        const response = await fetch("/api/sessions/quick-pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ linkMethod: "pairing", pairingPhone: phone })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.session?.id) {
+          throw new Error(data.error || "تعذر بدء جلسة واتساب.");
+        }
+
+        const sessionId = data.session.id;
+        msg.textContent = "تم إنشاء الجلسة، جارٍ انتظار كود واتساب...";
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const statusResponse = await fetch(
+            `/api/sessions/${encodeURIComponent(sessionId)}/qr`,
+            { credentials: "include", cache: "no-store" }
+          );
+          const statusData = await statusResponse.json().catch(() => ({}));
+          if (!statusResponse.ok) {
+            throw new Error(statusData.error || "تعذر قراءة حالة جلسة واتساب.");
+          }
+          if (statusData.pairingCode) {
+            currentCode = statusData.pairingCode;
+            output.textContent = currentCode;
+            msg.textContent = "ده كود الربط الحقيقي الصادر من واتساب. أدخله من الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف.";
+            return;
+          }
+          if (statusData.status === "connected") {
+            msg.textContent = "رقم واتساب متصل بالفعل.";
+            output.textContent = "تم الاتصال";
+            return;
+          }
+          if (statusData.lastError) {
+            throw new Error(statusData.lastError);
+          }
+        }
+        throw new Error("واتساب لم يصدر الكود خلال 30 ثانية. جرّب مرة أخرى.");
+      } catch (error) {
+        output.textContent = "لم يصدر كود بعد";
+        msg.textContent = error instanceof Error ? error.message : "حدث خطأ أثناء طلب كود واتساب.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "توليد كود الربط";
+      }
     }
 
     async function copyPairCode() {
