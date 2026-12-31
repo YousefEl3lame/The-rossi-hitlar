@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
+import sharp from 'sharp';
 import { BRAND_NAME, getEnvConfig } from '../config.ts';
 import { encryptText, formatPhoneDisplay, generateId, hashPassword, normalizePhone } from '../crypto.ts';
 import {
@@ -332,6 +333,38 @@ export function classifyWhatsappDisconnectReason(statusCode: number | undefined)
     delayBaseMs: 3000,
     message: 'انقطع الاتصال مؤقتاً بخادم واتساب — جارٍ إعادة الاتصال تلقائياً...',
   };
+}
+
+async function downloadThemeImageBuffer(imageMessage: any): Promise<Buffer> {
+  const stream = await downloadContentFromMessage(imageMessage, 'image');
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of stream) {
+    const buffer = Buffer.from(chunk);
+    totalBytes += buffer.length;
+    if (totalBytes > 20 * 1024 * 1024) {
+      throw new Error('حجم الصورة أكبر من الحد المسموح (20 ميجابايت).');
+    }
+    chunks.push(buffer);
+  }
+  if (!totalBytes) throw new Error('الصورة فارغة أو تعذر تحميلها.');
+  return Buffer.concat(chunks, totalBytes);
+}
+
+function unwrapThemeMessageContent(raw: any): Record<string, any> | null {
+  if (!raw) return null;
+  let content = (normalizeMessageContent(raw as proto.IMessage) || raw) as Record<string, any>;
+  for (let depth = 0; depth < 6; depth += 1) {
+    const nested =
+      content.ephemeralMessage?.message ||
+      content.viewOnceMessage?.message ||
+      content.viewOnceMessageV2?.message ||
+      content.viewOnceMessageV2Extension?.message ||
+      content.documentWithCaptionMessage?.message;
+    if (!nested) break;
+    content = (normalizeMessageContent(nested as proto.IMessage) || nested) as Record<string, any>;
+  }
+  return content;
 }
 
 function clearReconnectTimer(sessionId: string): void {
@@ -1861,6 +1894,44 @@ async function startWhatsappSocketInternal(
               : (mediaTarget?.seconds ?? null),
             channel: 'whatsapp',
           });
+
+          if (result.allowed && result.commandName === 'ثيم') {
+            try {
+              const currentContent = unwrapThemeMessageContent(msg.message);
+              const replyContext = extractReplyContext(msg.message) as Record<string, any> | null;
+              const quotedContent = unwrapThemeMessageContent(replyContext?.quotedMessage);
+              const imageMessage = currentContent?.imageMessage || quotedContent?.imageMessage;
+              if (!imageMessage) {
+                throw new Error('رد على صورة بالأمر .ثيم، أو ابعت الصورة واكتب .ثيم في وصفها.');
+              }
+
+              const originalImage = await downloadThemeImageBuffer(imageMessage);
+              const wallpaperImage = await sharp(originalImage, { failOn: 'none' })
+                .rotate()
+                .resize(1080, 2340, { fit: 'cover' })
+                .jpeg({ quality: 88, mozjpeg: true })
+                .toBuffer();
+
+              await sock.sendMessage(remoteJid, {
+                chatTheme: {
+                  wallpaper: {
+                    type: 'custom',
+                    image: wallpaperImage,
+                    dim: 0.15,
+                  },
+                },
+              } as any);
+              await sock.sendMessage(remoteJid, {
+                text: '🎨 تم إرسال طلب تعيين الصورة كخلفية للمحادثة. تطبيقها يعتمد على دعم إصدار واتساب وإعدادات صلاحيات الجروب.',
+              }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '✅');
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : 'تعذر تطبيق الخلفية.';
+              await sock.sendMessage(remoteJid, { text: `❌ فشل تطبيق الثيم: ${detail}` }, { quoted: msg });
+              await reactToMessage(sock, remoteJid, msg.key, '❌');
+            }
+            continue;
+          }
 
           if (result.allowed && result.commandName === 'اسرق_الحالة') {
             try {
