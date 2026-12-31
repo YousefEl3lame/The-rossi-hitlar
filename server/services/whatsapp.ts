@@ -2998,7 +2998,7 @@ export async function sendOtpViaActiveWhatsapp(
     }
   }
 
-  if (!waSent) {
+  if (!waSent && !preferredSessionId) {
     for (const [sessionId, sock] of sockets.entries()) {
       if (!sock.user?.id) continue;
       try {
@@ -3012,8 +3012,10 @@ export async function sendOtpViaActiveWhatsapp(
     }
   }
 
-  // Mirror to matching verified Telegram user (or platform Telegram owner if owner phone matches)
+  // During install-first registration, the OTP must be sent by this user's own linked WhatsApp session.
+  // Keep Telegram mirroring only for legacy callers that do not specify a session.
   let tgSent = false;
+  if (!preferredSessionId) {
   const tgMatch = db
     .prepare(`SELECT telegram_id FROM users WHERE phone = ? AND telegram_id IS NOT NULL LIMIT 1`)
     .get(normTarget) as { telegram_id: string } | undefined;
@@ -3038,6 +3040,7 @@ export async function sendOtpViaActiveWhatsapp(
       telegramTargetId,
       `🔐 كود التحقق الخاص بك في منصة ${BRAND_NAME}:\n\n${otpCode}\n\n⏳ صالح لمدة 5 دقائق فقط.`,
     );
+  }
   }
 
   if (waSent || tgSent) {
