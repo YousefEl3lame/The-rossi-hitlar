@@ -715,6 +715,25 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   });
 
   switch (resolvedName) {
+    case "تيك_توك":
+    case "انستا": {
+      const isTikTok = resolvedName === "تيك_توك";
+      const checked = extractFirstUrl(argsText);
+      const validation = checked
+        ? (isTikTok ? validateTiktokUrl(checked) : validateInstagramUrl(checked))
+        : null;
+      commandAllowed = false;
+      if (!checked) {
+        reply = isTikTok
+          ? "⚠️ ابعت رابط تيك توك عام وصحيح بعد الأمر."
+          : "⚠️ ابعت رابط إنستجرام عام وصحيح بعد الأمر.";
+      } else if (!validation?.ok) {
+        reply = validation?.message || "❌ الرابط غير صالح.";
+      } else {
+        reply = "ℹ️ تم التحقق من الرابط، لكن تنزيل المحتوى غير متاح حاليًا.";
+      }
+      break;
+    }
     case "تجميد": {
       reply = "🧊 تم استلام أمر التجميد. دي رسالة تجريبية فقط، من غير تعطيل أو تجميد لأي خدمة.";
       break;
