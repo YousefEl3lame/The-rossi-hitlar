@@ -747,7 +747,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
       ) : (
         <form onSubmit={handleSave} className="mt-3 space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .ارزع</label>
+            <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .زرف</label>
             <input
               value={zarfGroupName}
               onChange={(e) => setZarfGroupName(e.target.value)}
@@ -757,7 +757,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-black text-[#111111]">وصف المجموعة عند تنفيذ .ارزع</label>
+            <label className="mb-1 block text-xs font-black text-[#111111]">وصف المجموعة عند تنفيذ .زرف</label>
             <textarea
               value={zarfGroupDescription}
               onChange={(e) => setZarfGroupDescription(e.target.value)}
