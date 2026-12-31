@@ -1151,6 +1151,10 @@ async function startWhatsappSocketInternal(
     });
 
     sock.ev.on('call', async (calls) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       const cfgRow = db
         .prepare('SELECT anti_call FROM session_settings WHERE session_id = ?')
         .get(sessionId) as { anti_call: number } | undefined;
@@ -1168,6 +1172,10 @@ async function startWhatsappSocketInternal(
 
     // Arabic welcome and goodbye cards for WhatsApp group members.
     sock.ev.on('group-participants.update', async (update) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       if (sockets.get(sessionId) !== sock || !['add', 'remove'].includes(update.action)) return;
 
       const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
@@ -1389,6 +1397,10 @@ async function startWhatsappSocketInternal(
         if (!msg.message) continue;
         const remoteJid = msg.key.remoteJid;
         if (!remoteJid) continue;
+        const sleepConfig = db
+          .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+          .get(sessionId) as { sleep_mode: number } | undefined;
+        if (sleepConfig?.sleep_mode) continue;
         // Never retain or process view-once media; respect the sender's chosen message mode.
         if (hasViewOncePayload(msg.message)) continue;
 
@@ -2886,6 +2898,7 @@ export function registerOtpTransportOverride(fn: ((phone: string, text: string) 
 export async function sendOtpViaActiveWhatsapp(
   targetPhone: string,
   otpCode: string,
+  preferredSessionId?: string,
 ): Promise<{ sent: boolean; viaPhone?: string; channel?: 'whatsapp' | 'telegram' | 'both'; reason?: string }> {
   const normTarget = normalizePhone(targetPhone);
   if (!normTarget || normTarget.length < 10 || normTarget.length > 15) {
@@ -2927,10 +2940,10 @@ export async function sendOtpViaActiveWhatsapp(
       `SELECT ws.id, ws.connected_phone, u.role
        FROM whatsapp_sessions ws
        JOIN users u ON u.id = ws.user_id
-       WHERE ws.status = 'connected'
+       WHERE ws.status = 'connected' AND (? IS NULL OR ws.id = ?)
        ORDER BY CASE WHEN u.role IN ('owner', 'admin') THEN 0 ELSE 1 END, ws.connected_at DESC`,
     )
-    .all() as Array<{ id: string; connected_phone: string | null; role: string }>;
+    .all(preferredSessionId ?? null, preferredSessionId ?? null) as Array<{ id: string; connected_phone: string | null; role: string }>;
 
   let waSent = false;
   let viaPhone: string | undefined;
