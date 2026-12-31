@@ -633,6 +633,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
   const preCheck = preCheckQuotaAndAbuse(ctx.userId, costType, nowMs, {
     isOwner: isOwnerSender,
+    bypassQuotaAndRate: ctx.skipRateWindow,
   });
   if (!preCheck.ok) {
     return {
@@ -1642,8 +1643,60 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "ملصق":
+    case "ملصق_متحرك": {
+      const ownerFlag = isStickerOwner({
+        userRole: user.role,
+        senderPhone: ctx.senderPhone || user.phone,
+        isFromMe: ctx.isFromMe,
+        channel: ctx.channel,
+      });
+      const maxSeconds = getStickerMaxDurationSeconds(ownerFlag);
+      const parsedSeconds = argsText.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
+      const duration = ctx.mediaDurationSeconds ?? (parsedSeconds ? Number(parsedSeconds[1]) : null);
+      if (duration !== null) {
+        const validation = validateStickerDuration({ durationSeconds: duration, isOwner: ownerFlag });
+        commandAllowed = validation.ok;
+        reply = validation.ok
+          ? `✅ مدة الملصق مناسبة. الحد الأقصى لحسابك: ${maxSeconds} ثانية.`
+          : validation.message;
+      } else {
+        reply = `🎨 أرسل صورة أو فيديو مع الأمر، أو اكتب .ملصق ${maxSeconds} للتحقق من الحد الأقصى. الحد الأقصى: ${maxSeconds} ثانية.`;
+      }
+      break;
+    }
+
+    case "ملصق_صوتي": {
+      const ownerFlag = isStickerOwner({
+        userRole: user.role,
+        senderPhone: ctx.senderPhone || user.phone,
+        isFromMe: ctx.isFromMe,
+        channel: ctx.channel,
+      });
+      const maxSeconds = getAudioStickerMaxDurationSeconds(ownerFlag);
+      const parsedSeconds = argsText.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
+      const duration = ctx.mediaDurationSeconds ?? (parsedSeconds ? Number(parsedSeconds[1]) : null);
+      if (duration !== null) {
+        const validation = validateAudioStickerDuration({ durationSeconds: duration, isOwner: ownerFlag });
+        commandAllowed = validation.ok;
+        reply = validation.ok
+          ? `✅ مدة الملصق الصوتي مناسبة. الحد الأقصى لحسابك: ${maxSeconds} ثانية.`
+          : validation.message;
+      } else {
+        reply = `🔊 أرسل فيديو أو صورة مع صوت، أو اكتب .ملصق_صوتي ${maxSeconds}. الحد الأقصى: ${maxSeconds} ثانية.`;
+      }
+      break;
+    }
+
     case "يومي": {
       const result = claimDaily(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "اسبوعي": {
+      const result = claimWeekly(ecoScope);
       commandAllowed = result.ok;
       reply = result.reply;
       break;
@@ -1872,7 +1925,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   }
 
   if (chargeQuota && commandAllowed && resultCostType !== "none") {
-    commitQuotaConsumption(user.id, resultCostType, nowMs);
+    commitQuotaConsumption(user.id, resultCostType, nowMs, ctx.skipRateWindow === true);
   }
 
   if (commandAllowed) {
