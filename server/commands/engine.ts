@@ -96,7 +96,6 @@ import {
   getActiveSocketsCount,
   joinWhatsappGroupByInvite,
 } from "../services/whatsapp.ts";
-import { buildViewOnceNoReplyMessage } from "../services/viewOnce.ts";
 import { formatCairoDateTime } from "../time.ts";
 import {
   getAllCommandDefinitions,
