@@ -369,6 +369,13 @@ const CATALOG_SECTIONS: CatalogSection[] = [
       ["ارزع", "تنفيذ مهمة أمر .ارزع (تحديث الاسم والوصف وإرسال الرسالتين) بهوية ROSSI&HITLAR", ["arz3", "ازرع"]],
     ],
   },
+  {
+    category: "16. المسلسلات",
+    costType: "command",
+    commands: [
+      ["مسلسل", "البحث عن حلقة متاحة قانونيًا وإرسال ملف الفيديو نفسه عند توفر ترخيص يسمح بإعادة التوزيع"],
+    ],
+  },
 ];
 
 const ALL_COMMANDS: CommandDefinition[] = [];
