@@ -57,17 +57,35 @@ function formatSection(section) {
   ].join("\n");
 }
 
-async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Build a real Baileys InteractiveMessage and relay it. Passing an
-  // ad-hoc "interactive" object to sendMessage can silently lose native-flow
-  // buttons on Baileys 7, leaving users with text instead of a selectable menu.
-  const buttons = rows.map((row) => ({
-    name: "quick_reply",
-    buttonParamsJson: JSON.stringify({
-      display_text: String(row.title || "").slice(0, 24),
-      id: String(row.id || row.rowId || ""),
-    }),
+async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows, showDeveloperButton = false) {
+  // WhatsApp native-flow lists must use one single_select button containing
+  // sections/rows. Sending every category as quick_reply buttons exceeds the
+  // supported quick-reply layout and makes WhatsApp drop the interactive UI.
+  const listRows = rows.map((row) => ({
+    header: String(row.header || ""),
+    title: String(row.title || "").slice(0, 24),
+    description: String(row.description || "").slice(0, 72),
+    id: String(row.id || row.rowId || ""),
   }));
+  const buttons = [{
+    name: "single_select",
+    buttonParamsJson: JSON.stringify({
+      title: String(buttonTitle || "اختيار"),
+      sections: [{
+        title: String(sectionTitle || "الاختيارات"),
+        rows: listRows,
+      }],
+    }),
+  }];
+  if (showDeveloperButton) {
+    buttons.push({
+      name: "quick_reply",
+      buttonParamsJson: JSON.stringify({
+        display_text: "👨‍💻 المطور",
+        id: `${PREFIX}run_${encodeURIComponent("المطور")}`,
+      }),
+    });
+  }
 
   try {
     const messageContent = {
@@ -102,13 +120,13 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
     await sock.relayMessage(jid, prepared.message, {
       messageId: prepared.key?.id,
     });
-    console.info("[ROSSI MENU] Native-flow quick replies sent.", {
+    console.info("[ROSSI MENU] Native-flow single-select list sent.", {
       jid,
       sectionTitle,
       rowCount: buttons.length,
     });
   } catch (error) {
-    console.error("[ROSSI MENU] Native-flow menu send failed; using text fallback.", {
+    console.error("[ROSSI MENU] Native-flow single-select menu send failed; using text fallback.", {
       jid,
       sectionTitle,
       rowCount: buttons.length,
@@ -168,7 +186,8 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
       BOT_NAME,
       "اختيار القسم",
       "الأقسام المتاحة",
-      rows
+      rows,
+      pageIndex === 0
     );
   }
 }
@@ -257,7 +276,7 @@ export function extractSelectedRowId(msg) {
     if (typeof raw !== "string" || !raw.trim()) return "";
     try {
       const parsed = JSON.parse(raw);
-      for (const key of ["id", "selected_id", "selectedId", "selectedRowId", "row_id", "button_id", "buttonId"]) {
+      for (const key of ["id", "selected_id", "selectedId", "selected_row_id", "selectedRowId", "selectedRowID", "row_id", "button_id", "buttonId"]) {
         if (typeof parsed?.[key] === "string" && parsed[key].trim()) return parsed[key].trim();
       }
     } catch {
