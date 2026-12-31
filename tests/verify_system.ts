@@ -51,17 +51,6 @@ import {
   saveTelegramRuntimeSettings,
 } from "../server/services/telegram.ts";
 import {
-  buildViewOnceErrorMessage,
-  buildViewOnceNoReplyMessage,
-  cleanupExpiredWAMessages,
-  clearStoredWAMessagesForTest,
-  extractReplyContext,
-  getStoredWAMessage,
-  getStoredWAMessageCount,
-  storeWAMessage,
-  unwrapViewOnce,
-} from "../server/services/viewOnce.ts";
-import {
   classifyWhatsappDisconnectReason,
   createWhatsappSessionRecord,
   formatPairingCode,
@@ -2242,177 +2231,20 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "31. .vv View-Once recovery: aliases, nested unwrapping, bounded cache, remoteJidAlt, TTL cleanup, and no upfront quota charge",
+    "31. .vv and its aliases are not registered or executable",
     async () => {
-      syncCommandsToDatabase();
       for (const alias of ["vv", "vo", "viewonce", "viewmedia", "rvo"]) {
-        const def = resolveCommandDefinition(alias);
-        assert.ok(def, `Missing alias: ${alias}`);
-        assert.equal(def.name, "vv");
-        assert.equal(def.costType, "command");
+        assert.equal(resolveCommandDefinition(alias), undefined);
       }
-
-      const imgVo = unwrapViewOnce({
-        ephemeralMessage: {
-          message: {
-            viewOnceMessageV2: {
-              message: {
-                imageMessage: { mimetype: "image/jpeg", caption: "صورة سرية" },
-              },
-            },
-          },
-        },
-      });
-      assert.equal(imgVo.viewOnce, true);
-      assert.equal(imgVo.type, "image");
-      assert.equal(imgVo.media?.caption, "صورة سرية");
-
-      const vidVo = unwrapViewOnce({
-        viewOnceMessageV2Extension: {
-          message: {
-            documentWithCaptionMessage: {
-              message: {
-                videoMessage: { mimetype: "video/mp4", caption: "فيديو سري" },
-              },
-            },
-          },
-        },
-      });
-      assert.equal(vidVo.viewOnce, true);
-      assert.equal(vidVo.type, "video");
-      assert.equal(vidVo.media?.caption, "فيديو سري");
-
-      const audioVo = unwrapViewOnce({
-        audioMessage: { mimetype: "audio/ogg; codecs=opus", ptt: true, viewOnce: true },
-      });
-      assert.equal(audioVo.viewOnce, true);
-      assert.equal(audioVo.type, "audio");
-      assert.equal(audioVo.media?.ptt, true);
-
-      const nonMedia = unwrapViewOnce({ conversation: "hello" });
-      assert.equal(nonMedia.type, null);
-      assert.equal(nonMedia.viewOnce, false);
-
-      clearStoredWAMessagesForTest();
-      const t0 = Date.UTC(2026, 6, 1, 12, 0, 0);
-      const fakeMsg = {
-        viewOnceMessageV2: {
-          message: { imageMessage: { mimetype: "image/jpeg", caption: "cached" } },
-        },
-      };
-      assert.equal(
-        storeWAMessage(
-          "wa_0123456789abcdef",
-          { remoteJid: "12345@lid", remoteJidAlt: "201001112233@s.whatsapp.net", id: "MSG_VO_1" },
-          fakeMsg,
-          t0,
-        ),
-        true,
-      );
-      assert.ok(
-        getStoredWAMessage(
-          "wa_0123456789abcdef",
-          { remoteJid: "12345@lid", id: "MSG_VO_1" },
-          t0 + 1000,
-        ),
-      );
-      assert.ok(
-        getStoredWAMessage(
-          "wa_0123456789abcdef",
-          { remoteJid: "other@g.us", remoteJidAlt: "201001112233@s.whatsapp.net", id: "MSG_VO_1" },
-          t0 + 1000,
-        ),
-      );
-      assert.equal(
-        getStoredWAMessage(
-          "wa_ffffffffffffffff",
-          { remoteJid: "12345@lid", id: "MSG_VO_1" },
-          t0 + 1000,
-        ),
-        null,
-      );
-      assert.equal(
-        getStoredWAMessage(
-          "wa_0123456789abcdef",
-          { remoteJid: "12345@lid", id: "MSG_VO_1" },
-          t0 + 25 * 60 * 60 * 1000,
-        ),
-        null,
-      );
-      storeWAMessage(
-        "wa_0123456789abcdef",
-        { remoteJid: "12345@s.whatsapp.net", id: "MSG_VO_EXP" },
-        fakeMsg,
-        t0,
-      );
-      assert.equal(cleanupExpiredWAMessages(t0 + 25 * 60 * 60 * 1000), 1);
-
-      for (let i = 0; i < 2050; i += 1) {
-        storeWAMessage(
-          "wa_0123456789abcdef",
-          { remoteJid: "12345@s.whatsapp.net", id: `CAP_${i}` },
-          { conversation: `m${i}` },
-          t0 + i,
-        );
-      }
-      assert.equal(getStoredWAMessageCount(), 2000);
-      assert.equal(
-        getStoredWAMessage("wa_0123456789abcdef", { remoteJid: "12345@s.whatsapp.net", id: "CAP_0" }, t0 + 5000),
-        null,
-      );
-      assert.ok(
-        getStoredWAMessage("wa_0123456789abcdef", { remoteJid: "12345@s.whatsapp.net", id: "CAP_2049" }, t0 + 5000),
-      );
-      clearStoredWAMessagesForTest();
-
-      const replyCtx = extractReplyContext({
-        ephemeralMessage: {
-          message: {
-            extendedTextMessage: {
-              text: ".vv",
-              contextInfo: {
-                stanzaId: "STANZA_123",
-                participant: "201001112233@s.whatsapp.net",
-                quotedMessage: fakeMsg,
-              },
-            },
-          },
-        },
-      });
-      assert.ok(replyCtx);
-      assert.equal(replyCtx.stanzaId, "STANZA_123");
-      assert.equal(replyCtx.participant, "201001112233@s.whatsapp.net");
-      assert.ok(replyCtx.quotedMessage);
-      assert.equal(extractReplyContext({ conversation: ".vv" }), null);
-
-      assert.ok(buildViewOnceNoReplyMessage().includes(".vv"));
-      const errMsg = buildViewOnceErrorMessage("410 Gone", ["original copy: failed"]);
-      assert.ok(errMsg.includes("410 Gone"));
-      assert.ok(errMsg.includes("قبل ما تفتحها على موبايلك"));
-
-      const qBefore = getUserQuotaSnapshot("own_1");
-      const webRes = await executeBotCommand({
+      const result = await executeBotCommand({
         userId: "own_1",
         text: ".vv",
         channel: "web",
         skipRateWindow: true,
       });
-      assert.equal(webRes.handled, true);
-      assert.equal(webRes.allowed, true);
-      assert.equal(webRes.commandName, "vv");
-      assert.ok(webRes.reply.includes(".vv"));
-
-      const waRes = await executeBotCommand({
-        userId: "own_1",
-        text: ".vo",
-        channel: "whatsapp",
-        skipRateWindow: true,
-      });
-      assert.equal(waRes.handled, true);
-      assert.equal(waRes.allowed, true);
-      assert.equal(waRes.commandName, "vv");
-      const qAfter = getUserQuotaSnapshot("own_1");
-      assert.equal(qAfter.commandsUsed, qBefore.commandsUsed);
+      assert.equal(result.handled, true);
+      assert.equal(result.allowed, false);
+      assert.match(result.reply, /غير معروف|غير صحيح/);
     },
   ],
   [
