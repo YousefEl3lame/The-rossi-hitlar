@@ -1496,14 +1496,10 @@ async function startWhatsappSocketInternal(
               'الاحترام بيكبرنا كلنا، ربنا يكرمك.',
               'ربنا يسامحك ويجعل أيامك كلها خير وبركة.',
             ];
-            const greetingReplies = [
-              'أيوه يا صاحبي، معاك ❤️',
-              'نعم؟ أنا هنا، قولّي محتاج إيه.',
-              'أهلاً! سامعك 👋',
-              'معاك يا غالي، اتفضل.',
-            ];
-            const replies = containsInsult ? kindReplies : greetingReplies;
-            const reply = replies[Math.floor(Math.random() * replies.length)];
+            const greetingReply = `أيوه أنا ${nickname} ❤️\nلعرض الأوامر اكتب .اوامر أو .menu`;
+            const reply = containsInsult
+              ? kindReplies[Math.floor(Math.random() * kindReplies.length)]
+              : greetingReply;
             try {
               await sock.sendMessage(remoteJid, { text: reply });
             } catch (err) {
