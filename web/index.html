@@ -888,7 +888,7 @@
     }
 
     async function generatePairCode() {
-      const phone = document.getElementById("phoneInput").value.replace(/\\D/g, "");
+      const phone = document.getElementById("phoneInput").value.replace(/\D/g, "");
       const msg = document.getElementById("pairMsg");
       const output = document.getElementById("pairCodeOut");
       const button = document.getElementById("generatePairBtn");
@@ -955,6 +955,10 @@
 
     async function copyPairCode() {
       const msg = document.getElementById("pairMsg");
+      if (!currentCode) {
+        msg.textContent = "ولّد كود واتساب الأول.";
+        return;
+      }
       const ok = await copySafe(currentCode);
       msg.textContent = ok ? "تم نسخ الكود." : "تعذر النسخ تلقائياً.";
     }
