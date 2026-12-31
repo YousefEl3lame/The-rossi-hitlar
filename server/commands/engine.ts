@@ -1523,6 +1523,45 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "قرار": {
+      reply = ["🤔 قراري ليك: أيوه 👍", "🤔 قراري ليك: لأ 👎"][Math.floor(Math.random() * 2)];
+      break;
+    }
+
+    case "اختار": {
+      const choices = argsText.split("|").map((item) => item.trim()).filter(Boolean);
+      if (choices.length < 2) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .اختار اختيار أول | اختيار ثاني | اختيار ثالث";
+      } else {
+        const selected = choices[Math.floor(Math.random() * choices.length)];
+        reply = "🎯 الاختيار العشوائي: " + selected;
+      }
+      break;
+    }
+
+    case "رتب_عشوائي": {
+      const names = argsText.split("|").map((item) => item.trim()).filter(Boolean);
+      if (names.length < 2) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .رتب_عشوائي اسم أول | اسم ثاني | اسم ثالث";
+      } else {
+        for (let i = names.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [names[i], names[j]] = [names[j], names[i]];
+        }
+        reply = "🔀 الترتيب العشوائي:\\n" + names.map((name, index) => (index + 1) + ". " + name).join("\\n");
+      }
+      break;
+    }
+
+    case "تحدي_الرياضيات": {
+      const left = Math.floor(Math.random() * 20) + 1;
+      const right = Math.floor(Math.random() * 20) + 1;
+      reply = "🧠 تحدي الرياضيات\\nاحسب: " + left + " + " + right + " = ؟";
+      break;
+    }
+
     case "حقيقة": {
       const facts = [
         "حقيقة علمية: الضوء أسرع من الصوت بمراحل؛ لذلك نرى البرق قبل سماع الرعد.",
