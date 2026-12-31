@@ -1444,8 +1444,8 @@ async function startWhatsappSocketInternal(
         // Personal nickname and respectful insult response are isolated to this WhatsApp session.
         if (!msg.key.fromMe && text && !text.startsWith('.')) {
           const nicknameSetting = db
-            .prepare('SELECT bot_nickname FROM session_settings WHERE session_id = ?')
-            .get(sessionId) as { bot_nickname: string } | undefined;
+            .prepare('SELECT bot_nickname FROM bot_user_settings WHERE user_id = ?')
+            .get(sessionNow.user_id) as { bot_nickname: string } | undefined;
           const nickname = String(nicknameSetting?.bot_nickname || '').trim();
           const normalizeArabic = (value: string) =>
             value.normalize('NFKC')
