@@ -693,6 +693,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
   const [sleepMode, setSleepMode] = useState(false);
   const [zarfGroupName, setZarfGroupName] = useState('');
   const [zarfGroupDescription, setZarfGroupDescription] = useState('');
+  const [botNickname, setBotNickname] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -705,6 +706,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
         setSleepMode(settings.sleepMode);
         setZarfGroupName(settings.zarfGroupName);
         setZarfGroupDescription(settings.zarfGroupDescription);
+        setBotNickname(settings.botNickname);
       })
       .catch(() => {
         if (!cancelled) setMessage('تعذر تحميل إعدادات الجلسة.');
@@ -726,10 +728,12 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
         sleepMode,
         zarfGroupName: zarfGroupName.trim(),
         zarfGroupDescription: zarfGroupDescription.trim(),
+        botNickname: botNickname.trim(),
       });
       setSleepMode(saved.sleepMode);
       setZarfGroupName(saved.zarfGroupName);
       setZarfGroupDescription(saved.zarfGroupDescription);
+      setBotNickname(saved.botNickname);
       setMessage('تم حفظ إعدادات هذه الجلسة فقط.');
       await onRefresh();
     } catch (err) {
@@ -741,11 +745,22 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
 
   return (
     <details className="mt-3 rounded-xl border border-[#111111] bg-[#f8fafc] p-3">
-      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات الزرف ووضع النوم</summary>
+      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات البوت الشخصية والزرف والنوم</summary>
       {loading ? (
         <p className="mt-3 text-xs text-[#4b5563]">جارٍ تحميل الإعدادات...</p>
       ) : (
         <form onSubmit={handleSave} className="mt-3 space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-black text-[#111111]">الاسم الشخصي الذي تنادي به البوت</label>
+            <input
+              value={botNickname}
+              onChange={(e) => setBotNickname(e.target.value)}
+              maxLength={24}
+              placeholder="مثال: رورو أو كيرو"
+              className="rh-input h-10 w-full px-3 text-sm"
+            />
+            <p className="mt-1 text-[11px] text-[#4b5563]">الاسم ده خاص بالجلسة دي فقط، ولو حد نادى البوت به وشتمه هيرد عليه برد محترم ومتنوع.</p>
+          </div>
           <div>
             <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .زرف</label>
             <input
