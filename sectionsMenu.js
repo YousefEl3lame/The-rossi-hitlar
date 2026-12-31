@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
-import { normalizeMessageContent } from "@whiskeysockets/baileys";
+import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -58,9 +58,9 @@ function formatSection(section) {
 }
 
 async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, buttonTitle, sectionTitle, rows) {
-  // Use Baileys 7 native-flow quick replies. Legacy listMessage is not
-  // supported for LID recipients (@lid); quick replies are the compatible
-  // interactive control and support up to 10 choices per message.
+  // Build a real Baileys InteractiveMessage and relay it. Passing an
+  // ad-hoc "interactive" object to sendMessage can silently lose native-flow
+  // buttons on Baileys 7, leaving users with text instead of a selectable menu.
   const buttons = rows.map((row) => ({
     name: "quick_reply",
     buttonParamsJson: JSON.stringify({
@@ -70,19 +70,38 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   }));
 
   try {
-    const sent = await sock.sendMessage(
-      jid,
-      {
-        interactive: {
-          header: { title: buttonTitle },
-          body: bodyText,
-          footer: footerText,
-          nativeFlow: { buttons },
+    const messageContent = {
+      viewOnceMessage: {
+        message: {
+          messageContextInfo: {
+            deviceListMetadata: {},
+            deviceListMetadataVersion: 2,
+          },
+          interactiveMessage: proto.Message.InteractiveMessage.create({
+            header: proto.Message.InteractiveMessage.Header.create({
+              title: buttonTitle,
+            }),
+            body: proto.Message.InteractiveMessage.Body.create({
+              text: bodyText,
+            }),
+            footer: proto.Message.InteractiveMessage.Footer.create({
+              text: footerText,
+            }),
+            nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+              buttons,
+            }),
+          }),
         },
       },
-      { quoted }
-    );
-    if (!sent?.key?.id) throw new Error("WhatsApp did not return a message key for the native-flow menu.");
+    };
+
+    const prepared = generateWAMessageFromContent(jid, messageContent, { quoted });
+    if (!prepared?.message) {
+      throw new Error("Baileys did not prepare the native-flow menu message.");
+    }
+    await sock.relayMessage(jid, prepared.message, {
+      messageId: prepared.key?.id,
+    });
     console.info("[ROSSI MENU] Native-flow quick replies sent.", {
       jid,
       sectionTitle,
