@@ -51,6 +51,26 @@ import {
 } from '../db.ts';
 import { buildWelcomeSuccessMessage } from '../messages.ts';
 import { resolveSectionSelection, sendSectionCommandsCard, sendSectionsMenu } from '../../sectionsMenu.js';
+
+// Keep the runtime JavaScript menu API explicit for TypeScript callers.
+type MenuSelection =
+  | { type: 'home' }
+  | { type: 'category_page'; pageNumber: number }
+  | { type: 'section'; sectionNumber: number }
+  | { type: 'section_page'; sectionNumber: number; pageNumber: number }
+  | { type: 'command'; commandName: string };
+
+const resolveMenuSelectionForRouting = resolveSectionSelection as unknown as (
+  msg: unknown,
+  body?: string,
+) => MenuSelection | null;
+const sendSectionsMenuWithPagination = sendSectionsMenu as unknown as (
+  sock: WASocket,
+  jid: string,
+  quoted: unknown,
+  userName?: string,
+  requestedPage?: number,
+) => Promise<void>;
 import {
   dispatchUserExternalMessage,
   notifyOwnerAboutPayment,
@@ -1462,7 +1482,7 @@ async function startWhatsappSocketInternal(
         // Native-flow quick replies may arrive as append events in Baileys.
         // Keep menu selections eligible for routing instead of dropping them here.
         const hasMenuSelection = Boolean(
-          resolveSectionSelection(msg, extractMessageText(msg.message as unknown as Record<string, unknown>).trim()),
+          resolveMenuSelectionForRouting(msg, extractMessageText(msg.message as unknown as Record<string, unknown>).trim()),
         );
         if (type !== 'notify' && !hasMenuSelection) continue;
 
@@ -1794,7 +1814,7 @@ async function startWhatsappSocketInternal(
         }
 
         // Route native WhatsApp list selections into the same command executor used by typed commands.
-        const menuSelection = resolveSectionSelection(msg, text);
+        const menuSelection = resolveMenuSelectionForRouting(msg, text);
         if (menuSelection && !claimMenuSelection(sessionId, msg.key.id)) continue;
         if (menuSelection?.type === 'home') {
           await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
@@ -1802,7 +1822,7 @@ async function startWhatsappSocketInternal(
           continue;
         }
         if (menuSelection?.type === 'category_page') {
-          await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined, menuSelection.pageNumber);
+          await sendSectionsMenuWithPagination(sock, remoteJid, msg, msg.pushName || undefined, menuSelection.pageNumber);
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
         }
