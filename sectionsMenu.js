@@ -87,6 +87,39 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
     });
   }
 
+  // Prefer Baileys' native list-message encoder first. This is rendered as
+  // WhatsApp's standard interactive list (button + selectable rows), avoiding
+  // a manually relayed native-flow payload that can be silently ignored by
+  // some linked-device clients.
+  try {
+    await sock.sendMessage(jid, {
+      text: bodyText,
+      footer: footerText,
+      title: String(buttonTitle || BOT_NAME),
+      buttonText: String(buttonTitle || "اختيار"),
+      sections: [{
+        title: String(sectionTitle || "الاختيارات"),
+        rows: listRows.map((row) => ({
+          title: row.title,
+          rowId: row.id,
+          description: row.description,
+        })),
+      }],
+    }, { quoted });
+    console.info("[ROSSI MENU] WhatsApp interactive list sent.", {
+      jid,
+      sectionTitle,
+      rowCount: listRows.length,
+    });
+    return;
+  } catch (listError) {
+    console.warn("[ROSSI MENU] Standard interactive list failed; trying native-flow.", {
+      jid,
+      sectionTitle,
+      error: listError instanceof Error ? listError.stack || listError.message : String(listError),
+    });
+  }
+
   try {
     const messageContent = {
       viewOnceMessage: {
