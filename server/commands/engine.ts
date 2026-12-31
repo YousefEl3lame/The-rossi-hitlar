@@ -501,22 +501,7 @@ function buildZarfAction(sessionId?: string | null): CommandResult["whatsappActi
          WHERE user_id = (SELECT user_id FROM whatsapp_sessions WHERE id = ?)`,
       ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
     : undefined;
-  const defaultDescription = `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
-
-𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
-
-انت هنا ليه؟
-أكيد بتسأل ليه حصل كده...
-عايز تنصب البوت؟
-ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
-
-𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
-↬ the-rossi-hitlar-production.up.railway.app
-
-𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
-↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
-
-𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
+  const defaultDescription = buildBrandRaidAction().description ?? "";
   return {
     type: "brand",
     text: String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
