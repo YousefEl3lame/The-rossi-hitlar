@@ -2205,7 +2205,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         "UPDATE session_settings SET zarf_group_name = ?, zarf_group_description = ? WHERE session_id = ?",
       ).run("مجموعة يوسف", "وصف خاص بجلسة يوسف", ownerSessionId);
 
-      createUser("usr_zarf_other", "zarf_other");
+      const otherCreatedAt = Date.now();
+      getDb().prepare(
+        `INSERT INTO users (id, username, email, display_name, password_hash, role, plan, created_at, updated_at)
+         VALUES ('usr_zarf_other', 'zarf_other', 'zarf_other@test.local', 'zarf_other', 'placeholder:hash', 'client', 'free', ?, ?)`,
+      ).run(otherCreatedAt, otherCreatedAt);
       const otherSession = createWhatsappSessionRecord({ userId: "usr_zarf_other", label: "Other zarf settings", linkMethod: "qr" });
       assert.equal(otherSession.ok, true);
       const otherSessionId = otherSession.session.id;
