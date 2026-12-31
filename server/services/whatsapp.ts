@@ -122,7 +122,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete' | 'poll'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string; options?: string[] }; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete' | 'poll'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string; options?: string[] }; mediaAttachment?: { buffer: Buffer; fileName: string; caption: string }; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -1229,7 +1229,13 @@ async function startWhatsappSocketInternal(
       }
 
       const isWelcome = update.action === 'add';
-      const caption = isWelcome
+      const welcomeSettings = db
+        .prepare('SELECT welcome_enabled, welcome_text FROM group_settings WHERE group_jid = ?')
+        .get(update.id) as { welcome_enabled: number; welcome_text: string | null } | undefined;
+      if (isWelcome && welcomeSettings && !welcomeSettings.welcome_enabled) return;
+      const caption = isWelcome && welcomeSettings?.welcome_text
+        ? welcomeSettings.welcome_text.replace(/\\{name\\}/g, mentions).replace(/\\{group\\}/g, groupName)
+        : isWelcome
         ? `╭───「 ❤️ ROSSI & HITLAR 」───╮\n\n` +
           `🎉 أهلاً وسهلاً بيك/بيكم في الجروب!\n\n` +
           `👤 العضو الجديد: ${mentions}\n` +
@@ -2845,6 +2851,17 @@ async function startWhatsappSocketInternal(
               }
               continue;
             }
+          }
+
+          if (result.allowed && result.commandName === 'مسلسل' && result.mediaAttachment) {
+            await sock.sendMessage(remoteJid, {
+              video: result.mediaAttachment.buffer,
+              mimetype: /\\.webm$/i.test(result.mediaAttachment.fileName) ? 'video/webm' : 'video/mp4',
+              fileName: result.mediaAttachment.fileName,
+              caption: result.mediaAttachment.caption,
+            }, { quoted: msg });
+            await reactToMessage(sock, remoteJid, msg.key, '✅');
+            continue;
           }
 
           if (result.reply) {
