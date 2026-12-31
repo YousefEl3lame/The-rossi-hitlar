@@ -86,7 +86,8 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             <a href="#linking" className="hover:underline">
               طرق الربط
             </a>
-            <a href="/pair" className="font-black text-[#b91c1c] hover:underline">صفحة الربط UNIT-01</a>\n            <a href="#plans" className="hover:underline">
+            <a href="/pair" className="font-black text-[#b91c1c] hover:underline">صفحة الربط UNIT-01</a>
+            <a href="#plans" className="hover:underline">
               الباقات
             </a>
             <a href="#commands" className="hover:underline">
@@ -187,7 +188,11 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                 </div>
               </div>
 
-              <div className="space-y-3.5 p-5">\n                <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">\n                  <div className="text-sm font-black text-[#111111]">ابدأ تنصيب ROSSI &amp; HITLAR من هنا</div>\n                  <p className="mt-1 text-xs font-bold leading-relaxed text-[#374151]">اكتب رقم واتساب الخاص بك أو اختر QR، وسيتم إنشاء جلسة البوت وربطها من الموقع مباشرة — بدون GitHub أو Termux.</p>\n                </div>
+              <div className="space-y-3.5 p-5">
+                <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">
+                  <div className="text-sm font-black text-[#111111]">ابدأ تنصيب ROSSI &amp; HITLAR من هنا</div>
+                  <p className="mt-1 text-xs font-bold leading-relaxed text-[#374151]">اكتب رقم واتساب الخاص بك أو اختر QR، وسيتم إنشاء جلسة البوت وربطها من الموقع مباشرة — بدون GitHub أو Termux.</p>
+                </div>
                 <div className="grid grid-cols-2 gap-2 rounded-[14px] border-[2.5px] border-[#111111] bg-[#f3f4f6] p-1">
                   <button
                     type="button"
