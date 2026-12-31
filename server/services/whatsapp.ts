@@ -1441,6 +1441,74 @@ async function startWhatsappSocketInternal(
 
         let text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
+        // Personal nickname and respectful insult response are isolated to this WhatsApp session.
+        if (!msg.key.fromMe && text && !text.startsWith('.')) {
+          const nicknameSetting = db
+            .prepare('SELECT bot_nickname FROM session_settings WHERE session_id = ?')
+            .get(sessionId) as { bot_nickname: string } | undefined;
+          const nickname = String(nicknameSetting?.bot_nickname || '').trim();
+          const normalizeArabic = (value: string) =>
+            value.normalize('NFKC')
+              .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+              .replace(/[أإآ]/g, 'ا')
+              .replace(/ى/g, 'ي')
+              .toLocaleLowerCase('ar');
+          const normalizedText = normalizeArabic(text);
+          const normalizedNickname = normalizeArabic(nickname);
+          const insultTerms = [
+            'غبي', 'حمار', 'كلب', 'وسخ', 'حقير', 'قذر', 'متخلف', 'اهبل',
+            'يلعن', 'كسم', 'شرموط', 'متناك', 'خول', 'عرص', 'زبالة',
+            'خرا', 'ابن الكلب', 'يا ابن', 'يا حيوان', 'يا غبي', 'يا حمار',
+          ];
+          const addressedByNickname =
+            normalizedNickname.length >= 2 && normalizedText.includes(normalizedNickname);
+          const containsInsult = insultTerms.some((term) => normalizedText.includes(normalizeArabic(term)));
+          if (addressedByNickname && containsInsult) {
+            const kindReplies = [
+              'ربنا يسامحك ويغفرلك ويهدي قلبك ❤️',
+              'يا صاحبي، ربنا يصلح حالك ويبعد عنك كل ضيق.',
+              'مش هزعل منك، ربنا يهديك ويكرمك.',
+              'ربنا يسامحك، خلينا نتكلم بالذوق والمحبة ❤️',
+              'ربنا يرزقك راحة البال ويبعد عنك الغضب.',
+              'أنا مسامحك، وربنا يغفر لنا جميعاً.',
+              'الكلمة الطيبة أحلى، ربنا يجعل يومك جميل.',
+              'ولا يهمك، ربنا يهدي سرك ويشرح صدرك.',
+              'ربنا يبعد عنك الزعل ويملأ قلبك بالخير.',
+              'خلينا أصحاب يا غالي، ربنا يسامحك.',
+              'ربنا يهدينا جميعاً لأحسن الكلام والأفعال.',
+              'مش هرد الإساءة بإساءة، ربنا يغفرلك.',
+              'ربنا يكرمك ويهدي بالك، مفيش داعي للشتيمة.',
+              'سامحك الله، أتمنى لك كل خير.',
+              'ربنا يجعل لسانك دايماً عامر بالكلام الطيب.',
+              'يا صديقي، الهدوء أحسن من العصبية، ربنا يسامحك.',
+              'ربنا يرزقك قلباً طيباً ولساناً جميلاً.',
+              'أنا هنا عشان أساعدك، وربنا يبعد عنك كل سوء.',
+              'ربنا يغفر لنا ولك، ونبدأ كلامنا من جديد.',
+              'متزعلش نفسك، ربنا يبدل غضبك راحة وطمأنينة.',
+              'ربنا يفتحها في وشك ويهديك لكل خير.',
+              'العفو عند المقدرة، ربنا يسامحك ويغفرلك.',
+              'يا رب يومك يبقى جميل، وربنا يبعد عنك أي ضيق.',
+              'خلينا نتعامل باحترام، وربنا يجازيك كل خير.',
+              'ربنا يهدينا ويهديك، ويجعل كلامنا كله خير.',
+              'ولا كأن حاجة حصلت، ربنا يسامحك يا محترم ❤️',
+              'ربنا يغفرلك ويطمن قلبك ويصلح لك الحال.',
+              'أنا مش زعلان، ربنا يسعدك ويهدي بالك.',
+              'الاحترام بيكبرنا كلنا، ربنا يكرمك.',
+              'ربنا يسامحك ويجعل أيامك كلها خير وبركة.',
+            ];
+            const reply = kindReplies[Math.floor(Math.random() * kindReplies.length)];
+            try {
+              await sock.sendMessage(remoteJid, { text: reply });
+            } catch (err) {
+              writeSystemLog('warn', 'whatsapp-nickname', 'Failed to send personal nickname response.', {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+            continue;
+          }
+        }
+
         // Route native WhatsApp list selections into the same command executor used by typed commands.
         const menuSelection = resolveSectionSelection(msg, text);
         if (menuSelection && !claimMenuSelection(sessionId, msg.key.id)) continue;
