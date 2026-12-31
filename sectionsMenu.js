@@ -195,7 +195,7 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "", request
       "",
       "📢 القناة الرسمية:",
       CHANNEL_URL,
-    ].join("\\n");
+    ].join("\n");
 
     const artwork = getArtworkBuffer();
     if (artwork) {
