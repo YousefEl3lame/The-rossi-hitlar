@@ -1642,6 +1642,13 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "يومي": {
+      const result = claimDaily(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
     case "فلوسي": {
       const wallet = getWallet(ecoScope);
       reply = [wallet.reply, BRAND_NAME].join("\n\n");
@@ -1649,15 +1656,32 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     case "شات": {
-      if (!argsText.trim()) {
-        chargeQuota = false;
-        resultCostType = "none";
-        reply = "💬 شات الذكاء الاصطناعي مع ذاكرة للمحادثة. اكتب .شات ثم سؤالك، أو .شات help للمساعدة.";
+      chargeQuota = false;
+      resultCostType = "none";
+      const chatArg = argsText.trim();
+      if (!chatArg) {
+        reply = buildAiChatUsageMessage(".شات");
+      } else if (/^(help|مساعدة)$/i.test(chatArg)) {
+        reply = buildAiChatHelpMessage(".شات");
+      } else if (/^(reset|تصفير)$/i.test(chatArg)) {
+        const senderKey = ctx.senderJid || ctx.senderPhone || user.id;
+        resetAiChatSession(senderKey);
+        reply = buildAiChatResetMessage();
       } else {
-        chargeQuota = false;
-        commandAllowed = false;
-        resultCostType = "none";
-        reply = "⚠️ خدمة شات الذكاء الاصطناعي غير متاحة حاليًا.";
+        try {
+          const result = await askAiChatWithMemory({
+            senderKey: ctx.senderJid || ctx.senderPhone || user.id,
+            question: chatArg,
+            nowMs,
+          });
+          reply = buildAiChatSuccessMessage(chatArg, result.answer, ".شات");
+        } catch (error) {
+          commandAllowed = false;
+          reply = buildAiChatErrorMessage(
+            error instanceof Error ? error.message : "تعذر الاتصال بخدمة الذكاء الاصطناعي.",
+            ".شات",
+          );
+        }
       }
       break;
     }
