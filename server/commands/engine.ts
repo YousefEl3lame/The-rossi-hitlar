@@ -464,8 +464,37 @@ function suggestClosestCommand(token: string): { name: string; similarity: numbe
   return best && best.similarity >= 48 ? best : null;
 }
 
-function buildBrandRaidAction(customText?: string, sessionId?: string | null): CommandResult["whatsappAction"] {
+function buildBrandRaidAction(customText?: string): CommandResult["whatsappAction"] {
   const cleanCustom = String(customText || "").trim();
+  return {
+    type: "brand",
+    text: cleanCustom ? cleanCustom.slice(0, 25) : "𓆩 rossi&hitar 𓆪",
+    description: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+انت هنا ليه؟
+أكيد بتسأل ليه حصل كده...
+عايز تنصب البوت؟
+ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
+
+𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
+↬ the-rossi-hitlar-production.up.railway.app
+
+𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
+↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+    firstMessage: "𓆩 rossi&hitar 𓆪",
+    secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+  };
+}
+
+function buildZarfAction(sessionId?: string | null): CommandResult["whatsappAction"] {
   const settings = sessionId
     ? (getDb().prepare(
         "SELECT zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?",
@@ -489,9 +518,7 @@ function buildBrandRaidAction(customText?: string, sessionId?: string | null): C
 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
   return {
     type: "brand",
-    text: cleanCustom
-      ? cleanCustom.slice(0, 25)
-      : String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
+    text: String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
     description: String(settings?.zarf_group_description || "").trim() || defaultDescription,
     firstMessage: "𓆩 rossi&hitar 𓆪",
     secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
@@ -746,6 +773,23 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       reply = "🧊 تم استلام أمر التجميد. دي رسالة تجريبية فقط، من غير تعطيل أو تجميد لأي خدمة.";
       break;
     }
+    case "زرف": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .زرف يعمل داخل مجموعات واتساب فقط.";
+      } else if (!ctx.isGroupAdmin && !hasOwnerPrivilege) {
+        commandAllowed = false;
+        reply = "⛔ الأمر .زرف مخصص لمشرفي المجموعة.";
+      } else if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتنفيذ أمر .زرف.";
+      } else {
+        whatsappAction = buildZarfAction(ctx.sessionId);
+        reply = "🌱 جاري تنفيذ إعدادات الزرف المحفوظة لهذه الجلسة...";
+      }
+      break;
+    }
     case "ارزع": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
@@ -758,7 +802,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false;
         reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتنفيذ أمر .ارزع.";
       } else {
-        whatsappAction = buildBrandRaidAction(argsText, ctx.sessionId);
+        whatsappAction = buildBrandRaidAction(argsText);
         reply = "🌱 جاري تنفيذ مهمة أمر .ارزع: تحديث الاسم والوصف وإرسال الرسالتين...";
       }
       break;
