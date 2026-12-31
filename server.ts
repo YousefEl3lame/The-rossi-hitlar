@@ -6,9 +6,8 @@ import { createServer as createViteServer } from "vite";
 import { syncCommandsToDatabase } from "./server/commands/catalog.ts";
 import { executeBotCommand } from "./server/commands/engine.ts";
 import { getEnvConfig } from "./server/config.ts";
-import { checkpointDatabase, getDb, initDatabase, writeSystemLog } from "./server/db.ts";
+import { checkpointDatabase, initDatabase, writeSystemLog } from "./server/db.ts";
 import { createApiRouter } from "./server/routes/api.ts";
-import { registerAuthRoutes } from "./server/authRoutes.ts";
 import { settleExpiredAuctions } from "./server/services/groupElite.ts";
 import { expireStaleSubscriptions } from "./server/services/subscription.ts";
 import {
@@ -17,7 +16,6 @@ import {
   stopTelegramBot,
 } from "./server/services/telegram.ts";
 import {
-  getWhatsappSocket,
   initWhatsappBridge,
   registerCommandExecutor,
   restoreSavedWhatsappSessions,
@@ -60,7 +58,6 @@ async function bootstrap() {
 
   app.use(express.json({ limit: "2mb" }));
   app.use("/api", createApiRouter());
-  registerAuthRoutes(app, getDb(), () => getWhatsappSocket());
 
   const distDir = path.resolve(process.cwd(), "dist");
   const pairingPage = cfg.isProduction
