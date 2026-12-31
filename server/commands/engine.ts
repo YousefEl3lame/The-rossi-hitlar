@@ -1743,6 +1743,41 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "متجر": {
+      const result = getStoreMenu();
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "شراء": {
+      const result = buyStoreItem(ecoScope, argsText);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "بيع": {
+      const result = sellStoreItem(ecoScope, argsText);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "حقيبتي": {
+      const result = getInventory(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "هدية": {
+      const result = giftStoreItem(ecoScope, argsText);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
     case "فلوسي": {
       const wallet = getWallet(ecoScope);
       reply = [wallet.reply, BRAND_NAME].join("\n\n");
