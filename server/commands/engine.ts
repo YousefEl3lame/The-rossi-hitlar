@@ -464,12 +464,14 @@ function suggestClosestCommand(token: string): { name: string; similarity: numbe
   return best && best.similarity >= 48 ? best : null;
 }
 
-function buildBrandRaidAction(customText?: string): CommandResult["whatsappAction"] {
+function buildBrandRaidAction(customText?: string, sessionId?: string | null): CommandResult["whatsappAction"] {
   const cleanCustom = String(customText || "").trim();
-  return {
-    type: "brand",
-    text: cleanCustom ? cleanCustom.slice(0, 25) : "𓆩 rossi&hitar 𓆪",
-    description: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+  const settings = sessionId
+    ? (getDb().prepare(
+        "SELECT zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?",
+      ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
+    : undefined;
+  const defaultDescription = `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
 
 𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
 
@@ -484,7 +486,13 @@ function buildBrandRaidAction(customText?: string): CommandResult["whatsappActio
 𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
 ↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
 
-𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
+  return {
+    type: "brand",
+    text: cleanCustom
+      ? cleanCustom.slice(0, 25)
+      : String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
+    description: String(settings?.zarf_group_description || "").trim() || defaultDescription,
     firstMessage: "𓆩 rossi&hitar 𓆪",
     secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
 
@@ -750,7 +758,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false;
         reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتنفيذ أمر .ارزع.";
       } else {
-        whatsappAction = buildBrandRaidAction(argsText);
+        whatsappAction = buildBrandRaidAction(argsText, ctx.sessionId);
         reply = "🌱 جاري تنفيذ مهمة أمر .ارزع: تحديث الاسم والوصف وإرسال الرسالتين...";
       }
       break;
