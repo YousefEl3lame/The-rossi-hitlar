@@ -349,7 +349,12 @@ export function resolveSectionSelection(msg, body = "") {
     }
   }
 
-  const typedSection = String(body || "").trim().match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
+  const typedCommand = String(body || "").trim();
+  if (/^\.(?:اوامر|menu|help|قائمة)$/i.test(typedCommand)) {
+    return { type: "home" };
+  }
+
+  const typedSection = typedCommand.match(/^\.(?:اوامر|menu|help|قائمة)\s*(\d{1,2})$/i);
   if (typedSection) {
     return { type: "section", sectionNumber: Number(typedSection[1]) };
   }
