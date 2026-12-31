@@ -8,6 +8,7 @@ import type {
   PublicOverview,
   QuotaSnapshot,
   SessionLinkPayload,
+  SessionSettings,
   SessionStatus,
   TelegramStatus,
   WhatsappSession,
@@ -128,6 +129,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSessionLinkState: (id: string) => request<SessionLinkPayload>(`/api/sessions/${id}/qr`),
+  getSessionSettings: (id: string) => request<SessionSettings>(`/api/sessions/${id}/settings`),
+  updateSessionSettings: (id: string, payload: Partial<SessionSettings>) =>
+    request<SessionSettings>(`/api/sessions/${id}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   reconnectSession: (id: string, payload?: { linkMethod?: LinkMethod; pairingPhone?: string }) =>
     request<{ session: WhatsappSession }>(`/api/sessions/${id}/reconnect`, {
       method: 'POST',
