@@ -1449,7 +1449,7 @@ async function startWhatsappSocketInternal(
           const nickname = String(nicknameSetting?.bot_nickname || '').trim();
           const normalizeArabic = (value: string) =>
             value.normalize('NFKC')
-              .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+              .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
               .replace(/[أإآ]/g, 'ا')
               .replace(/ى/g, 'ي')
               .toLocaleLowerCase('ar');
