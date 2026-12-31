@@ -175,54 +175,69 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   }
 }
 
-export async function sendSectionsMenu(sock, jid, quoted, userName = "") {
+export async function sendSectionsMenu(sock, jid, quoted, userName = "", requestedPage = 1) {
   const liveSections = getLiveSections();
   const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
   const displayName = String(userName || "").trim() || "صديقي";
+  const SECTIONS_PER_PAGE = 8;
+  const totalPages = Math.max(1, Math.ceil(liveSections.length / SECTIONS_PER_PAGE));
+  const pageNumber = Math.min(totalPages, Math.max(1, Number(requestedPage) || 1));
+  const start = (pageNumber - 1) * SECTIONS_PER_PAGE;
+  const pageSections = liveSections.slice(start, start + SECTIONS_PER_PAGE);
 
-  const introText = [
-    `👋 أهلاً ${displayName}`,
-    `👑 *قائمة أوامر ${BOT_NAME}*`,
-    `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
-    "",
-    "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
-    "",
-    "📢 القناة الرسمية:",
-    CHANNEL_URL,
-  ].join("\n");
+  if (pageNumber === 1) {
+    const introText = [
+      `👋 أهلاً ${displayName}`,
+      `👑 *قائمة أوامر ${BOT_NAME}*`,
+      `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
+      "",
+      "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
+      "",
+      "📢 القناة الرسمية:",
+      CHANNEL_URL,
+    ].join("\\n");
 
-  const artwork = getArtworkBuffer();
-  if (artwork) {
-    await sock.sendMessage(jid, { image: artwork, caption: introText }, { quoted });
-  } else {
-    await sock.sendMessage(jid, { text: introText }, { quoted });
+    const artwork = getArtworkBuffer();
+    if (artwork) {
+      await sock.sendMessage(jid, { image: artwork, caption: introText }, { quoted });
+    } else {
+      await sock.sendMessage(jid, { text: introText }, { quoted });
+    }
   }
 
-  const pages = [];
-  for (let offset = 0; offset < liveSections.length; offset += MAX_ROWS_PER_LIST) {
-    pages.push(liveSections.slice(offset, offset + MAX_ROWS_PER_LIST));
+  const rows = pageSections.map((section) => ({
+    header: `قسم ${section.number}`,
+    title: section.title.slice(0, 24),
+    description: `${section.commands.length} أمر`,
+    id: section.rowId,
+  }));
+
+  if (pageNumber > 1) {
+    rows.push({
+      title: "⬅️ السابق",
+      description: "عرض الأقسام السابقة",
+      id: `.catpage_${pageNumber - 1}`,
+    });
+  }
+  if (pageNumber < totalPages) {
+    rows.push({
+      title: "التالي ➡️",
+      description: "عرض المزيد من الأقسام",
+      id: `.catpage_${pageNumber + 1}`,
+    });
   }
 
-  for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
-    const rows = pages[pageIndex].map((section) => ({
-      header: `قسم ${section.number}`,
-      title: section.title.slice(0, 24),
-      description: `${section.commands.length} أمر`,
-      id: section.rowId,
-    }));
-
-    await sendNativeFlowList(
-      sock,
-      jid,
-      quoted,
-      `👑 أقسام ${BOT_NAME} — القائمة ${pageIndex + 1} من ${pages.length}`,
-      BOT_NAME,
-      "اختيار القسم",
-      "الأقسام المتاحة",
-      rows,
-      pageIndex === 0
-    );
-  }
+  await sendNativeFlowList(
+    sock,
+    jid,
+    quoted,
+    `👑 أقسام ${BOT_NAME} — الصفحة ${pageNumber} من ${totalPages}`,
+    BOT_NAME,
+    "اختيار القسم",
+    "الأقسام المتاحة",
+    rows,
+    true
+  );
 }
 
 export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber, requestedPage = 1) {
@@ -376,6 +391,11 @@ export function resolveSectionSelection(msg, body = "") {
 
   if (selected === ".sections_list" || selected === ".اوامر") {
     return { type: "home" };
+  }
+
+  const categoryPageMatch = selected.match(/^\.catpage_(\d+)$/);
+  if (categoryPageMatch) {
+    return { type: "category_page", pageNumber: Number(categoryPageMatch[1]) };
   }
 
   const sectionMatch = selected.match(/^\.sec_(\d+)$/);
