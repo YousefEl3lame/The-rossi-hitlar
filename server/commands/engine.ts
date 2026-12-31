@@ -1688,6 +1688,26 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "نكتة": {
+      const jokes = [
+        "واحد راح للدكتور قاله: كل ما أشرب شاي عيني بتوجعني… قاله شيل المعلقة من الكوباية 😂",
+        "مدرس رياضيات خلّف ولدين، سمّى واحد س والثاني ص عشان يكمّلوا المسألة 😄",
+        "واحد اشترى سرير دورين… نام في الدور الأول وحلم إنه في الدور التاني 😂",
+      ];
+      reply = jokes[Math.floor(Math.random() * jokes.length)];
+      break;
+    }
+
+    case "حكمة": {
+      const wisdom = [
+        "النجاح مش إنك متغلطش، النجاح إنك تتعلم من كل غلطة وتكمل.",
+        "خطوة صغيرة كل يوم أحسن من انتظار البداية المثالية.",
+        "الهدوء وقت الضغط قوة، والتفكير قبل القرار مكسب.",
+      ];
+      reply = wisdom[Math.floor(Math.random() * wisdom.length)];
+      break;
+    }
+
     case "يومي": {
       const result = claimDaily(ecoScope);
       commandAllowed = result.ok;
