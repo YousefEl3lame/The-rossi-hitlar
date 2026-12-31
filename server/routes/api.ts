@@ -1110,12 +1110,13 @@ export function createApiRouter(): express.Router {
     }
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
     const settings = db
-      .prepare('SELECT sleep_mode, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
-      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string } | undefined;
+      .prepare('SELECT sleep_mode, zarf_group_name, zarf_group_description, bot_nickname FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
     res.json({
       sleepMode: Boolean(settings?.sleep_mode),
       zarfGroupName: settings?.zarf_group_name ?? '',
       zarfGroupDescription: settings?.zarf_group_description ?? '',
+      botNickname: settings?.bot_nickname ?? '',
     });
   });
 
@@ -1123,6 +1124,7 @@ export function createApiRouter(): express.Router {
     sleepMode: z.boolean().optional(),
     zarfGroupName: z.string().trim().max(25).optional(),
     zarfGroupDescription: z.string().trim().max(512).optional(),
+    botNickname: z.string().trim().max(24).optional(),
   }).strict().refine((value) => Object.keys(value).length > 0);
 
   router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
@@ -1155,6 +1157,10 @@ export function createApiRouter(): express.Router {
       updates.push('zarf_group_description = ?');
       values.push(parsed.data.zarfGroupDescription);
     }
+    if (parsed.data.botNickname !== undefined) {
+      updates.push('bot_nickname = ?');
+      values.push(parsed.data.botNickname);
+    }
     updates.push('updated_at = ?');
     values.push(Date.now(), session.id);
     db.prepare(`UPDATE session_settings SET ${updates.join(', ')} WHERE session_id = ?`).run(...values);
@@ -1170,12 +1176,13 @@ export function createApiRouter(): express.Router {
     });
 
     const saved = db
-      .prepare('SELECT sleep_mode, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
-      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string };
+      .prepare('SELECT sleep_mode, zarf_group_name, zarf_group_description, bot_nickname FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
     res.json({
       sleepMode: Boolean(saved.sleep_mode),
       zarfGroupName: saved.zarf_group_name,
       zarfGroupDescription: saved.zarf_group_description,
+      botNickname: saved.bot_nickname,
     });
   });
 
