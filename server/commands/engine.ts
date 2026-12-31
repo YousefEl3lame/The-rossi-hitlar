@@ -700,6 +700,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let profilePhotoTargetJid: string | undefined;
   let whatsappAction: CommandResult["whatsappAction"];
   let chargeQuota = true;
+  let resultCostType = costType;
   let commandAllowed = true;
   const settings = getEffectiveSettings();
   const ecoScope = resolveEconomyScope({
@@ -1587,6 +1588,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     case "سبوتيفاي": {
       if (!argsText.trim()) {
         chargeQuota = false;
+        resultCostType = "none";
         commandAllowed = false;
         reply = "🎵 اكتب اسم الأغنية أو رابط Spotify بعد الأمر.";
       } else {
@@ -1598,6 +1600,34 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           reply = "⚠️ تعذر البحث في Spotify: " + (error instanceof Error ? error.message : "خطأ غير معروف");
         }
       }
+      break;
+    }
+
+    case "فلوسي": {
+      const wallet = getWallet(ecoScope);
+      reply = wallet.reply + "\\n\\n" + BRAND_NAME;
+      break;
+    }
+
+    case "شات": {
+      if (!argsText.trim()) {
+        chargeQuota = false;
+        resultCostType = "none";
+        reply = "💬 شات الذكاء الاصطناعي مع ذاكرة للمحادثة. اكتب .شات ثم سؤالك، أو .شات help للمساعدة.";
+      } else {
+        chargeQuota = false;
+        commandAllowed = false;
+        resultCostType = "none";
+        reply = "⚠️ خدمة شات الذكاء الاصطناعي غير متاحة حاليًا.";
+      }
+      break;
+    }
+
+    case "صورة": {
+      chargeQuota = false;
+      resultCostType = "none";
+      commandAllowed = false;
+      reply = "⚠️ ميزة الصور غير مفعّلة بالكامل حاليًا.";
       break;
     }
 
@@ -1778,8 +1808,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
   }
 
-  if (chargeQuota && commandAllowed && costType !== "none") {
-    commitQuotaConsumption(user.id, costType, nowMs);
+  if (chargeQuota && commandAllowed && resultCostType !== "none") {
+    commitQuotaConsumption(user.id, resultCostType, nowMs);
   }
 
   if (commandAllowed) {
@@ -1802,7 +1832,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     handled: true,
     allowed: commandAllowed,
     commandName: resolvedName,
-    costType,
+    costType: resultCostType,
     reply,
     mentionedJids: replyMentions,
     kickTargetJid,
