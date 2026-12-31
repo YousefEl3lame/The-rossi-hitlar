@@ -1743,6 +1743,13 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "مستواي": {
+      const result = getLevelCard(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
     case "متجر": {
       const result = getStoreMenu();
       commandAllowed = result.ok;
