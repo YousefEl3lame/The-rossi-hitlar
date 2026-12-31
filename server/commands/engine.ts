@@ -1590,9 +1590,13 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false;
         reply = "🎵 اكتب اسم الأغنية أو رابط Spotify بعد الأمر.";
       } else {
-        chargeQuota = false;
-        commandAllowed = false;
-        reply = "⚠️ البحث عن الأغاني غير متاح حاليًا من هذا الأمر.";
+        try {
+          const result = await searchSpotifyApi(argsText);
+          reply = buildSpotifyTextFallback(result.main, result.tracks, ".سبورتيفاي");
+        } catch (error) {
+          commandAllowed = false;
+          reply = "⚠️ تعذر البحث في Spotify: " + (error instanceof Error ? error.message : "خطأ غير معروف");
+        }
       }
       break;
     }
