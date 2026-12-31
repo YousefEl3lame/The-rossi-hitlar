@@ -494,6 +494,27 @@ function buildBrandRaidAction(customText?: string): CommandResult["whatsappActio
   };
 }
 
+function buildZarfAction(sessionId?: string | null): CommandResult["whatsappAction"] {
+  const settings = sessionId
+    ? (getDb().prepare(
+        `SELECT zarf_group_name, zarf_group_description FROM bot_user_settings
+         WHERE user_id = (SELECT user_id FROM whatsapp_sessions WHERE id = ?)`,
+      ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
+    : undefined;
+  const defaultDescription = buildBrandRaidAction().description ?? "";
+  return {
+    type: "brand",
+    text: String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
+    description: String(settings?.zarf_group_description || "").trim() || defaultDescription,
+    firstMessage: "𓆩 rossi&hitar 𓆪",
+    secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`,
+  };
+}
+
 export async function executeBotCommand(ctx: CommandContext): Promise<CommandResult> {
   syncCommandsToDatabase();
   const nowMs = ctx.nowMs ?? Date.now();
@@ -736,6 +757,23 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
     case "تجميد": {
       reply = "🧊 تم استلام أمر التجميد. دي رسالة تجريبية فقط، من غير تعطيل أو تجميد لأي خدمة.";
+      break;
+    }
+    case "زرف": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .زرف يعمل داخل مجموعات واتساب فقط.";
+      } else if (!ctx.isGroupAdmin && !hasOwnerPrivilege) {
+        commandAllowed = false;
+        reply = "⛔ الأمر .زرف مخصص لمشرفي المجموعة.";
+      } else if (!ctx.isBotGroupAdmin) {
+        commandAllowed = false;
+        reply = "❌ لازم يكون البوت مشرفاً في المجموعة لتنفيذ أمر .زرف.";
+      } else {
+        whatsappAction = buildZarfAction(ctx.sessionId);
+        reply = "🌱 جاري تنفيذ إعدادات الزرف المحفوظة لهذه الجلسة...";
+      }
       break;
     }
     case "ارزع": {

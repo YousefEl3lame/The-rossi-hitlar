@@ -1,3 +1,5 @@
+import heroImage from '../assets/images/hero_obsidian_monolith_1797488418837.jpg';
+import crestImage from '../assets/images/emblem_sovereign_crest_1797488415665.jpg';
 import type {
   AuthUser,
   ClientDashboardData,
@@ -8,13 +10,14 @@ import type {
   PublicOverview,
   QuotaSnapshot,
   SessionLinkPayload,
+  SessionSettings,
   SessionStatus,
   TelegramStatus,
   WhatsappSession,
 } from '../types';
 
-export const ASSET_HERO_URL = '/src/assets/images/hero_obsidian_monolith_1797488418837.jpg';
-export const ASSET_CREST_URL = '/src/assets/images/emblem_sovereign_crest_1797488415665.jpg';
+export const ASSET_HERO_URL = heroImage;
+export const ASSET_CREST_URL = crestImage;
 export const ASSET_VIP_BANNER_URL = '/src/assets/images/banner_vip_card_1797488415946.jpg';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -128,6 +131,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSessionLinkState: (id: string) => request<SessionLinkPayload>(`/api/sessions/${id}/qr`),
+  getSessionSettings: (id: string) => request<SessionSettings>(`/api/sessions/${id}/settings`),
+  updateSessionSettings: (id: string, payload: Partial<SessionSettings>) =>
+    request<SessionSettings>(`/api/sessions/${id}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   reconnectSession: (id: string, payload?: { linkMethod?: LinkMethod; pairingPhone?: string }) =>
     request<{ session: WhatsappSession }>(`/api/sessions/${id}/reconnect`, {
       method: 'POST',

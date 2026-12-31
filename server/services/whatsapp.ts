@@ -1151,6 +1151,10 @@ async function startWhatsappSocketInternal(
     });
 
     sock.ev.on('call', async (calls) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       const cfgRow = db
         .prepare('SELECT anti_call FROM session_settings WHERE session_id = ?')
         .get(sessionId) as { anti_call: number } | undefined;
@@ -1168,6 +1172,10 @@ async function startWhatsappSocketInternal(
 
     // Arabic welcome and goodbye cards for WhatsApp group members.
     sock.ev.on('group-participants.update', async (update) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       if (sockets.get(sessionId) !== sock || !['add', 'remove'].includes(update.action)) return;
 
       const botJid = sock.user?.id ? jidNormalizedUser(sock.user.id) : '';
@@ -1374,11 +1382,19 @@ async function startWhatsappSocketInternal(
     // Baileys can report revocations through messages.update or messages.upsert,
     // depending on the WhatsApp event path. Listen to both and deduplicate.
     sock.ev.on('messages.update', async (updates) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       for (const item of updates) {
         await handleRevocation(item.update?.message?.protocolMessage, item.key.remoteJid ?? undefined);
       }
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       for (const message of messages) {
         await handleRevocation(message.message?.protocolMessage, message.key?.remoteJid ?? undefined);
       }
@@ -1389,6 +1405,10 @@ async function startWhatsappSocketInternal(
         if (!msg.message) continue;
         const remoteJid = msg.key.remoteJid;
         if (!remoteJid) continue;
+        const sleepConfig = db
+          .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+          .get(sessionId) as { sleep_mode: number } | undefined;
+        if (sleepConfig?.sleep_mode) continue;
         // Never retain or process view-once media; respect the sender's chosen message mode.
         if (hasViewOncePayload(msg.message)) continue;
 
@@ -1420,6 +1440,74 @@ async function startWhatsappSocketInternal(
         if (!sessionNow || sessionNow.status !== 'connected') continue;
 
         let text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
+
+        // Personal nickname and respectful insult response are isolated to this WhatsApp session.
+        if (!msg.key.fromMe && text && !text.startsWith('.')) {
+          const nicknameSetting = db
+            .prepare('SELECT bot_nickname FROM bot_user_settings WHERE user_id = ?')
+            .get(sessionNow.user_id) as { bot_nickname: string } | undefined;
+          const nickname = String(nicknameSetting?.bot_nickname || '').trim();
+          const normalizeArabic = (value: string) =>
+            value.normalize('NFKC')
+              .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+              .replace(/[أإآ]/g, 'ا')
+              .replace(/ى/g, 'ي')
+              .toLocaleLowerCase('ar');
+          const normalizedText = normalizeArabic(text);
+          const normalizedNickname = normalizeArabic(nickname);
+          const insultTerms = [
+            'غبي', 'حمار', 'كلب', 'وسخ', 'حقير', 'قذر', 'متخلف', 'اهبل',
+            'يلعن', 'كسم', 'شرموط', 'متناك', 'خول', 'عرص', 'زبالة',
+            'خرا', 'ابن الكلب', 'يا ابن', 'يا حيوان', 'يا غبي', 'يا حمار',
+          ];
+          const addressedByNickname =
+            normalizedNickname.length >= 2 && normalizedText.includes(normalizedNickname);
+          const containsInsult = insultTerms.some((term) => normalizedText.includes(normalizeArabic(term)));
+          if (addressedByNickname && containsInsult) {
+            const kindReplies = [
+              'ربنا يسامحك ويغفرلك ويهدي قلبك ❤️',
+              'يا صاحبي، ربنا يصلح حالك ويبعد عنك كل ضيق.',
+              'مش هزعل منك، ربنا يهديك ويكرمك.',
+              'ربنا يسامحك، خلينا نتكلم بالذوق والمحبة ❤️',
+              'ربنا يرزقك راحة البال ويبعد عنك الغضب.',
+              'أنا مسامحك، وربنا يغفر لنا جميعاً.',
+              'الكلمة الطيبة أحلى، ربنا يجعل يومك جميل.',
+              'ولا يهمك، ربنا يهدي سرك ويشرح صدرك.',
+              'ربنا يبعد عنك الزعل ويملأ قلبك بالخير.',
+              'خلينا أصحاب يا غالي، ربنا يسامحك.',
+              'ربنا يهدينا جميعاً لأحسن الكلام والأفعال.',
+              'مش هرد الإساءة بإساءة، ربنا يغفرلك.',
+              'ربنا يكرمك ويهدي بالك، مفيش داعي للشتيمة.',
+              'سامحك الله، أتمنى لك كل خير.',
+              'ربنا يجعل لسانك دايماً عامر بالكلام الطيب.',
+              'يا صديقي، الهدوء أحسن من العصبية، ربنا يسامحك.',
+              'ربنا يرزقك قلباً طيباً ولساناً جميلاً.',
+              'أنا هنا عشان أساعدك، وربنا يبعد عنك كل سوء.',
+              'ربنا يغفر لنا ولك، ونبدأ كلامنا من جديد.',
+              'متزعلش نفسك، ربنا يبدل غضبك راحة وطمأنينة.',
+              'ربنا يفتحها في وشك ويهديك لكل خير.',
+              'العفو عند المقدرة، ربنا يسامحك ويغفرلك.',
+              'يا رب يومك يبقى جميل، وربنا يبعد عنك أي ضيق.',
+              'خلينا نتعامل باحترام، وربنا يجازيك كل خير.',
+              'ربنا يهدينا ويهديك، ويجعل كلامنا كله خير.',
+              'ولا كأن حاجة حصلت، ربنا يسامحك يا محترم ❤️',
+              'ربنا يغفرلك ويطمن قلبك ويصلح لك الحال.',
+              'أنا مش زعلان، ربنا يسعدك ويهدي بالك.',
+              'الاحترام بيكبرنا كلنا، ربنا يكرمك.',
+              'ربنا يسامحك ويجعل أيامك كلها خير وبركة.',
+            ];
+            const reply = kindReplies[Math.floor(Math.random() * kindReplies.length)];
+            try {
+              await sock.sendMessage(remoteJid, { text: reply });
+            } catch (err) {
+              writeSystemLog('warn', 'whatsapp-nickname', 'Failed to send personal nickname response.', {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+            continue;
+          }
+        }
 
         // Route native WhatsApp list selections into the same command executor used by typed commands.
         const menuSelection = resolveSectionSelection(msg, text);
@@ -2886,6 +2974,7 @@ export function registerOtpTransportOverride(fn: ((phone: string, text: string) 
 export async function sendOtpViaActiveWhatsapp(
   targetPhone: string,
   otpCode: string,
+  preferredSessionId?: string,
 ): Promise<{ sent: boolean; viaPhone?: string; channel?: 'whatsapp' | 'telegram' | 'both'; reason?: string }> {
   const normTarget = normalizePhone(targetPhone);
   if (!normTarget || normTarget.length < 10 || normTarget.length > 15) {
@@ -2927,10 +3016,10 @@ export async function sendOtpViaActiveWhatsapp(
       `SELECT ws.id, ws.connected_phone, u.role
        FROM whatsapp_sessions ws
        JOIN users u ON u.id = ws.user_id
-       WHERE ws.status = 'connected'
+       WHERE ws.status = 'connected' AND (? IS NULL OR ws.id = ?)
        ORDER BY CASE WHEN u.role IN ('owner', 'admin') THEN 0 ELSE 1 END, ws.connected_at DESC`,
     )
-    .all() as Array<{ id: string; connected_phone: string | null; role: string }>;
+    .all(preferredSessionId ?? null, preferredSessionId ?? null) as Array<{ id: string; connected_phone: string | null; role: string }>;
 
   let waSent = false;
   let viaPhone: string | undefined;
@@ -2977,7 +3066,7 @@ export async function sendOtpViaActiveWhatsapp(
     }
   }
 
-  if (!waSent) {
+  if (!waSent && !preferredSessionId) {
     for (const [sessionId, sock] of sockets.entries()) {
       if (!sock.user?.id) continue;
       try {
@@ -2991,8 +3080,10 @@ export async function sendOtpViaActiveWhatsapp(
     }
   }
 
-  // Mirror to matching verified Telegram user (or platform Telegram owner if owner phone matches)
+  // During install-first registration, the OTP must be sent by this user's own linked WhatsApp session.
+  // Keep Telegram mirroring only for legacy callers that do not specify a session.
   let tgSent = false;
+  if (!preferredSessionId) {
   const tgMatch = db
     .prepare(`SELECT telegram_id FROM users WHERE phone = ? AND telegram_id IS NOT NULL LIMIT 1`)
     .get(normTarget) as { telegram_id: string } | undefined;
@@ -3017,6 +3108,7 @@ export async function sendOtpViaActiveWhatsapp(
       telegramTargetId,
       `🔐 كود التحقق الخاص بك في منصة ${BRAND_NAME}:\n\n${otpCode}\n\n⏳ صالح لمدة 5 دقائق فقط.`,
     );
+  }
   }
 
   if (waSent || tgSent) {

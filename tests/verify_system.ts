@@ -7,7 +7,7 @@ import express from "express";
 import { getAllCommandDefinitions, resolveCommandDefinition, syncCommandsToDatabase } from "../server/commands/catalog.ts";
 import { executeBotCommand } from "../server/commands/engine.ts";
 import { evaluateSafeMath } from "../server/commands/math.ts";
-import { hashPassword } from "../server/crypto.ts";
+import { generateOpaqueToken, hashPassword, sha256 } from "../server/crypto.ts";
 import { closeDatabase, getDb, initDatabase } from "../server/db.ts";
 import { createApiRouter } from "../server/routes/api.ts";
 import { clearRateLimitBucketsForTest } from "../server/services/rateLimit.ts";
@@ -851,7 +851,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "21. WhatsApp OTP registration flow enforces CSRF, cooldown, wrong-code throttling, scrypt password & phone login",
+    "21. Install-first WhatsApp OTP flow requires a connected owned session, enforces cooldown, wrong-code throttling, scrypt password & phone login",
     async () => {
       const { registerOtpTransportOverride } = await import("../server/services/whatsapp.ts");
       const app = express();
@@ -869,10 +869,40 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       };
 
       try {
+        const createInstallAccount = (userId: string, username: string, phone: string) => {
+          const createdAt = Date.now();
+          db.prepare(
+            `INSERT INTO users (id, username, email, display_name, password_hash, role, phone, plan, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'placeholder:hash', 'client', NULL, 'free', ?, ?)`,
+          ).run(userId, username, `${username}@web.local`, username, createdAt, createdAt);
+          const created = createWhatsappSessionRecord({ userId, label: `${username} install`, linkMethod: "qr" });
+          assert.equal(created.ok, true);
+          const connected = handleConnectionSuccess({
+            sessionId: created.session.id,
+            rawJidOrPhone: `${phone}@s.whatsapp.net`,
+          });
+          assert.equal(connected.ok, true);
+          const token = generateOpaqueToken(32);
+          db.prepare(
+            `INSERT INTO auth_sessions (id, user_id, token_hash, user_agent, ip_address, expires_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ).run(`auth_${userId}`, userId, sha256(token), "system-test", "127.0.0.1", createdAt + 14 * 24 * 60 * 60 * 1000, createdAt);
+          return { ...headers, Cookie: `rh_session=${token}` };
+        };
+
+        const installHeaders = createInstallAccount("usr_otp_flow_test", "wa_otp_flow_test", "201555667788");
         registerOtpTransportOverride(null);
-        const noSocketRes = await fetch(`${base}/api/auth/register/send-otp`, {
+
+        const noAuthRes = await fetch(`${base}/api/auth/register/send-otp`, {
           method: "POST",
           headers,
+          body: JSON.stringify({ phone: "01555667788" }),
+        });
+        assert.equal(noAuthRes.status, 401);
+
+        const noSocketRes = await fetch(`${base}/api/auth/register/send-otp`, {
+          method: "POST",
+          headers: installHeaders,
           body: JSON.stringify({ phone: "01555667788" }),
         });
         assert.equal(noSocketRes.status, 503);
@@ -887,7 +917,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
         const sendRes = await fetch(`${base}/api/auth/register/send-otp`, {
           method: "POST",
-          headers,
+          headers: installHeaders,
           body: JSON.stringify({ phone: "01555667788" }),
         });
         assert.equal(sendRes.status, 200);
@@ -896,14 +926,14 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
         const resendRes = await fetch(`${base}/api/auth/register/send-otp`, {
           method: "POST",
-          headers,
+          headers: installHeaders,
           body: JSON.stringify({ phone: "201555667788" }),
         });
         assert.equal(resendRes.status, 429);
 
         const badVerify = await fetch(`${base}/api/auth/register/verify`, {
           method: "POST",
-          headers,
+          headers: installHeaders,
           body: JSON.stringify({
             phone: "01555667788",
             code: capturedOtp === "000000" ? "111111" : "000000",
@@ -914,7 +944,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
         const okVerify = await fetch(`${base}/api/auth/register/verify`, {
           method: "POST",
-          headers,
+          headers: installHeaders,
           body: JSON.stringify({
             phone: "01555667788",
             code: capturedOtp,
@@ -953,17 +983,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         assert.equal(badLogin.status, 401);
 
         const qpUserId = "usr_qp_claim_test";
-        const now = Date.now();
-        getDb()
-          .prepare(
-            `INSERT INTO users (id, username, email, display_name, password_hash, role, phone, plan, created_at, updated_at)
-             VALUES (?, 'wa_claimtest', 'wa_claimtest@web.local', '+201299887766', 'placeholder:hash', 'client', '201299887766', 'free', ?, ?)`,
-          )
-          .run(qpUserId, now, now);
+        const claimHeaders = createInstallAccount(qpUserId, "wa_claimtest", "201299887766");
 
         const claimSend = await fetch(`${base}/api/auth/register/send-otp`, {
           method: "POST",
-          headers,
+          headers: claimHeaders,
           body: JSON.stringify({ phone: "01299887766" }),
         });
         assert.equal(claimSend.status, 200);
@@ -971,7 +995,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
 
         const claimVerify = await fetch(`${base}/api/auth/register/verify`, {
           method: "POST",
-          headers,
+          headers: claimHeaders,
           body: JSON.stringify({
             phone: "01299887766",
             code: capturedOtp,
@@ -2172,6 +2196,64 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         groupParticipants: ["201000000001@s.whatsapp.net", "201000000002@s.whatsapp.net"],
         senderJid: "201000000001@s.whatsapp.net",
       };
+
+      const ownerSession = createWhatsappSessionRecord({ userId: "own_1", label: "Owner zarf settings", linkMethod: "qr" });
+      assert.equal(ownerSession.ok, true);
+      const ownerSessionId = ownerSession.session.id;
+      assert.equal(handleConnectionSuccess({ sessionId: ownerSessionId, rawJidOrPhone: "201666777888@s.whatsapp.net" }).ok, true);
+      getDb().prepare(
+        "INSERT INTO bot_user_settings (user_id, zarf_group_name, zarf_group_description, bot_nickname, updated_at) VALUES (?, ?, ?, ?, ?)",
+      ).run("own_1", "مجموعة يوسف", "وصف خاص بجلسة يوسف", "رورو", Date.now());
+
+      const otherCreatedAt = Date.now();
+      getDb().prepare(
+        `INSERT INTO users (id, username, email, display_name, password_hash, role, plan, created_at, updated_at)
+         VALUES ('usr_zarf_other', 'zarf_other', 'zarf_other@test.local', 'zarf_other', 'placeholder:hash', 'client', 'free', ?, ?)`,
+      ).run(otherCreatedAt, otherCreatedAt);
+      const otherSession = createWhatsappSessionRecord({ userId: "usr_zarf_other", label: "Other zarf settings", linkMethod: "qr" });
+      assert.equal(otherSession.ok, true);
+      const otherSessionId = otherSession.session.id;
+      assert.equal(handleConnectionSuccess({ sessionId: otherSessionId, rawJidOrPhone: "201666777999@s.whatsapp.net" }).ok, true);
+
+      const zarf = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".زرف" });
+      assert.equal(zarf.allowed, true);
+      assert.equal(zarf.whatsappAction?.type, "brand");
+      assert.equal(zarf.whatsappAction?.text, "مجموعة يوسف");
+      assert.equal(zarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
+      const otherZarf = await executeBotCommand({
+        ...base,
+        userId: "usr_zarf_other",
+        sessionId: otherSessionId,
+        text: ".زرف",
+      });
+      assert.equal(otherZarf.allowed, true);
+      assert.equal(otherZarf.whatsappAction?.type, "brand");
+      assert.notEqual(otherZarf.whatsappAction?.text, "مجموعة يوسف");
+      assert.notEqual(otherZarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+      const originalDefaultZarfDescription = `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+انت هنا ليه؟
+أكيد بتسأل ليه حصل كده...
+عايز تنصب البوت؟
+ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
+
+𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
+↬ the-rossi-hitlar-production.up.railway.app
+
+𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
+↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
+      assert.equal(otherZarf.whatsappAction?.description, originalDefaultZarfDescription);
+
+      const arza = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".ارزع" });
+      assert.equal(arza.allowed, true);
+      assert.equal(arza.whatsappAction?.text, "𓆩 rossi&hitar 𓆪");
+      assert.notEqual(arza.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
       const tag = await executeBotCommand({ ...base, text: ".منشن" });
       assert.equal(tag.allowed, true);
       assert.equal(tag.whatsappAction?.type, "tagall");

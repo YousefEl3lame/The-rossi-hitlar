@@ -568,13 +568,43 @@ export function createApiRouter(): express.Router {
       return;
     }
 
+    const auth = resolveUserFromRequest(req);
+    if (!auth) {
+      res.status(401).json({ ok: false, error: 'ابدأ بتنصيب البوت وربط واتساب أولاً، ثم أكمل إنشاء الحساب.' });
+      return;
+    }
+
     const db = getDb();
+    const ownedSessions = db
+      .prepare(`SELECT id, connected_phone FROM whatsapp_sessions WHERE user_id = ? AND status = 'connected'`)
+      .all(auth.user.id) as Array<{ id: string; connected_phone: string | null }>;
+    const linkedSession = ownedSessions.find((session) => normalizePhone(session.connected_phone) === normPhone);
+    if (!linkedSession) {
+      res.status(409).json({
+        ok: false,
+        error: 'اربط رقم واتساب بحسابك أولاً وانتظر ظهور حالة «متصل»، ثم اطلب كود التحقق.',
+      });
+      return;
+    }
+    if (auth.user.phone && auth.user.phone !== normPhone) {
+      res.status(409).json({ ok: false, error: 'استخدم رقم واتساب المرتبط بحسابك.' });
+      return;
+    }
+
     const existingPhoneUser = db
       .prepare('SELECT id, email FROM users WHERE phone = ? LIMIT 1')
       .get(normPhone) as { id: string; email: string } | undefined;
-    if (existingPhoneUser && !existingPhoneUser.email.endsWith('@web.local')) {
-      res.status(409).json({ ok: false, error: 'رقم الواتساب مسجل بالفعل. يمكنك تسجيل الدخول مباشرة.' });
+    if (existingPhoneUser && existingPhoneUser.id !== auth.user.id) {
+      res.status(409).json({ ok: false, error: 'رقم الواتساب مسجل بالفعل على حساب آخر.' });
       return;
+    }
+    if (existingPhoneUser && !existingPhoneUser.email.endsWith('@web.local')) {
+      res.status(409).json({ ok: false, error: 'الحساب موثق بالفعل. سجل الدخول بدلاً من إنشاء حساب جديد.' });
+      return;
+    }
+    if (!existingPhoneUser) {
+      db.prepare(`UPDATE users SET phone = ?, updated_at = ? WHERE id = ? AND (phone IS NULL OR phone = '')`)
+        .run(normPhone, Date.now(), auth.user.id);
     }
 
     const now = Date.now();
@@ -592,7 +622,7 @@ export function createApiRouter(): express.Router {
     }
 
     const otpCode = String(crypto.randomInt(100000, 1000000));
-    const delivery = await sendOtpViaActiveWhatsapp(normPhone, otpCode);
+    const delivery = await sendOtpViaActiveWhatsapp(normPhone, otpCode, linkedSession.id);
     if (!delivery.sent) {
       res.status(503).json({
         ok: false,
@@ -657,12 +687,18 @@ export function createApiRouter(): express.Router {
       return;
     }
 
+    const auth = resolveUserFromRequest(req);
+    if (!auth) {
+      res.status(401).json({ ok: false, error: 'انتهت جلسة التنصيب. سجل دخولك وأعد المحاولة.' });
+      return;
+    }
+
     const db = getDb();
     const existingPhoneUser = db
       .prepare('SELECT id, email, display_name FROM users WHERE phone = ? LIMIT 1')
       .get(normPhone) as { id: string; email: string; display_name: string } | undefined;
-    if (existingPhoneUser && !existingPhoneUser.email.endsWith('@web.local')) {
-      res.status(409).json({ ok: false, error: 'هذا الرقم مسجل بالفعل. يرجى تسجيل الدخول.' });
+    if (!existingPhoneUser || existingPhoneUser.id !== auth.user.id || !existingPhoneUser.email.endsWith('@web.local')) {
+      res.status(409).json({ ok: false, error: 'لا يوجد حساب تنصيب مؤقت مرتبط بهذا الرقم. ابدأ بالتنصيب أولاً.' });
       return;
     }
 
@@ -1061,6 +1097,101 @@ export function createApiRouter(): express.Router {
 
     void startWhatsappSocket(created.session.id);
     res.status(201).json({ session: sanitizeSession(created.session) });
+  });
+
+  router.get('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const session = db
+      .prepare('SELECT id, user_id FROM whatsapp_sessions WHERE id = ?')
+      .get(req.params.id) as { id: string; user_id: string } | undefined;
+    if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
+      res.status(404).json({ error: 'الجلسة غير موجودة.' });
+      return;
+    }
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
+    db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
+    const settings = db
+      .prepare(`SELECT ss.sleep_mode, us.zarf_group_name, us.zarf_group_description, us.bot_nickname
+               FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
+               WHERE ss.session_id = ?`)
+      .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
+    res.json({
+      sleepMode: Boolean(settings?.sleep_mode),
+      zarfGroupName: settings?.zarf_group_name ?? '',
+      zarfGroupDescription: settings?.zarf_group_description ?? '',
+      botNickname: settings?.bot_nickname ?? '',
+    });
+  });
+
+  const sessionSettingsSchema = z.object({
+    sleepMode: z.boolean().optional(),
+    zarfGroupName: z.string().trim().max(25).optional(),
+    zarfGroupDescription: z.string().trim().max(512).optional(),
+    botNickname: z.string().trim().max(24).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0);
+
+  router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
+    const parsed = sessionSettingsSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'إعدادات الجلسة غير صالحة.' });
+      return;
+    }
+    const db = getDb();
+    const session = db
+      .prepare('SELECT id, user_id FROM whatsapp_sessions WHERE id = ?')
+      .get(req.params.id) as { id: string; user_id: string } | undefined;
+    if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
+      res.status(404).json({ error: 'الجلسة غير موجودة.' });
+      return;
+    }
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
+    db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
+
+    const userUpdates: string[] = [];
+    const userValues: Array<string | number> = [];
+    if (parsed.data.zarfGroupName !== undefined) {
+      userUpdates.push('zarf_group_name = ?');
+      userValues.push(parsed.data.zarfGroupName);
+    }
+    if (parsed.data.zarfGroupDescription !== undefined) {
+      userUpdates.push('zarf_group_description = ?');
+      userValues.push(parsed.data.zarfGroupDescription);
+    }
+    if (parsed.data.botNickname !== undefined) {
+      userUpdates.push('bot_nickname = ?');
+      userValues.push(parsed.data.botNickname);
+    }
+    if (userUpdates.length) {
+      userUpdates.push('updated_at = ?');
+      userValues.push(Date.now(), session.user_id);
+      db.prepare(`UPDATE bot_user_settings SET ${userUpdates.join(', ')} WHERE user_id = ?`).run(...userValues);
+    }
+    if (parsed.data.sleepMode !== undefined) {
+      db.prepare('UPDATE session_settings SET sleep_mode = ?, updated_at = ? WHERE session_id = ?')
+        .run(parsed.data.sleepMode ? 1 : 0, Date.now(), session.id);
+    }
+
+    writeAuditLog({
+      actorId: req.authUser!.id,
+      actorLabel: req.authUser!.display_name,
+      channel: 'web',
+      action: 'whatsapp.session_settings_updated',
+      targetType: 'whatsapp_session',
+      targetId: session.id,
+      details: parsed.data,
+    });
+
+    const saved = db
+      .prepare(`SELECT ss.sleep_mode, us.zarf_group_name, us.zarf_group_description, us.bot_nickname
+               FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
+               WHERE ss.session_id = ?`)
+      .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
+    res.json({
+      sleepMode: Boolean(saved.sleep_mode),
+      zarfGroupName: saved.zarf_group_name,
+      zarfGroupDescription: saved.zarf_group_description,
+      botNickname: saved.bot_nickname,
+    });
   });
 
   router.get('/sessions/:id/qr', requireAuth, async (req: AuthedRequest, res) => {

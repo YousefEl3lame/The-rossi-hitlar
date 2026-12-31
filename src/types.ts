@@ -64,6 +64,13 @@ export interface QuotaSnapshot {
   formattedMessage: string;
 }
 
+export interface SessionSettings {
+  sleepMode: boolean;
+  zarfGroupName: string;
+  zarfGroupDescription: string;
+  botNickname: string;
+}
+
 export interface WhatsappSession {
   id: string;
   userId: string;

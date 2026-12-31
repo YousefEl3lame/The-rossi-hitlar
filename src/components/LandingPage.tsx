@@ -86,7 +86,8 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             <a href="#linking" className="hover:underline">
               طرق الربط
             </a>
-            <a href="/pair" className="font-black text-[#b91c1c] hover:underline">صفحة الربط UNIT-01</a>\n            <a href="#plans" className="hover:underline">
+            <a href="/pair" className="font-black text-[#b91c1c] hover:underline">صفحة الربط UNIT-01</a>
+            <a href="#plans" className="hover:underline">
               الباقات
             </a>
             <a href="#commands" className="hover:underline">
@@ -111,13 +112,6 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             >
               تسجيل الدخول
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigateAuth('register')}
-              className="rh-btn-crimson rounded-full px-4 py-1.5 text-xs"
-            >
-              حساب جديد (OTP)
-            </button>
           </div>
         </header>
       </div>
@@ -138,7 +132,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
               بجلسات معزولة بالكود و QR
             </h1>
             <p className="max-w-2xl text-base leading-relaxed font-bold text-[#1f2937]">
-              أنشئ حسابك بكود التحقق عبر شات واتساب (OTP) أو اربط رقمك خلال ثوانٍ مباشرة بالكود (Pairing Code) أو QR Code أو من بوت تيليجرام، مع {overview?.totalCommands ?? 151} أمر احترافي واشتراكات VIP.
+              ابدأ بربط واتساب بالكود أو QR أولاً، وبعد نجاح الاتصال أنشئ حسابك بكود تحقق يُرسل إلى نفس الرقم. بعدها تتحكم في إعدادات نسختك من لوحة التحكم، مع {overview?.totalCommands ?? 151} أمراً احترافياً.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -149,13 +143,6 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                 <Smartphone className="h-4 w-4" />
                 🚀 تنصيب البوت الآن
               </a>
-              <button
-                type="button"
-                onClick={() => onNavigateAuth('register')}
-                className="rh-btn-crimson rounded-[14px] px-5 py-3 text-sm"
-              >
-                📝 إنشاء حساب جديد (كود واتساب OTP)
-              </button>
               <button
                 type="button"
                 onClick={() => onNavigateAuth('login')}
@@ -201,7 +188,11 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                 </div>
               </div>
 
-              <div className="space-y-3.5 p-5">\n                <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">\n                  <div className="text-sm font-black text-[#111111]">ابدأ تنصيب ROSSI &amp; HITLAR من هنا</div>\n                  <p className="mt-1 text-xs font-bold leading-relaxed text-[#374151]">اكتب رقم واتساب الخاص بك أو اختر QR، وسيتم إنشاء جلسة البوت وربطها من الموقع مباشرة — بدون GitHub أو Termux.</p>\n                </div>
+              <div className="space-y-3.5 p-5">
+                <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">
+                  <div className="text-sm font-black text-[#111111]">ابدأ تنصيب ROSSI &amp; HITLAR من هنا</div>
+                  <p className="mt-1 text-xs font-bold leading-relaxed text-[#374151]">اكتب رقم واتساب الخاص بك أو اختر QR، وسيتم إنشاء جلسة البوت وربطها من الموقع مباشرة — بدون GitHub أو Termux.</p>
+                </div>
                 <div className="grid grid-cols-2 gap-2 rounded-[14px] border-[2.5px] border-[#111111] bg-[#f3f4f6] p-1">
                   <button
                     type="button"
