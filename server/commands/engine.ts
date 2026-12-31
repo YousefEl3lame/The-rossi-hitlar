@@ -501,7 +501,7 @@ function buildZarfAction(sessionId?: string | null): CommandResult["whatsappActi
          WHERE user_id = (SELECT user_id FROM whatsapp_sessions WHERE id = ?)`,
       ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
     : undefined;
-  const defaultDescription = buildBrandRaidAction().description ?? "";
+  const defaultDescription = buildBrandRaidAction()?.description ?? "";
   return {
     type: "brand",
     text: String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
