@@ -166,6 +166,11 @@ function resolveUserFromRequest(req: Request): { user: UserRow; sessionId: strin
   return { user: freshUser, sessionId: row.session_id };
 }
 
+function isTemporaryInstallEmail(email: string): boolean {
+  const normalized = String(email || "").trim().toLowerCase();
+  return normalized.endsWith("@web.local") || normalized.endsWith("@accounts.rossi-hitlar.local");
+}
+
 function sanitizeUser(user: UserRow) {
   return {
     id: user.id,
@@ -598,7 +603,7 @@ export function createApiRouter(): express.Router {
       res.status(409).json({ ok: false, error: 'رقم الواتساب مسجل بالفعل على حساب آخر.' });
       return;
     }
-    if (existingPhoneUser && !existingPhoneUser.email.endsWith('@web.local')) {
+    if (existingPhoneUser && !isTemporaryInstallEmail(existingPhoneUser.email)) {
       res.status(409).json({ ok: false, error: 'الحساب موثق بالفعل. سجل الدخول بدلاً من إنشاء حساب جديد.' });
       return;
     }
@@ -697,7 +702,7 @@ export function createApiRouter(): express.Router {
     const existingPhoneUser = db
       .prepare('SELECT id, email, display_name FROM users WHERE phone = ? LIMIT 1')
       .get(normPhone) as { id: string; email: string; display_name: string } | undefined;
-    if (!existingPhoneUser || existingPhoneUser.id !== auth.user.id || !existingPhoneUser.email.endsWith('@web.local')) {
+    if (!existingPhoneUser || existingPhoneUser.id !== auth.user.id || !isTemporaryInstallEmail(existingPhoneUser.email)) {
       res.status(409).json({ ok: false, error: 'لا يوجد حساب تنصيب مؤقت مرتبط بهذا الرقم. ابدأ بالتنصيب أولاً.' });
       return;
     }
