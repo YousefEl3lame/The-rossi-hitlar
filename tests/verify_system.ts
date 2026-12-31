@@ -224,7 +224,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "2. All 15 command menus show only their own section with no duplicate command names",
+    "2. All 16 command menus show only their own section with no duplicate command names",
     async () => {
       const seenAcrossSections = new Map<string, number>();
       for (let section = 1; section <= 15; section += 1) {
@@ -250,7 +250,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         channel: "web",
         skipRateWindow: true,
       });
-      assert.match(invalid.reply, /من 1 إلى 15/);
+      assert.match(invalid.reply, /من 1 إلى 16/);
     },
   ],
   [
