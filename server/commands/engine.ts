@@ -497,7 +497,8 @@ function buildBrandRaidAction(customText?: string): CommandResult["whatsappActio
 function buildZarfAction(sessionId?: string | null): CommandResult["whatsappAction"] {
   const settings = sessionId
     ? (getDb().prepare(
-        "SELECT zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?",
+        `SELECT zarf_group_name, zarf_group_description FROM bot_user_settings
+         WHERE user_id = (SELECT user_id FROM whatsapp_sessions WHERE id = ?)`,
       ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
     : undefined;
   const defaultDescription = `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
