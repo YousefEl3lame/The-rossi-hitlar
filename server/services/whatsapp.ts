@@ -1382,11 +1382,19 @@ async function startWhatsappSocketInternal(
     // Baileys can report revocations through messages.update or messages.upsert,
     // depending on the WhatsApp event path. Listen to both and deduplicate.
     sock.ev.on('messages.update', async (updates) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       for (const item of updates) {
         await handleRevocation(item.update?.message?.protocolMessage, item.key.remoteJid ?? undefined);
       }
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {
+      const sleepConfig = db
+        .prepare('SELECT sleep_mode FROM session_settings WHERE session_id = ?')
+        .get(sessionId) as { sleep_mode: number } | undefined;
+      if (sleepConfig?.sleep_mode) return;
       for (const message of messages) {
         await handleRevocation(message.message?.protocolMessage, message.key?.remoteJid ?? undefined);
       }
