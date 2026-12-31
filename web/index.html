@@ -716,8 +716,7 @@
       { cmd: ".vip", desc: "معلومات الباقة والترقية" }
     ];
 
-    const FIXED_PAIR_CODE = "ABCD-1234";
-    let currentCode = FIXED_PAIR_CODE;
+    let currentCode = "ABCD-1234";
     let soundOn = true;
 
     function escapeHtml(v) {
@@ -891,16 +890,20 @@
     function generatePairCode() {
       const phone = document.getElementById("phoneInput").value.replace(/\D/g, "");
       const msg = document.getElementById("pairMsg");
-      currentCode = FIXED_PAIR_CODE;
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      currentCode = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+      currentCode = currentCode.slice(0, 4) + "-" + currentCode.slice(4);
       document.getElementById("pairCodeOut").textContent = currentCode;
       msg.textContent = phone.length >= 8
-        ? `كود الربط الثابت للرقم ${phone}: ${currentCode}`
-        : `كود الربط الثابت: ${currentCode}`;
+        ? `الكود العشوائي للرقم ${phone}: ${currentCode}`
+        : `الكود العشوائي: ${currentCode}`;
     }
 
     async function copyPairCode() {
       const msg = document.getElementById("pairMsg");
-      const ok = await copySafe(currentCode || FIXED_PAIR_CODE);
+      const ok = await copySafe(currentCode);
       msg.textContent = ok ? "تم نسخ الكود." : "تعذر النسخ تلقائياً.";
     }
 
