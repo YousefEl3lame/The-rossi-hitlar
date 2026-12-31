@@ -81,6 +81,52 @@ createUser("usr_b", "client_b");
 
 const tests: Array<[string, () => Promise<void> | void]> = [
   [
+    "1e. New command aliases resolve without duplicate catalog tokens",
+    () => {
+      const defs = getAllCommandDefinitions();
+      const tokens = new Map<string, string>();
+      for (const def of defs) {
+        for (const token of [def.name, ...def.aliases]) {
+          const key = token.toLowerCase();
+          const previous = tokens.get(key);
+          assert.equal(previous, undefined, `Duplicate command token .${token} in ${previous} and ${def.name}`);
+          tokens.set(key, def.name);
+        }
+      }
+      assert.equal(resolveCommandDefinition("تخيل")?.name, "صورة_ذكاء");
+      assert.equal(resolveCommandDefinition("شعار")?.name, "تصميم");
+      assert.equal(resolveCommandDefinition("اسأل")?.name, "ai");
+      assert.equal(resolveCommandDefinition("لخص")?.name, "تلخيص");
+      assert.equal(resolveCommandDefinition("ترجم")?.name, "ترجمة");
+      assert.equal(resolveCommandDefinition("شخصيتي")?.name, "شخصيتك");
+    },
+  ],
+  [
+    "1f. New fun and group commands execute safely",
+    async () => {
+      const rules = await executeBotCommand({ userId: "usr_a", text: ".قوانين", channel: "whatsapp", skipRateWindow: true });
+      assert.equal(rules.allowed, true);
+      assert.match(rules.reply, /قوانين المجموعة/);
+      const luck = await executeBotCommand({ userId: "usr_a", text: ".حظي", channel: "whatsapp", skipRateWindow: true });
+      assert.match(luck.reply, /نسبة حظك النهارده/);
+      const who = await executeBotCommand({
+        userId: "usr_a", text: ".مين", channel: "whatsapp", isGroup: true,
+        groupParticipants: ["201111111111@s.whatsapp.net", "201222222222@s.whatsapp.net"],
+        skipRateWindow: true,
+      });
+      assert.equal(who.allowed, true);
+      assert.equal(who.mentionedJids?.length, 1);
+      const poll = await executeBotCommand({
+        userId: "usr_a", text: ".تصويت تحبوا إيه؟ | شاي | قهوة", channel: "whatsapp",
+        isGroup: true, skipRateWindow: true,
+      });
+      assert.equal(poll.allowed, true);
+      assert.equal(poll.whatsappAction?.type, "poll");
+      assert.deepEqual(poll.whatsappAction?.options, ["شاي", "قهوة"]);
+    },
+  ],
+
+  [
     "1. Catalog contains 151 commands including .حصتي and .vip",
     () => {
       const defs = getAllCommandDefinitions();
