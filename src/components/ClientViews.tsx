@@ -658,8 +658,7 @@ function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData;
           {busy ? 'جارٍ الإرسال...' : sent ? 'إعادة إرسال كود التحقق' : 'إرسال كود التحقق'}
         </button>
       </div>
-      {sent && (
-        <form onSubmit={handleVerify} className="mt-3 grid gap-3 sm:grid-cols-3">
+      <form onSubmit={handleVerify} className="mt-3 grid gap-3 sm:grid-cols-3">
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -685,8 +684,7 @@ function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData;
           >
             تأكيد الحساب
           </button>
-        </form>
-      )}
+      </form>
     </section>
   );
 }
@@ -763,7 +761,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             <textarea
               value={zarfGroupDescription}
               onChange={(e) => setZarfGroupDescription(e.target.value)}
-              maxLength={2048}
+              maxLength={512}
               rows={4}
               placeholder="اتركه فارغاً لاستخدام الوصف الافتراضي"
               className="rh-input w-full resize-y px-3 py-2 text-sm"
