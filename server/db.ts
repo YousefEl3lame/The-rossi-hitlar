@@ -191,6 +191,9 @@ CREATE TABLE IF NOT EXISTS session_settings (
   auto_typing INTEGER NOT NULL DEFAULT 0,
   auto_join INTEGER NOT NULL DEFAULT 0,
   bot_mode TEXT NOT NULL DEFAULT 'public' CHECK (bot_mode IN ('public', 'private')),
+  sleep_mode INTEGER NOT NULL DEFAULT 0,
+  zarf_group_name TEXT NOT NULL DEFAULT '',
+  zarf_group_description TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
 );
 
@@ -728,6 +731,19 @@ function ensureWhatsappSessionColumns(db: Database.Database): void {
   }
 }
 
+function ensureSessionSettingsColumns(db: Database.Database): void {
+  const cols = db.prepare(`PRAGMA table_info(session_settings)`).all() as Array<{ name: string }>;
+  const existing = new Set(cols.map((c) => c.name));
+  const migrations: Array<[string, string]> = [
+    ['sleep_mode', `ALTER TABLE session_settings ADD COLUMN sleep_mode INTEGER NOT NULL DEFAULT 0`],
+    ['zarf_group_name', `ALTER TABLE session_settings ADD COLUMN zarf_group_name TEXT NOT NULL DEFAULT ''`],
+    ['zarf_group_description', `ALTER TABLE session_settings ADD COLUMN zarf_group_description TEXT NOT NULL DEFAULT ''`],
+  ];
+  for (const [col, sql] of migrations) {
+    if (!existing.has(col)) db.exec(sql);
+  }
+}
+
 export function initDatabase(overridePath?: string): Database.Database {
   const cfg = getEnvConfig();
   const targetPath = overridePath ? path.resolve(overridePath) : cfg.dbPath;
@@ -751,6 +767,7 @@ export function initDatabase(overridePath?: string): Database.Database {
   db.pragma('busy_timeout = 5000');
   db.exec(SCHEMA_SQL);
   ensureWhatsappSessionColumns(db);
+  ensureSessionSettingsColumns(db);
 
   const now = Date.now();
   const seedSetting = db.prepare(
