@@ -88,8 +88,6 @@ import {
   stripAudioMetadata,
 } from './spotify.ts';
 import {
-  buildViewOnceErrorMessage,
-  buildViewOnceNoReplyMessage,
   extractReplyContext,
   getStoredWAMessage,
   getStoredWAMediaBuffer,
@@ -1247,14 +1245,8 @@ async function startWhatsappSocketInternal(
         const messageKey = message.key;
         if (!original || !messageKey?.id || !messageKey.remoteJid) return;
 
-        // View-once payloads need their own unwrapping path. normalizeMessageContent
-        // can remove the wrapper metadata, while V2Extension is not covered by the
-        // generic message un-wrapper used by ordinary group media.
-        const viewOnce = unwrapViewOnce(original);
         const normalized = normalizeMessageContent(original) || original;
-        const root = viewOnce.viewOnce && viewOnce.cur
-          ? viewOnce.cur
-          : unwrapMessageContent(normalized as unknown as Record<string, unknown>);
+        const root = unwrapMessageContent(normalized as unknown as Record<string, unknown>);
         if (!root) return;
 
         const hasMedia = Boolean(
@@ -1402,6 +1394,8 @@ async function startWhatsappSocketInternal(
         if (!msg.message) continue;
         const remoteJid = msg.key.remoteJid;
         if (!remoteJid) continue;
+        // Never retain or process view-once media; respect the sender's chosen message mode.
+        if (hasViewOncePayload(msg.message)) continue;
 
         // Status updates may arrive as append as well as notify. Cache them
         // before filtering event types so quoted status media can be recovered.
@@ -1411,20 +1405,15 @@ async function startWhatsappSocketInternal(
           continue;
         }
 
-        const isViewOnceMessage = hasViewOncePayload(msg.message);
         // Native-flow quick replies may arrive as append events in Baileys.
         // Keep menu selections eligible for routing instead of dropping them here.
         const hasMenuSelection = Boolean(
           resolveSectionSelection(msg, extractMessageText(msg.message as unknown as Record<string, unknown>).trim()),
         );
-        if (type !== 'notify' && !isViewOnceMessage && !hasMenuSelection) continue;
+        if (type !== 'notify' && !hasMenuSelection) continue;
 
-        // Store every view-once message even if Baileys labels the event as append.
-        // Await its media download so .vv cannot race the background cache task.
         storeWAMessage(sessionId, msg.key, msg.message);
-        if (isViewOnceMessage) {
-          await cacheIncomingMedia(msg, remoteJid);
-        } else if (remoteJid.endsWith('@g.us')) {
+        if (remoteJid.endsWith('@g.us')) {
           // Finish caching media before processing later events so an immediate
           // delete cannot race the background download and lose the attachment.
           await cacheIncomingMedia(msg, remoteJid);
@@ -1524,7 +1513,6 @@ async function startWhatsappSocketInternal(
         const isSpotifyCmdText = /^\.(سبورتيفاي|سبوتيفاي|سبوتفي|spotify)(\s|$)/i.test(text);
         const isSpotifySearchCmdText = /^\.سبورت_فاي(\s|$)/i.test(text);
         const isAiChatCmdText = /^\.(شات|gpt|ai-chat|chatgpt)(\s|$)/i.test(text);
-        const isViewOnceCmdText = /^\.(vv|vo|viewonce|viewmedia|rvo)(\s|$)/i.test(text);
 
         // Passive, privacy-safe group activity tracking (counters only — zero message content stored)
         if (isGroup && msg.key.id) {
@@ -2075,173 +2063,6 @@ async function startWhatsappSocketInternal(
 
           if (text.trim().toLowerCase() === '.vip' && !isGroup) {
             markUserAwaitingWhatsappProof(sessionNow.user_id);
-          }
-
-          if (result.allowed && isViewOnceCmdText && result.commandName === 'vv') {
-            const notes: string[] = [];
-            try {
-              const ctx = extractReplyContext(msg.message);
-              if (!ctx?.stanzaId) {
-                await sock.sendMessage(
-                  remoteJid,
-                  { text: buildViewOnceNoReplyMessage() },
-                  { quoted: msg },
-                );
-                await reactToMessage(sock, remoteJid, msg.key, '❌');
-                continue;
-              }
-
-              const msgKeyExt = msg.key as WAMessageKey & { remoteJidAlt?: string };
-              const targetKey: WAMessageKey & { remoteJidAlt?: string } = {
-                remoteJid,
-                id: ctx.stanzaId,
-                ...(ctx.participant ? { participant: ctx.participant } : {}),
-                ...(msgKeyExt.remoteJidAlt ? { remoteJidAlt: msgKeyExt.remoteJidAlt } : {}),
-              };
-
-              const storedOriginal = getStoredWAMessage(sessionId, targetKey);
-              const quotedCopy = ctx.quotedMessage || null;
-              const sources: Array<[string, proto.IMessage]> = [];
-              if (storedOriginal) sources.push(['original copy', storedOriginal]);
-              if (quotedCopy) sources.push(['quoted copy', quotedCopy]);
-
-              if (sources.length === 0) {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    text: '❌ مفيش نسخة من الرسالة دي في ذاكرة البوت (غالباً اتبعتت قبل ما البوت يشتغل).',
-                  },
-                  { quoted: msg },
-                );
-                await reactToMessage(sock, remoteJid, msg.key, '❌');
-                continue;
-              }
-
-              let recovered: {
-                buffer: Buffer;
-                type: 'image' | 'video' | 'audio';
-                media: Record<string, any>;
-              } | null = null;
-              let lastErr = '';
-
-              for (const [label, sourceMsg] of sources) {
-                const unwrappedVo = unwrapViewOnce(sourceMsg);
-                if (!unwrappedVo.type || !unwrappedVo.media || !unwrappedVo.cur) {
-                  notes.push(`${label}: لا توجد ميديا (صورة/فيديو/صوت)`);
-                  continue;
-                }
-
-                // Prefer the media bytes cached when the original message arrived.
-                const cachedBuffer = getStoredWAMediaBuffer(sessionId, targetKey);
-                if (cachedBuffer?.length) {
-                  recovered = { buffer: cachedBuffer, type: unwrappedVo.type, media: unwrappedVo.media };
-                  break;
-                }
-
-                // Attempt 1: downloadMediaMessage with reuploadRequest
-                try {
-                  const buf = (await downloadMediaMessage(
-                    { key: targetKey, message: unwrappedVo.cur as proto.IMessage },
-                    'buffer',
-                    {},
-                    {
-                      logger,
-                      reuploadRequest: (m) => sock.updateMediaMessage(m),
-                    },
-                  )) as Buffer;
-                  if (buf && buf.length > 0) {
-                    recovered = { buffer: buf, type: unwrappedVo.type, media: unwrappedVo.media };
-                    break;
-                  }
-                  notes.push(`${label} (downloadMediaMessage): ملف فارغ`);
-                } catch (err) {
-                  lastErr = err instanceof Error ? err.message : String(err);
-                  notes.push(`${label} (downloadMediaMessage): ${lastErr}`);
-                }
-
-                // Attempt 2: fallback downloadContentFromMessage
-                try {
-                  const stream = await downloadContentFromMessage(
-                    unwrappedVo.media as DownloadableMessage,
-                    unwrappedVo.type,
-                  );
-                  const chunks: Buffer[] = [];
-                  for await (const chunk of stream) {
-                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-                  }
-                  const buf = Buffer.concat(chunks);
-                  if (buf.length > 0) {
-                    recovered = { buffer: buf, type: unwrappedVo.type, media: unwrappedVo.media };
-                    break;
-                  }
-                  notes.push(`${label} (downloadContentFromMessage): ملف فارغ`);
-                } catch (err) {
-                  lastErr = err instanceof Error ? err.message : String(err);
-                  notes.push(`${label} (downloadContentFromMessage): ${lastErr}`);
-                }
-              }
-
-              if (!recovered) {
-                await sock.sendMessage(
-                  remoteJid,
-                  { text: buildViewOnceErrorMessage(lastErr || 'تعذر استخراج الميديا', notes) },
-                  { quoted: msg },
-                );
-                await reactToMessage(sock, remoteJid, msg.key, '❌');
-                continue;
-              }
-
-              const captionText =
-                typeof recovered.media.caption === 'string' && recovered.media.caption.trim()
-                  ? recovered.media.caption
-                  : undefined;
-
-              if (recovered.type === 'image') {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    image: recovered.buffer,
-                    mimetype: recovered.media.mimetype || 'image/jpeg',
-                    caption: captionText,
-                  },
-                  { quoted: msg },
-                );
-              } else if (recovered.type === 'video') {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    video: recovered.buffer,
-                    mimetype: recovered.media.mimetype || 'video/mp4',
-                    caption: captionText,
-                  },
-                  { quoted: msg },
-                );
-              } else {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    audio: recovered.buffer,
-                    mimetype: recovered.media.mimetype || 'audio/ogg; codecs=opus',
-                    ptt: Boolean(recovered.media.ptt),
-                  },
-                  { quoted: msg },
-                );
-              }
-
-              if (!isWhatsappOwnerPhone(senderPhone)) {
-                commitQuotaConsumption(sessionNow.user_id, 'command');
-              }
-              await reactToMessage(sock, remoteJid, msg.key, '✅');
-            } catch (err) {
-              const errMsg = err instanceof Error ? err.message : 'خطأ غير متوقع';
-              await sock.sendMessage(
-                remoteJid,
-                { text: buildViewOnceErrorMessage(errMsg, notes) },
-                { quoted: msg },
-              );
-              await reactToMessage(sock, remoteJid, msg.key, '❌');
-            }
-            continue;
           }
 
           if (audioStickerTarget && result.allowed && result.commandName === 'ملصق_صوتي') {
