@@ -308,6 +308,8 @@ function ClientSessionsView({
 
   return (
     <div className="space-y-6">
+      <AccountActivationCard data={data} onRefresh={onRefresh} />
+
       {/* Live QR / Pairing Code Panel (Shown right at the top when active) */}
       {activeSessionId && linkState && (
         <div className="rh-surface-elevated rounded-2xl p-5">
@@ -499,6 +501,8 @@ function ClientSessionsView({
                   </div>
                 </div>
 
+                <SessionSettingsPanel sessionId={s.id} onRefresh={onRefresh} />
+
                 {switchPhoneTarget === s.id && (
                   <div className="mt-3 flex gap-2">
                     <input
@@ -565,6 +569,227 @@ function ClientSessionsView({
         )}
       </div>
     </div>
+  );
+}
+
+function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData; onRefresh: () => Promise<void> }) {
+  const provisional = data.user.email.endsWith('@web.local');
+  const connectedSession = data.sessions.find((session) =>
+    session.status === 'connected' && (!data.user.phone || session.connectedPhone === data.user.phone),
+  );
+  const linkedPhone = data.user.phone || connectedSession?.connectedPhone || '';
+  const [phone, setPhone] = useState(linkedPhone);
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    setPhone(linkedPhone);
+  }, [linkedPhone]);
+
+  if (!provisional) return null;
+
+  async function handleSendCode() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await api.sendRegisterOtp(phone.trim());
+      setSent(true);
+      setMessage(result.message);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'تعذر إرسال كود التحقق.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerify(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      await api.verifyRegisterOtp({
+        phone: phone.trim(),
+        code: code.trim(),
+        password,
+        displayName: data.user.displayName,
+      });
+      setMessage('تم تأكيد الحساب بنجاح.');
+      await onRefresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'تعذر تأكيد الحساب.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rh-surface-elevated rounded-2xl border-2 border-[#111111] p-5">
+      <h2 className="text-base font-black text-[#111111]">الخطوة الثانية: تأكيد حسابك</h2>
+      <p className="mt-1 text-xs leading-relaxed text-[#4b5563]">
+        تم إنشاء جلسة التنصيب. بعد اتصال واتساب، اطلب كود التحقق على نفس الرقم، ثم اختر كلمة مرور لحسابك.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span className={connectedSession ? 'text-[#15803d]' : 'text-[#b45309]'}>
+          {connectedSession ? '● واتساب متصل' : '● في انتظار اكتمال ربط واتساب'}
+        </span>
+        {linkedPhone && <span className="font-mono-code text-[#111111]" dir="ltr">{linkedPhone}</span>}
+      </div>
+      {message && <p className="mt-3 rounded-lg border border-[#111111] bg-[#f8fafc] p-2 text-xs font-bold">{message}</p>}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="رقم واتساب المرتبط"
+          dir="ltr"
+          className="rh-input h-11 w-full px-3 text-sm"
+        />
+        <button
+          type="button"
+          disabled={busy || !connectedSession || !phone.trim()}
+          onClick={() => void handleSendCode()}
+          className="rh-btn-crimson rounded-lg px-4 py-2.5 text-sm font-black disabled:opacity-50"
+        >
+          {busy ? 'جارٍ الإرسال...' : sent ? 'إعادة إرسال كود التحقق' : 'إرسال كود التحقق'}
+        </button>
+      </div>
+      {sent && (
+        <form onSubmit={handleVerify} className="mt-3 grid gap-3 sm:grid-cols-3">
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="كود التحقق"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            className="rh-input h-11 px-3 text-center font-mono-code tracking-widest"
+          />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="كلمة مرور (6 أحرف على الأقل)"
+            minLength={6}
+            required
+            className="rh-input h-11 px-3 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={busy || code.length !== 6 || password.length < 6}
+            className="rh-btn-gold rounded-lg px-4 py-2.5 text-sm font-black disabled:opacity-50"
+          >
+            تأكيد الحساب
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onRefresh: () => Promise<void> }) {
+  const [sleepMode, setSleepMode] = useState(false);
+  const [zarfGroupName, setZarfGroupName] = useState('');
+  const [zarfGroupDescription, setZarfGroupDescription] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getSessionSettings(sessionId)
+      .then((settings) => {
+        if (cancelled) return;
+        setSleepMode(settings.sleepMode);
+        setZarfGroupName(settings.zarfGroupName);
+        setZarfGroupDescription(settings.zarfGroupDescription);
+      })
+      .catch(() => {
+        if (!cancelled) setMessage('تعذر تحميل إعدادات الجلسة.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage('');
+    try {
+      const saved = await api.updateSessionSettings(sessionId, {
+        sleepMode,
+        zarfGroupName: zarfGroupName.trim(),
+        zarfGroupDescription: zarfGroupDescription.trim(),
+      });
+      setSleepMode(saved.sleepMode);
+      setZarfGroupName(saved.zarfGroupName);
+      setZarfGroupDescription(saved.zarfGroupDescription);
+      setMessage('تم حفظ إعدادات هذه الجلسة فقط.');
+      await onRefresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'تعذر حفظ الإعدادات.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <details className="mt-3 rounded-xl border border-[#111111] bg-[#f8fafc] p-3">
+      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات الزرف ووضع النوم</summary>
+      {loading ? (
+        <p className="mt-3 text-xs text-[#4b5563]">جارٍ تحميل الإعدادات...</p>
+      ) : (
+        <form onSubmit={handleSave} className="mt-3 space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .ارزع</label>
+            <input
+              value={zarfGroupName}
+              onChange={(e) => setZarfGroupName(e.target.value)}
+              maxLength={25}
+              placeholder="اتركه فارغاً لاستخدام الاسم الافتراضي"
+              className="rh-input h-10 w-full px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-black text-[#111111]">وصف المجموعة عند تنفيذ .ارزع</label>
+            <textarea
+              value={zarfGroupDescription}
+              onChange={(e) => setZarfGroupDescription(e.target.value)}
+              maxLength={2048}
+              rows={4}
+              placeholder="اتركه فارغاً لاستخدام الوصف الافتراضي"
+              className="rh-input w-full resize-y px-3 py-2 text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 rounded-lg border border-[#111111] bg-white p-3 text-xs font-black text-[#111111]">
+            <input
+              type="checkbox"
+              checked={sleepMode}
+              onChange={(e) => setSleepMode(e.target.checked)}
+              className="h-4 w-4"
+            />
+            تفعيل وضع النوم — إيقاف ردود وأوامر هذه الجلسة بالكامل
+          </label>
+          <p className="text-[11px] leading-relaxed text-[#4b5563]">
+            وضع النوم يبقي اتصال واتساب محفوظاً، لكنه يمنع البوت من معالجة الرسائل والرد عليها حتى إيقافه.
+          </p>
+          {message && <p className="text-xs font-bold text-[#15803d]">{message}</p>}
+          <button
+            type="submit"
+            disabled={saving}
+            className="rh-btn-crimson rounded-lg px-4 py-2 text-xs font-black disabled:opacity-50"
+          >
+            {saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}
+          </button>
+        </form>
+      )}
+    </details>
   );
 }
 
