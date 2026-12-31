@@ -1147,24 +1147,6 @@ export function createApiRouter(): express.Router {
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
     db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
 
-    const updates: string[] = [];
-    const values: Array<string | number> = [];
-    if (parsed.data.sleepMode !== undefined) {
-      updates.push('sleep_mode = ?');
-      values.push(parsed.data.sleepMode ? 1 : 0);
-    }
-    if (parsed.data.zarfGroupName !== undefined) {
-      updates.push('zarf_group_name = ?');
-      values.push(parsed.data.zarfGroupName);
-    }
-    if (parsed.data.zarfGroupDescription !== undefined) {
-      updates.push('zarf_group_description = ?');
-      values.push(parsed.data.zarfGroupDescription);
-    }
-    if (parsed.data.botNickname !== undefined) {
-      updates.push('bot_nickname = ?');
-      values.push(parsed.data.botNickname);
-    }
     const userUpdates: string[] = [];
     const userValues: Array<string | number> = [];
     if (parsed.data.zarfGroupName !== undefined) {
