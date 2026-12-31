@@ -637,7 +637,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   const resolvedName = effectiveCommandName!;
   const costType = def?.costType ?? "none";
   const requiresOwner = def?.requiresOwner ?? false;
-  const requiresGroupAdmin = def?.requiresGroupAdmin ?? !["ثيم", "قوانين", "تصويت", "حظي", "مين", "ميمز", "دمج"].includes(resolvedName);
+  const requiresGroupAdmin = def?.requiresGroupAdmin ?? !["ثيم", "قوانين", "تصويت", "حظي", "مين", "ميمز", "دمج", "ai", "تلخيص", "ترجمة", "كود", "صورة_ذكاء", "تصميم", "مسلسل"].includes(resolvedName);
 
   const cmdRow = db
     .prepare("SELECT is_enabled FROM command_registry WHERE name = ?")
@@ -2036,6 +2036,18 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
 
+    case "شخصيتك": {
+      const personality = handlePersonalityCommand({
+        groupJid: ctx.chatJid || `dm:${user.id}`,
+        senderId: ctx.senderJid || ctx.senderPhone || user.id,
+        senderName: ctx.senderName || user.display_name || "عضو",
+        argsText,
+        nowMs,
+      });
+      commandAllowed = personality.ok;
+      reply = personality.reply;
+      break;
+    }
     case "قوانين": {
       chargeQuota = false;
       reply = [
