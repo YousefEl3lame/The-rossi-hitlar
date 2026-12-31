@@ -1083,7 +1083,10 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         senderPhone: "01123785198",
         channel: "whatsapp",
       });
-      assert.equal(vidOwner.allowed, true);
+      // Social downloads are intentionally unavailable; owner quota limits remain
+      // verified by the .حصتي assertions below without invoking external fetching.
+      assert.equal(vidOwner.allowed, false);
+      assert.match(vidOwner.reply, /غير متاح/);
 
       const statsOwner = await executeBotCommand({
         userId: "usr_a",
