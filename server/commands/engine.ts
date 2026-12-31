@@ -700,6 +700,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
   if (
     requiresGroupAdmin &&
+    resolvedName !== "ثيم" &&
     ctx.isGroup &&
     !ctx.isGroupAdmin &&
     user.role === "client" &&
@@ -757,6 +758,17 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
     case "تجميد": {
       reply = "🧊 تم استلام أمر التجميد. دي رسالة تجريبية فقط، من غير تعطيل أو تجميد لأي خدمة.";
+      break;
+    }
+    case "ثيم": {
+      chargeQuota = false;
+      resultCostType = "none";
+      if (ctx.channel !== "whatsapp") {
+        commandAllowed = false;
+        reply = "⚠️ أمر .ثيم متاح من واتساب فقط.";
+      } else {
+        reply = "🎨 جاري تجهيز الصورة وتعيينها كخلفية للمحادثة...";
+      }
       break;
     }
     case "زرف": {
