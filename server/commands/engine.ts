@@ -1750,6 +1750,48 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "خبرتي": {
+      const result = getXpCard(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "ترتيب": {
+      const result = getGroupRank(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "مهام": {
+      const result = getAndClaimMissions(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "إنجازاتي": {
+      const result = getAchievements(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "ملفي": {
+      const result = getMemberProfileCard(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
+    case "المتصدرين": {
+      const result = getTop10Leaderboard(ecoScope);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
     case "متجر": {
       const result = getStoreMenu();
       commandAllowed = result.ok;
