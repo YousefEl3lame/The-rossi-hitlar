@@ -15,6 +15,7 @@ import {
 } from "../db.ts";
 import { buildVipInfoMessage } from "../messages.ts";
 import { runTextAiPrompt } from "../services/ai.ts";
+import { findLicensedEpisode } from "../services/series.ts";
 import {
   askAiChatWithMemory,
   buildAiChatErrorMessage,
@@ -139,6 +140,7 @@ export interface CommandResult {
   kickTargetJid?: string;
   groupAdminAction?: "promote" | "demote" | "demote_all";
   profilePhotoTargetJid?: string;
+  mediaAttachment?: { buffer: Buffer; fileName: string; caption: string };
   whatsappAction?: {
     type:
       | "tagall"
@@ -723,6 +725,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   let groupAdminAction: "promote" | "demote" | "demote_all" | undefined;
   let profilePhotoTargetJid: string | undefined;
   let whatsappAction: CommandResult["whatsappAction"];
+  let mediaAttachment: CommandResult["mediaAttachment"];
   let chargeQuota = true;
   let resultCostType = costType;
   let commandAllowed = true;
@@ -1939,6 +1942,91 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "ai":
+    case "تلخيص":
+    case "ترجمة":
+    case "كود":
+    case "صورة_ذكاء":
+    case "تصميم": {
+      const input = argsText.trim();
+      const prompts: Record<string, { instruction: string; usage: string }> = {
+        ai: { instruction: "أجب عن سؤال المستخدم بدقة وبالعربية، واذكر حدود معرفتك عند الحاجة.", usage: ".اسأل سؤالك" },
+        تلخيص: { instruction: "لخص النص التالي بالعربية في نقاط واضحة مع الحفاظ على المعلومات الأساسية.", usage: ".لخص النص" },
+        ترجمة: { instruction: "ترجم النص التالي ترجمة طبيعية دقيقة، وحدد اللغة المستهدفة من السياق أو من طلب المستخدم.", usage: ".ترجم النص أو اكتب اللغة المستهدفة" },
+        كود: { instruction: "ساعد في البرمجة. اشرح الحل واكتب كودًا صحيحًا داخل كتلة كود، ولا تدّع تشغيله.", usage: ".كود وصف المطلوب" },
+        صورة_ذكاء: { instruction: "حوّل وصف المستخدم إلى تصور بصري تفصيلي جاهز لمولد صور، مع تحديد الموضوع والإضاءة والألوان والتكوين. لا تدّع إنشاء صورة فعلية.", usage: ".تخيل وصف الصورة" },
+        تصميم: { instruction: "أنشئ تصورًا احترافيًا لشعار أو بانر وفق الطلب، مع اقتراح الألوان والخطوط والتكوين. لا تدّع إنشاء ملف صورة.", usage: ".شعار اسم المشروع ووصفه" },
+      };
+      const config = prompts[resolvedName];
+      if (!input) {
+        commandAllowed = false;
+        reply = `⚠️ الاستخدام: ${config.usage}`;
+      } else {
+        const aiResult = await runTextAiPrompt({ prompt: input, systemInstruction: config.instruction });
+        if (!aiResult.ok) {
+          commandAllowed = false;
+          reply = aiResult.message;
+        } else {
+          reply = aiResult.text.slice(0, 12000);
+        }
+      }
+      break;
+    }
+    case "مسلسل": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp") {
+        commandAllowed = false;
+        reply = "⚠️ أمر .مسلسل متاح حاليًا من واتساب فقط.";
+        break;
+      }
+      const match = argsText.match(/^(.{2,100}?)\s+(?:الحلقة\s*)?(\d{1,4})$/u);
+      if (!match) {
+        commandAllowed = false;
+        reply = "📺 الاستخدام: .مسلسل اسم المسلسل رقم الحلقة";
+        break;
+      }
+      try {
+        const episodeNumber = Number(match[2]);
+        const episode = await findLicensedEpisode(match[1], episodeNumber);
+        if (!episode) {
+          commandAllowed = false;
+          reply = "📺 لم أجد الحلقة كملف فيديو بترخيص واضح يسمح بإعادة التوزيع. لن أرسل نسخًا غير مرخصة.";
+        } else {
+          mediaAttachment = {
+            buffer: episode.buffer,
+            fileName: episode.fileName,
+            caption: `📺 ${episode.title}\nالحلقة ${episodeNumber}\nالمصدر: Internet Archive\nالترخيص: ${episode.license}\n— ROSSI & HITLAR`,
+          };
+          reply = "📺 تم العثور على نسخة مرخصة، جاري إرسال ملف الحلقة...";
+        }
+      } catch (error) {
+        commandAllowed = false;
+        reply = error instanceof Error ? error.message : "تعذر البحث عن الحلقة حاليًا.";
+      }
+      break;
+    }
+    case "ترحيب_المجموعة": {
+      chargeQuota = false;
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .ترحيب يعمل داخل جروب واتساب فقط.";
+      } else {
+        const value = argsText.trim();
+        if (!value) {
+          const current = db.prepare("SELECT welcome_enabled, welcome_text FROM group_settings WHERE group_jid = ?").get(ctx.chatJid) as { welcome_enabled: number; welcome_text: string | null } | undefined;
+          reply = current?.welcome_enabled
+            ? `✅ الترحيب مفعّل. الرسالة: ${current.welcome_text || "الافتراضية"}\nلتغييرها: .ترحيب نص الرسالة\nللإيقاف: .ترحيب ايقاف`
+            : "🔕 الترحيب المخصص متوقف. اكتب .ترحيب نص الرسالة لتفعيله.";
+        } else if (/^(ايقاف|إيقاف|off)$/i.test(value)) {
+          db.prepare("INSERT INTO group_settings (group_jid, welcome_enabled, updated_at) VALUES (?, 0, ?) ON CONFLICT(group_jid) DO UPDATE SET welcome_enabled = 0, updated_at = excluded.updated_at").run(ctx.chatJid, nowMs);
+          reply = "🔕 تم إيقاف الترحيب التلقائي لهذا الجروب.";
+        } else {
+          db.prepare("INSERT INTO group_settings (group_jid, welcome_enabled, welcome_text, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT(group_jid) DO UPDATE SET welcome_enabled = 1, welcome_text = excluded.welcome_text, updated_at = excluded.updated_at").run(ctx.chatJid, value.slice(0, 800), nowMs);
+          reply = "✅ تم حفظ رسالة الترحيب وتفعيلها لهذا الجروب. استخدم {name} لاسم العضو و{group} لاسم الجروب.";
+        }
+      }
+      break;
+    }
     case "صورة": {
       chargeQuota = false;
       resultCostType = "none";
@@ -2235,6 +2323,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     groupAdminAction,
     profilePhotoTargetJid,
     whatsappAction,
+    mediaAttachment,
     quotaSnapshot: getUserQuotaSnapshot(user.id, nowMs, undefined, isUnlimitedOwner),
   };
 }
