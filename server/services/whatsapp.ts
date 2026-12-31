@@ -2703,7 +2703,7 @@ async function startWhatsappSocketInternal(
               result.commandName === 'menu' ||
               Boolean(result.commandName));
 
-          const developerCardPath = path.resolve(process.cwd(), 'developers-card.jpg');
+          const developerCardPath = path.resolve(process.cwd(), 'image', 'developers-card.jpg');
           if (result.allowed && result.commandName === 'المطور' && fs.existsSync(developerCardPath)) {
             try {
               await sock.sendMessage(
