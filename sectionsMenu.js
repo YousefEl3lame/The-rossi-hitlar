@@ -351,11 +351,11 @@ export function extractSelectedRowId(msg) {
         : "",
       // Some clients expose the selected id directly as name; ignore generic action names.
       typeof value.interactiveResponseMessage?.nativeFlowResponseMessage?.name === "string" &&
-        /^\.(?:sec_\d+|run_.+|اوامر)$/.test(value.interactiveResponseMessage.nativeFlowResponseMessage.name)
+        /^\.(?:sec_\d+|run_.+|catpage_\d+|اوامر)$/.test(value.interactiveResponseMessage.nativeFlowResponseMessage.name)
         ? value.interactiveResponseMessage.nativeFlowResponseMessage.name
         : "",
       typeof value.nativeFlowResponseMessage?.name === "string" &&
-        /^\.(?:sec_\d+|run_.+|اوامر)$/.test(value.nativeFlowResponseMessage.name)
+        /^\.(?:sec_\d+|run_.+|catpage_\d+|اوامر)$/.test(value.nativeFlowResponseMessage.name)
         ? value.nativeFlowResponseMessage.name
         : "",
     ];
