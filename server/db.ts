@@ -198,6 +198,14 @@ CREATE TABLE IF NOT EXISTS session_settings (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS bot_user_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  zarf_group_name TEXT NOT NULL DEFAULT '',
+  zarf_group_description TEXT NOT NULL DEFAULT '',
+  bot_nickname TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS daily_quotas (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   quota_date TEXT NOT NULL,
@@ -733,6 +741,13 @@ function ensureWhatsappSessionColumns(db: Database.Database): void {
 }
 
 function ensureSessionSettingsColumns(db: Database.Database): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS bot_user_settings (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    zarf_group_name TEXT NOT NULL DEFAULT '',
+    zarf_group_description TEXT NOT NULL DEFAULT '',
+    bot_nickname TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL
+  )`);
   const cols = db.prepare(`PRAGMA table_info(session_settings)`).all() as Array<{ name: string }>;
   const existing = new Set(cols.map((c) => c.name));
   const migrations: Array<[string, string]> = [
