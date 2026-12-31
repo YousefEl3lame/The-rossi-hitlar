@@ -111,13 +111,6 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
             >
               تسجيل الدخول
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigateAuth('register')}
-              className="rh-btn-crimson rounded-full px-4 py-1.5 text-xs"
-            >
-              حساب جديد (OTP)
-            </button>
           </div>
         </header>
       </div>
@@ -138,7 +131,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
               بجلسات معزولة بالكود و QR
             </h1>
             <p className="max-w-2xl text-base leading-relaxed font-bold text-[#1f2937]">
-              أنشئ حسابك بكود التحقق عبر شات واتساب (OTP) أو اربط رقمك خلال ثوانٍ مباشرة بالكود (Pairing Code) أو QR Code أو من بوت تيليجرام، مع {overview?.totalCommands ?? 151} أمر احترافي واشتراكات VIP.
+              ابدأ بربط واتساب بالكود أو QR أولاً، وبعد نجاح الاتصال أنشئ حسابك بكود تحقق يُرسل إلى نفس الرقم. بعدها تتحكم في إعدادات نسختك من لوحة التحكم، مع {overview?.totalCommands ?? 151} أمراً احترافياً.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -149,13 +142,6 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                 <Smartphone className="h-4 w-4" />
                 🚀 تنصيب البوت الآن
               </a>
-              <button
-                type="button"
-                onClick={() => onNavigateAuth('register')}
-                className="rh-btn-crimson rounded-[14px] px-5 py-3 text-sm"
-              >
-                📝 إنشاء حساب جديد (كود واتساب OTP)
-              </button>
               <button
                 type="button"
                 onClick={() => onNavigateAuth('login')}
