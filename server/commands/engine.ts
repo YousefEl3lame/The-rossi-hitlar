@@ -1729,6 +1729,13 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "استثمار": {
+      const result = doInvest(ecoScope, argsText);
+      commandAllowed = result.ok;
+      reply = result.reply;
+      break;
+    }
+
     case "فلوسي": {
       const wallet = getWallet(ecoScope);
       reply = [wallet.reply, BRAND_NAME].join("\n\n");
