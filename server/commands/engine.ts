@@ -1533,17 +1533,67 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     case "شعر": {
-      reply = "يا صاحِ خُذْ من دربِ عزمِكَ منزلاً\nفالنورُ يولدُ حينَ تمضي مُقبِلاً";
+      reply = "بيتان من الشعر:\nيا صاحِ خُذْ من دربِ عزمِكَ منزلاً\nفالنورُ يولدُ حينَ تمضي مُقبِلاً";
       break;
     }
 
     case "مزاج": {
       const moods = [
-        "مزاجك النهارده محتاج راحة وكوباية حاجة بتحبها ☕",
-        "خليك هادي، يومك لسه فيه فرص حلوة 🙂",
-        "ابتسم، يمكن أحلى حاجة في يومك لسه جاية ✨",
+        "مودك النهارده عالي والطاقة عندك جميلة ✨",
+        "محتاج تشحن طاقتك شوية وتريح دماغك ☕",
+        "مودك رايق ودماغك صافية، كمل يومك بابتسامة 🙂",
       ];
       reply = moods[Math.floor(Math.random() * moods.length)];
+      break;
+    }
+
+    case "نسبة_مئوية": {
+      const match = argsText.match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s+من\\s+(-?\\d+(?:\\.\\d+)?)\\s*$/);
+      if (!match) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .نسبة_مئوية 25 من 200";
+      } else {
+        const part = Number(match[1]);
+        const total = Number(match[2]);
+        if (!Number.isFinite(part) || !Number.isFinite(total) || total === 0) {
+          commandAllowed = false;
+          reply = "⚠️ أدخل رقمين صحيحين، ويجب ألا يكون الرقم الثاني صفرًا.";
+        } else {
+          reply = "📊 النسبة المئوية: " + ((part / total) * 100).toFixed(2) + "%";
+        }
+      }
+      break;
+    }
+
+    case "تحويل_تاريخ": {
+      const match = argsText.match(/^\\s*(\\d{4})-(\\d{2})-(\\d{2})\\s*$/);
+      if (!match) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .تحويل_تاريخ YYYY-MM-DD";
+      } else {
+        const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+        if (Number.isNaN(date.getTime()) || date.getUTCFullYear() !== Number(match[1]) || date.getUTCMonth() !== Number(match[2]) - 1 || date.getUTCDate() !== Number(match[3])) {
+          commandAllowed = false;
+          reply = "⚠️ التاريخ غير صحيح.";
+        } else {
+          const gregorian = new Intl.DateTimeFormat("ar-EG", { dateStyle: "long", timeZone: "UTC" }).format(date);
+          const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", { dateStyle: "long", timeZone: "UTC" }).format(date);
+          reply = "📅 التاريخ الميلادي: " + gregorian + "\\n🌙 التاريخ الهجري: " + hijri;
+        }
+      }
+      break;
+    }
+
+    case "سبوتيفاي": {
+      if (!argsText.trim()) {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = "🎵 اكتب اسم الأغنية أو رابط Spotify بعد الأمر.";
+      } else {
+        chargeQuota = false;
+        commandAllowed = false;
+        reply = "⚠️ البحث عن الأغاني غير متاح حاليًا من هذا الأمر.";
+      }
       break;
     }
 
