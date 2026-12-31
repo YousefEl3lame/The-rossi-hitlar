@@ -12,9 +12,7 @@ import { closeDatabase, getDb, initDatabase } from "../server/db.ts";
 import { createApiRouter } from "../server/routes/api.ts";
 import { clearRateLimitBucketsForTest } from "../server/services/rateLimit.ts";
 import {
-  downloadInstagramNoWatermark,
-  downloadTiktokNoWatermark,
-  registerSocialFetchOverride,
+  extractFirstUrl,
   validateInstagramUrl,
   validateTiktokUrl,
 } from "../server/services/socialDownloader.ts";
@@ -995,54 +993,26 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "22. .تجميد generates bounded local test payload with SHA-256 and 5 MB safety clamp",
+    "22. .تجميد is a harmless text-only acknowledgement",
     async () => {
       const defs = getAllCommandDefinitions();
       assert.ok(defs.some((d) => d.name === "تجميد"));
-
-      const defRes = await executeBotCommand({
-        userId: "own_1",
-        text: ".تجميد",
-        channel: "web",
-        skipRateWindow: true,
-      });
-      assert.equal(defRes.handled, true);
-      assert.equal(defRes.allowed, true);
-      const parsedDefault = JSON.parse(defRes.reply) as {
-        command: string;
-        mode: string;
-        bytesGenerated: number;
-        generationTimeMs: number;
-        sha256: string;
-        preview: string;
-      };
-      assert.equal(parsedDefault.command, ".تجميد");
-      assert.equal(parsedDefault.mode, "local-simulator");
-      assert.equal(parsedDefault.bytesGenerated, 100000);
-      assert.match(parsedDefault.sha256, /^[a-f0-9]{64}$/);
-      assert.ok(parsedDefault.preview.startsWith("LOCAL_BOT_TEST_PAYLOAD_"));
-
-      const customRes = await executeBotCommand({
-        userId: "own_1",
-        text: ".تجميد 250000",
-        channel: "web",
-        skipRateWindow: true,
-      });
-      const parsedCustom = JSON.parse(customRes.reply) as { bytesGenerated: number };
-      assert.equal(parsedCustom.bytesGenerated, 250000);
-
-      const clampedRes = await executeBotCommand({
-        userId: "own_1",
-        text: ".تجميد 999999999",
-        channel: "web",
-        skipRateWindow: true,
-      });
-      const parsedClamped = JSON.parse(clampedRes.reply) as { bytesGenerated: number };
-      assert.equal(parsedClamped.bytesGenerated, 5 * 1024 * 1024);
+      for (const text of [".تجميد", ".تجميد 250000", ".تجميد 999999999"]) {
+        const result = await executeBotCommand({
+          userId: "own_1",
+          text,
+          channel: "web",
+          skipRateWindow: true,
+        });
+        assert.equal(result.handled, true);
+        assert.equal(result.allowed, true);
+        assert.match(result.reply, /رسالة تجريبية فقط/);
+        assert.doesNotMatch(result.reply, /bytesGenerated|LOCAL_BOT_TEST_PAYLOAD/);
+      }
     },
   ],
   [
-    "23. .تيكتوك & .انستا resolve aliases, block unsafe domains/SSRF, and fetch watermark-free video & images",
+    "23. .تيكتوك & .انستا validate public links and reject invalid input without fetching",
     async () => {
       assert.equal(resolveCommandDefinition("تيكتوك")?.name, "تيك_توك");
       assert.equal(resolveCommandDefinition("انستا")?.name, "انستا");
@@ -1052,81 +1022,19 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(validateInstagramUrl("http://169.254.169.254/latest/meta-data").ok, false);
       assert.equal(validateInstagramUrl("https://tiktok.com/@x/video/1").ok, false);
 
-      const badCmd = await executeBotCommand({
-        userId: "own_1",
-        text: ".تيكتوك https://example.com/not-tiktok",
-        channel: "whatsapp",
-        skipRateWindow: true,
-      });
-      assert.equal(badCmd.allowed, false);
-
-      const fakeVideoBytes = Buffer.alloc(1024, 0x41);
-      const fakeImageBytes = Buffer.alloc(1024, 0x42);
-
-      registerSocialFetchOverride(async (input) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "https://www.tikwm.com/api/") {
-          return new Response(
-            JSON.stringify({
-              code: 0,
-              data: {
-                title: "Clean TikTok Clip",
-                hdplay: "https://cdn.tikwm.example/no-wm-hd.mp4",
-                wmplay: "https://cdn.tikwm.example/watermarked.mp4",
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url === "https://cdn.tikwm.example/no-wm-hd.mp4") {
-          return new Response(fakeVideoBytes, { status: 200, headers: { "content-type": "video/mp4" } });
-        }
-        if (url === "https://www.instagram.com/api/graphql") {
-          return new Response(
-            JSON.stringify({
-              data: {
-                xdt_shortcode_media: {
-                  is_video: false,
-                  edge_media_to_caption: { edges: [{ node: { text: "IG Carousel" } }] },
-                  edge_sidecar_to_children: {
-                    edges: [
-                      { node: { is_video: true, video_url: "https://scontent.cdninstagram.com/reel.mp4" } },
-                      { node: { is_video: false, display_url: "https://scontent.cdninstagram.com/photo.jpg" } },
-                    ],
-                  },
-                },
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url === "https://scontent.cdninstagram.com/reel.mp4") {
-          return new Response(fakeVideoBytes, { status: 200, headers: { "content-type": "video/mp4" } });
-        }
-        if (url === "https://scontent.cdninstagram.com/photo.jpg") {
-          return new Response(fakeImageBytes, { status: 200, headers: { "content-type": "image/jpeg" } });
-        }
-        return new Response("Not found", { status: 404 });
-      });
-
-      try {
-        const ttDl = await downloadTiktokNoWatermark("https://www.tiktok.com/@user/video/1234567890");
-        assert.equal(ttDl.ok, true);
-        if (ttDl.ok) {
-          assert.equal(ttDl.items.length, 1);
-          assert.equal(ttDl.items[0].kind, "video");
-          assert.equal(ttDl.items[0].mime, "video/mp4");
-        }
-
-        const igDl = await downloadInstagramNoWatermark("https://www.instagram.com/p/C9AbCdEf123/");
-        assert.equal(igDl.ok, true);
-        if (igDl.ok) {
-          assert.equal(igDl.items.length, 2);
-          assert.equal(igDl.items[0].kind, "video");
-          assert.equal(igDl.items[1].kind, "image");
-        }
-      } finally {
-        registerSocialFetchOverride(null);
+      for (const [command, url] of [
+        [".تيكتوك", "https://example.com/not-tiktok"],
+        [".انستا", "https://tiktok.com/@x/video/1"],
+      ]) {
+        const result = await executeBotCommand({
+          userId: "own_1",
+          text: command + " " + url,
+          channel: "whatsapp",
+          skipRateWindow: true,
+        });
+        assert.equal(result.handled, true);
+        assert.equal(result.allowed, false);
+        assert.match(result.reply, /ليس رابط|غير صالح/);
       }
     },
   ],
