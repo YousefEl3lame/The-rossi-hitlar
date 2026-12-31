@@ -2759,7 +2759,7 @@ async function startWhatsappSocketInternal(
               'صورة', 'صورة_ذكاء', 'تصميم', 'فيديو', 'يوتيوب_فيديو', 'تيك_توك', 'تيكتوك',
               'انستا', 'انستغرام', 'انستجرام', 'سبوتيفاي', 'سبورتيفاي', 'spotify',
               'صوت', 'يوتيوب_صوت', 'سبورت_فاي', 'تحسين_صورة', 'ازالة_الخلفية', 'ضغط_فيديو', 'قص_صوت',
-              'باركود', 'قراءة_باركود', 'vv', 'vo', 'viewonce', 'viewmedia', 'rvo',
+              'باركود', 'قراءة_باركود',
             ]);
             const menuImagePath = path.resolve(process.cwd(), 'image', 'menu.png');
           const isMenuOverviewCommand =
