@@ -877,7 +877,6 @@ const tests: Array<[string, () => Promise<void> | void]> = [
           ).run(userId, username, `${username}@web.local`, username, createdAt, createdAt);
           const created = createWhatsappSessionRecord({ userId, label: `${username} install`, linkMethod: "qr" });
           assert.equal(created.ok, true);
-          if (!created.ok) throw new Error(created.message);
           const connected = handleConnectionSuccess({
             sessionId: created.session.id,
             rawJidOrPhone: `${phone}@s.whatsapp.net`,
