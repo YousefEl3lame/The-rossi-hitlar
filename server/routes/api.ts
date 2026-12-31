@@ -1122,7 +1122,7 @@ export function createApiRouter(): express.Router {
   const sessionSettingsSchema = z.object({
     sleepMode: z.boolean().optional(),
     zarfGroupName: z.string().trim().max(25).optional(),
-    zarfGroupDescription: z.string().trim().max(2048).optional(),
+    zarfGroupDescription: z.string().trim().max(512).optional(),
   }).strict().refine((value) => Object.keys(value).length > 0);
 
   router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
