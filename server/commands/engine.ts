@@ -151,12 +151,14 @@ export interface CommandResult {
       | "description"
       | "invite"
       | "brand"
-      | "anti_delete";
+      | "anti_delete"
+      | "poll";
     targetJids?: string[];
     text?: string;
     description?: string;
     firstMessage?: string;
     secondMessage?: string;
+    options?: string[];
   };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
@@ -1970,7 +1972,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         commandAllowed = false;
         reply = "⚠️ الاستخدام: .تصويت السؤال | الخيار الأول | الخيار الثاني (حتى 12 خيارًا).";
       } else {
-        whatsappAction = { type: "poll", text: parts[0], targetJids: parts.slice(1) };
+        whatsappAction = { type: "poll", text: parts[0], options: parts.slice(1) };
         reply = "📊 جاري إنشاء التصويت...";
       }
       break;
