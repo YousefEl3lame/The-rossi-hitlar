@@ -72,11 +72,6 @@ import {
 } from './sticker.ts';
 import { savePaymentProofBuffer } from './storage.ts';
 import {
-  downloadInstagramNoWatermark,
-  downloadTiktokNoWatermark,
-  extractFirstUrl,
-} from './socialDownloader.ts';
-import {
   buildSpotifyCaption,
   buildSpotifyTextFallback,
   downloadSpotifyTrack,
@@ -1508,8 +1503,6 @@ async function startWhatsappSocketInternal(
           isAstickerQueueAlias || /^\.(ملصق_صوتي|صوت_ملصق|audiosticker|s_audio)(\s|$)/i.test(text);
         const isStickerCmdText =
           isAudioStickerCmdText || /^\.(ملصق_متحرك|ملصق|sticker|s)(\s|$)/i.test(text);
-        const isTiktokCmdText = /^\.(تيكتوك|تيك_توك|tiktok|tt)(\s|$)/i.test(text);
-        const isInstaCmdText = /^\.(انستا|انستغرام|انستجرام|insta|ig)(\s|$)/i.test(text);
         const isSpotifyCmdText = /^\.(سبورتيفاي|سبوتيفاي|سبوتفي|spotify)(\s|$)/i.test(text);
         const isSpotifySearchCmdText = /^\.سبورت_فاي(\s|$)/i.test(text);
         const isAiChatCmdText = /^\.(شات|gpt|ai-chat|chatgpt)(\s|$)/i.test(text);
@@ -2347,69 +2340,6 @@ async function startWhatsappSocketInternal(
               await reactToMessage(sock, remoteJid, msg.key, '❌');
             }
             continue;
-          }
-
-          if (
-            result.allowed &&
-            ((isTiktokCmdText && result.commandName === 'تيك_توك') ||
-              (isInstaCmdText && result.commandName === 'انستا'))
-          ) {
-            const mediaUrl = extractFirstUrl(text);
-            if (mediaUrl) {
-              try {
-                const dl =
-                  result.commandName === 'تيك_توك'
-                    ? await downloadTiktokNoWatermark(mediaUrl)
-                    : await downloadInstagramNoWatermark(mediaUrl);
-                if (!dl.ok) {
-                  await sock.sendMessage(remoteJid, { text: dl.message }, { quoted: msg });
-                  await reactToMessage(sock, remoteJid, msg.key, '❌');
-                } else {
-                  for (let i = 0; i < dl.items.length; i += 1) {
-                    const item = dl.items[i];
-                    const itemCaption = i === 0 ? dl.caption : undefined;
-                    if (item.kind === 'video') {
-                      await sock.sendMessage(
-                        remoteJid,
-                        {
-                          video: item.buffer,
-                          mimetype: item.mime || 'video/mp4',
-                          caption: itemCaption,
-                        },
-                        { quoted: msg },
-                      );
-                    } else {
-                      await sock.sendMessage(
-                        remoteJid,
-                        {
-                          image: item.buffer,
-                          mimetype: item.mime || 'image/jpeg',
-                          caption: itemCaption,
-                        },
-                        { quoted: msg },
-                      );
-                    }
-                  }
-                  if (!isWhatsappOwnerPhone(senderPhone)) {
-                    commitQuotaConsumption(
-                      sessionNow.user_id,
-                      result.commandName === 'تيك_توك' ? 'video' : 'command',
-                    );
-                  }
-                  await reactToMessage(sock, remoteJid, msg.key, '✅');
-                }
-              } catch (err) {
-                await sock.sendMessage(
-                  remoteJid,
-                  {
-                    text: `❌ تعذر تنزيل الميديا: ${err instanceof Error ? err.message : 'خطأ غير متوقع'}`,
-                  },
-                  { quoted: msg },
-                );
-                await reactToMessage(sock, remoteJid, msg.key, '❌');
-              }
-              continue;
-            }
           }
 
           if (result.allowed && isGroup && result.commandName === 'مراقبة') {
