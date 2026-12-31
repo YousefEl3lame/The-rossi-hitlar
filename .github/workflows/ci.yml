@@ -25,10 +25,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
       - name: Install dependencies
+        id: install_dependencies
         run: npm install
       - name: TypeScript validation
         run: npm run lint
       - name: System tests
         run: npm run test:system
       - name: Production build
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: npm run build
