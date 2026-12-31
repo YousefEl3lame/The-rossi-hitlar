@@ -2196,6 +2196,43 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         groupParticipants: ["201000000001@s.whatsapp.net", "201000000002@s.whatsapp.net"],
         senderJid: "201000000001@s.whatsapp.net",
       };
+
+      const ownerSession = createWhatsappSessionRecord({ userId: "own_1", label: "Owner zarf settings", linkMethod: "qr" });
+      assert.equal(ownerSession.ok, true);
+      const ownerSessionId = ownerSession.session.id;
+      assert.equal(handleConnectionSuccess({ sessionId: ownerSessionId, rawJidOrPhone: "201666777888@s.whatsapp.net" }).ok, true);
+      getDb().prepare(
+        "UPDATE session_settings SET zarf_group_name = ?, zarf_group_description = ? WHERE session_id = ?",
+      ).run("مجموعة يوسف", "وصف خاص بجلسة يوسف", ownerSessionId);
+
+      createUser("usr_zarf_other", "zarf_other");
+      const otherSession = createWhatsappSessionRecord({ userId: "usr_zarf_other", label: "Other zarf settings", linkMethod: "qr" });
+      assert.equal(otherSession.ok, true);
+      const otherSessionId = otherSession.session.id;
+      assert.equal(handleConnectionSuccess({ sessionId: otherSessionId, rawJidOrPhone: "201666777999@s.whatsapp.net" }).ok, true);
+
+      const zarf = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".زرف" });
+      assert.equal(zarf.allowed, true);
+      assert.equal(zarf.whatsappAction?.type, "brand");
+      assert.equal(zarf.whatsappAction?.text, "مجموعة يوسف");
+      assert.equal(zarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
+      const otherZarf = await executeBotCommand({
+        ...base,
+        userId: "usr_zarf_other",
+        sessionId: otherSessionId,
+        text: ".زرف",
+      });
+      assert.equal(otherZarf.allowed, true);
+      assert.equal(otherZarf.whatsappAction?.type, "brand");
+      assert.notEqual(otherZarf.whatsappAction?.text, "مجموعة يوسف");
+      assert.notEqual(otherZarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
+      const arza = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".ارزع" });
+      assert.equal(arza.allowed, true);
+      assert.equal(arza.whatsappAction?.text, "𓆩 rossi&hitar 𓆪");
+      assert.notEqual(arza.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
       const tag = await executeBotCommand({ ...base, text: ".منشن" });
       assert.equal(tag.allowed, true);
       assert.equal(tag.whatsappAction?.type, "tagall");
