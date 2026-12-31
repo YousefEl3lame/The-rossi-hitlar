@@ -2066,20 +2066,6 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           reply = "📢 تم إرسال الإشعار إلى " + users.length + " مستخدم.";
         }
       } else {
-          const users = db
-            .prepare("SELECT id FROM users WHERE is_banned = 0")
-            .all() as Array<{ id: string }>;
-          for (const u of users) {
-            createNotification(
-              u.id,
-              BRAND_NAME,
-              argsText.slice(0, 500),
-              "info",
-            );
-          }
-          reply = `📢 تم إرسال الإشعار إلى ${users.length} مستخدم.`;
-        }
-      } else {
         chargeQuota = false;
         reply = `⚙️ الأمر \`${resolvedName}\` مسجل في الكتالوج؛ أضف منطق التنفيذ الخاص به داخل \`engine.ts\`.`;
       }
