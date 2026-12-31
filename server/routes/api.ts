@@ -1108,6 +1108,7 @@ export function createApiRouter(): express.Router {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
       return;
     }
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
     const settings = db
       .prepare('SELECT sleep_mode, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
       .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string } | undefined;
@@ -1138,6 +1139,7 @@ export function createApiRouter(): express.Router {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
       return;
     }
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
 
     const updates: string[] = [];
     const values: Array<string | number> = [];
