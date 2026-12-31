@@ -183,7 +183,7 @@ function getOrCreateWhatsappInstallUser(phone: string): { userId: string; create
   const suffix = generateId('wa').slice(-6);
   const id = generateId('usr');
   const username = `wa_${phone}_${suffix}`;
-  const email = `wa_${phone}_${suffix}@accounts.rossi-hitlar.local`;
+  const email = `wa_${phone}_${suffix}@web.local`;
   const displayName = `مستخدم واتساب ${formatPhoneDisplay(phone)}`;
   db.prepare(
     `INSERT INTO users (id, username, email, display_name, password_hash, role, phone, plan, created_at, updated_at)
