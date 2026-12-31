@@ -61,7 +61,7 @@ export async function findLicensedEpisode(seriesName: string, episodeNumber: num
       .filter((item) => item.name && /\.(mp4|m4v|webm)$/i.test(item.name))
       .filter((item) => !item.name!.includes("__ia_thumb"))
       .filter((item) => item.source === "original" || !item.source)
-      .filter((item) => !item.size || Number(item.size) <= 80 * 1024 * 1024)
+      .filter((item) => !item.size || Number(item.size) <= 100000 * 1024 * 1024)
       .sort((left, right) => Number(right.size || 0) - Number(left.size || 0))[0];
     if (!file?.name) continue;
 
@@ -69,9 +69,9 @@ export async function findLicensedEpisode(seriesName: string, episodeNumber: num
     const mediaResponse = await fetch(`https://archive.org/download/${encodeURIComponent(identifier)}/${encodedPath}`, {
       signal: AbortSignal.timeout(45000),
     });
-    if (!mediaResponse.ok || Number(mediaResponse.headers.get("content-length") || 0) > 80 * 1024 * 1024) continue;
+    if (!mediaResponse.ok || Number(mediaResponse.headers.get("content-length") || 0) > 100000 * 1024 * 1024) continue;
     const buffer = Buffer.from(await mediaResponse.arrayBuffer());
-    if (!buffer.length || buffer.length > 80 * 1024 * 1024) continue;
+    if (!buffer.length || buffer.length > 100000 * 1024 * 1024) continue;
 
     return { buffer, fileName: file.name.split("/").pop() || `episode-${episodeNumber}.mp4`, title, license };
   }
