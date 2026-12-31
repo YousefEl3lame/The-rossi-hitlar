@@ -321,19 +321,3 @@ export function extractReplyContext(
 
   return null;
 }
-
-export function buildViewOnceNoReplyMessage(): string {
-  return '❌ رد على صورة أو فيديو أو فويس (عرض لمرة واحدة) بالأمر `.vv`';
-}
-
-export function buildViewOnceErrorMessage(errMsg: string, notes: string[] = []): string {
-  const cleanErr = String(errMsg || 'تعذر تحميل الميديا').trim();
-  const detailLines =
-    notes.length > 0 ? `\n\n*التفاصيل:*\n${notes.map((n) => `• ${n}`).join('\n')}` : '';
-  return (
-    `❌ فشل استرجاع الميديا (عرض لمرة واحدة).\n` +
-    `السبب: ${cleanErr}` +
-    detailLines +
-    `\n\n💡 نصيحة: رد على الرسالة قبل ما تفتحها على موبايلك.`
-  );
-}
