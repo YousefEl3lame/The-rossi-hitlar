@@ -122,7 +122,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string }; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete' | 'poll'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string; options?: string[] }; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -2109,6 +2109,18 @@ async function startWhatsappSocketInternal(
                 if (action.secondMessage) {
                   await sock.sendMessage(remoteJid, { text: action.secondMessage });
                 }
+              } else if (action.type === 'poll') {
+                const values = (action.options || []).filter((value) => value.trim()).slice(0, 12);
+                if (!action.text?.trim() || values.length < 2) {
+                  throw new Error('التصويت يحتاج سؤالًا وخيارين على الأقل.');
+                }
+                await sock.sendMessage(remoteJid, {
+                  poll: {
+                    name: action.text.trim().slice(0, 250),
+                    values: values.map((value) => value.slice(0, 100)),
+                    selectableCount: 1,
+                  },
+                }, { quoted: msg });
               } else if (action.type === 'invite') {
                 const code = await sock.groupInviteCode(remoteJid);
                 if (!code) throw new Error('واتساب لم يرجع رابط دعوة للمجموعة.');
