@@ -1797,7 +1797,12 @@ async function startWhatsappSocketInternal(
         const menuSelection = resolveSectionSelection(msg, text);
         if (menuSelection && !claimMenuSelection(sessionId, msg.key.id)) continue;
         if (menuSelection?.type === 'home') {
-                    await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
+          await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined);
+          await reactToMessage(sock, remoteJid, msg.key, '✅');
+          continue;
+        }
+        if (menuSelection?.type === 'category_page') {
+          await sendSectionsMenu(sock, remoteJid, msg, msg.pushName || undefined, menuSelection.pageNumber);
           await reactToMessage(sock, remoteJid, msg.key, '✅');
           continue;
         }
