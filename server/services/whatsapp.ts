@@ -1463,7 +1463,7 @@ async function startWhatsappSocketInternal(
           const addressedByNickname =
             normalizedNickname.length >= 2 && normalizedText.includes(normalizedNickname);
           const containsInsult = insultTerms.some((term) => normalizedText.includes(normalizeArabic(term)));
-          if (addressedByNickname && containsInsult) {
+          if (addressedByNickname) {
             const kindReplies = [
               'ربنا يسامحك ويغفرلك ويهدي قلبك ❤️',
               'يا صاحبي، ربنا يصلح حالك ويبعد عنك كل ضيق.',
@@ -1496,7 +1496,10 @@ async function startWhatsappSocketInternal(
               'الاحترام بيكبرنا كلنا، ربنا يكرمك.',
               'ربنا يسامحك ويجعل أيامك كلها خير وبركة.',
             ];
-            const reply = kindReplies[Math.floor(Math.random() * kindReplies.length)];
+            const greetingReply = `أيوه أنا ${nickname} ❤️\nلعرض الأوامر اكتب .اوامر أو .menu`;
+            const reply = containsInsult
+              ? kindReplies[Math.floor(Math.random() * kindReplies.length)]
+              : greetingReply;
             try {
               await sock.sendMessage(remoteJid, { text: reply });
             } catch (err) {
