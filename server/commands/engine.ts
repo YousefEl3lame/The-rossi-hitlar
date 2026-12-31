@@ -1548,7 +1548,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     case "نسبة_مئوية": {
-      const match = argsText.match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s+من\\s+(-?\\d+(?:\\.\\d+)?)\\s*$/);
+      const match = argsText.match(/^\s*(-?\d+(?:\.\d+)?)\s+من\s+(-?\d+(?:\.\d+)?)\s*$/);
       if (!match) {
         commandAllowed = false;
         reply = "⚠️ الاستخدام: .نسبة_مئوية 25 من 200";
@@ -1566,7 +1566,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
     }
 
     case "تحويل_تاريخ": {
-      const match = argsText.match(/^\\s*(\\d{4})-(\\d{2})-(\\d{2})\\s*$/);
+      const match = argsText.match(/^\s*(\d{4})-(\d{2})-(\d{2})\s*$/);
       if (!match) {
         commandAllowed = false;
         reply = "⚠️ الاستخدام: .تحويل_تاريخ YYYY-MM-DD";
@@ -1578,7 +1578,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         } else {
           const gregorian = new Intl.DateTimeFormat("ar-EG", { dateStyle: "long", timeZone: "UTC" }).format(date);
           const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", { dateStyle: "long", timeZone: "UTC" }).format(date);
-          reply = "📅 التاريخ الميلادي: " + gregorian + "\\n🌙 التاريخ الهجري: " + hijri;
+          reply = "📅 التاريخ الميلادي: " + gregorian + "\n🌙 التاريخ الهجري: " + hijri;
         }
       }
       break;
