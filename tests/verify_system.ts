@@ -2202,8 +2202,8 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       const ownerSessionId = ownerSession.session.id;
       assert.equal(handleConnectionSuccess({ sessionId: ownerSessionId, rawJidOrPhone: "201666777888@s.whatsapp.net" }).ok, true);
       getDb().prepare(
-        "UPDATE session_settings SET zarf_group_name = ?, zarf_group_description = ? WHERE session_id = ?",
-      ).run("مجموعة يوسف", "وصف خاص بجلسة يوسف", ownerSessionId);
+        "INSERT INTO bot_user_settings (user_id, zarf_group_name, zarf_group_description, bot_nickname, updated_at) VALUES (?, ?, ?, ?, ?)",
+      ).run("own_1", "مجموعة يوسف", "وصف خاص بجلسة يوسف", "رورو", Date.now());
 
       const otherCreatedAt = Date.now();
       getDb().prepare(
