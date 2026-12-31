@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS session_settings (
   sleep_mode INTEGER NOT NULL DEFAULT 0,
   zarf_group_name TEXT NOT NULL DEFAULT '',
   zarf_group_description TEXT NOT NULL DEFAULT '',
+  bot_nickname TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
 );
 
@@ -738,6 +739,7 @@ function ensureSessionSettingsColumns(db: Database.Database): void {
     ['sleep_mode', `ALTER TABLE session_settings ADD COLUMN sleep_mode INTEGER NOT NULL DEFAULT 0`],
     ['zarf_group_name', `ALTER TABLE session_settings ADD COLUMN zarf_group_name TEXT NOT NULL DEFAULT ''`],
     ['zarf_group_description', `ALTER TABLE session_settings ADD COLUMN zarf_group_description TEXT NOT NULL DEFAULT ''`],
+    ['bot_nickname', `ALTER TABLE session_settings ADD COLUMN bot_nickname TEXT NOT NULL DEFAULT ''`],
   ];
   for (const [col, sql] of migrations) {
     if (!existing.has(col)) db.exec(sql);
