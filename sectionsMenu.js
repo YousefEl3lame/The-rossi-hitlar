@@ -175,6 +175,14 @@ async function sendNativeFlowList(sock, jid, quoted, bodyText, footerText, butto
   }
 }
 
+/**
+ * @param {any} sock
+ * @param {string} jid
+ * @param {any} quoted
+ * @param {string} [userName]
+ * @param {number} [requestedPage]
+ * @returns {Promise<void>}
+ */
 export async function sendSectionsMenu(sock, jid, quoted, userName = "", requestedPage = 1) {
   const liveSections = getLiveSections();
   const totalCommands = liveSections.reduce((sum, section) => sum + section.commands.length, 0);
@@ -385,6 +393,11 @@ export function resolveSectionReply(msg, body = "") {
   return trimmed || null;
 }
 
+/**
+ * @param {any} msg
+ * @param {string} [body]
+ * @returns {{type: "home"} | {type: "category_page", pageNumber: number} | {type: "section", sectionNumber: number} | {type: "section_page", sectionNumber: number, pageNumber: number} | {type: "command", commandName: string} | null}
+ */
 export function resolveSectionSelection(msg, body = "") {
   const rowId = extractSelectedRowId(msg);
   const selected = String(rowId || "").trim();
