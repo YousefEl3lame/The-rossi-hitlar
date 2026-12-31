@@ -1647,7 +1647,8 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
-    case "سبوتيفاي": {
+    case "سبوتيفاي":
+    case "سبورت_فاي": {
       if (!argsText.trim()) {
         chargeQuota = false;
         resultCostType = "none";
@@ -1656,7 +1657,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       } else {
         try {
           const result = await searchSpotifyApi(argsText);
-          reply = buildSpotifyTextFallback(result.main, result.tracks, ".سبورتيفاي");
+          reply = buildSpotifyTextFallback(result.main, result.tracks, "." + resolvedName);
         } catch (error) {
           commandAllowed = false;
           reply = "⚠️ تعذر البحث في Spotify: " + (error instanceof Error ? error.message : "خطأ غير معروف");
@@ -2046,10 +2047,25 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         PENDING_QUIZZES.clear();
         reply = "✅ تم تنظيف الكاش ومؤقتات Rate Limit.";
       } else if (resolvedName === "إذاعة") {
-        if (argsText) {
+        const broadcastText = argsText.trim();
+        if (!broadcastText) {
           commandAllowed = false;
-          reply = `⚠️ الاستخدام: \`${resolvedName} <نص الرسالة>\``;
+          reply = "⚠️ الاستخدام: ." + resolvedName + " <نص الرسالة>";
         } else {
+          const users = db
+            .prepare("SELECT id FROM users WHERE is_banned = 0")
+            .all() as Array<{ id: string }>;
+          for (const u of users) {
+            createNotification(
+              u.id,
+              BRAND_NAME,
+              broadcastText.slice(0, 500),
+              "info",
+            );
+          }
+          reply = "📢 تم إرسال الإشعار إلى " + users.length + " مستخدم.";
+        }
+      } else {
           const users = db
             .prepare("SELECT id FROM users WHERE is_banned = 0")
             .all() as Array<{ id: string }>;
