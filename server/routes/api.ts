@@ -1107,10 +1107,14 @@ export function createApiRouter(): express.Router {
   router.get('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
     const db = getDb();
     const session = db
-      .prepare('SELECT id, user_id FROM whatsapp_sessions WHERE id = ?')
-      .get(req.params.id) as { id: string; user_id: string } | undefined;
+      .prepare('SELECT s.id, s.user_id, u.email FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?')
+      .get(req.params.id) as { id: string; user_id: string; email: string } | undefined;
     if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
+      return;
+    }
+    if (isTemporaryInstallEmail(session.email)) {
+      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات البوت.' });
       return;
     }
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
