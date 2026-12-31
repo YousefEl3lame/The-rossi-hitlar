@@ -1,3 +1,5 @@
+import heroImage from '../assets/images/hero_obsidian_monolith_1797488418837.jpg';
+import crestImage from '../assets/images/emblem_sovereign_crest_1797488415665.jpg';
 import type {
   AuthUser,
   ClientDashboardData,
@@ -14,8 +16,8 @@ import type {
   WhatsappSession,
 } from '../types';
 
-export const ASSET_HERO_URL = '/src/assets/images/hero_obsidian_monolith_1797488418837.jpg';
-export const ASSET_CREST_URL = '/src/assets/images/emblem_sovereign_crest_1797488415665.jpg';
+export const ASSET_HERO_URL = heroImage;
+export const ASSET_CREST_URL = crestImage;
 export const ASSET_VIP_BANNER_URL = '/src/assets/images/banner_vip_card_1797488415946.jpg';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
