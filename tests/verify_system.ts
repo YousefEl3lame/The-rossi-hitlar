@@ -2231,6 +2231,23 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(otherZarf.whatsappAction?.type, "brand");
       assert.notEqual(otherZarf.whatsappAction?.text, "مجموعة يوسف");
       assert.notEqual(otherZarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+      const originalDefaultZarfDescription = `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
+
+𝑻𝒉𝒆 𝑫𝒂𝒓𝒌 𝑷𝒍𝒂𝒄𝒆...
+
+انت هنا ليه؟
+أكيد بتسأل ليه حصل كده...
+عايز تنصب البوت؟
+ولا عايز تفهم حصل ايه وتاخد حقك؟ 👇
+
+𖤓 𝑰𝒏𝒔𝒕𝒂𝒍𝒍 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑩𝒐𝒕
+↬ the-rossi-hitlar-production.up.railway.app
+
+𖤓 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑪𝒉𝒂𝒏و𝒆𝒍
+↬ https://whatsapp.com/channel/0029Vb9gBRl3WHTTN2NMD336
+
+𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑾𝒂𝒔 𝑯𝒆𝒓𝒆...`;
+      assert.equal(otherZarf.whatsappAction?.description, originalDefaultZarfDescription);
 
       const arza = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".ارزع" });
       assert.equal(arza.allowed, true);
