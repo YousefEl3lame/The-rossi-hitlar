@@ -1605,7 +1605,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
 
     case "فلوسي": {
       const wallet = getWallet(ecoScope);
-      reply = wallet.reply + "\\n\\n" + BRAND_NAME;
+      reply = [wallet.reply, BRAND_NAME].join("\n\n");
       break;
     }
 
