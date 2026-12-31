@@ -675,10 +675,12 @@
       <section class="panel" id="panel-owner">
         <h3>🛡️ بوابة المالك</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="icon-btn primary" type="button" id="modeToggleBtn" onclick="toggleMode()">الوضع: عام</button>
-          <button class="icon-btn" type="button" id="autoToggleBtn" onclick="toggleAuto()">الرد التلقائي: مفعل</button>
+          <button class="icon-btn primary" type="button" disabled aria-disabled="true" title="غير مربوط بإعدادات البوت">الوضع العام: غير متصل</button>
+          <button class="icon-btn" type="button" disabled aria-disabled="true" title="غير مربوط بإعدادات البوت">الرد التلقائي: غير متصل</button>
         </div>
-        <div id="ownerMsg" style="margin-top:10px;color:var(--muted);"></div>
+        <div id="ownerMsg" role="status" style="margin-top:10px;color:var(--muted);">
+          التحكم في الوضع العام والرد التلقائي غير متاح من الموقع حاليًا؛ لم يتم ربطهما بإعدادات تشغيل البوت بعد.
+        </div>
       </section>
     </main>
 
@@ -716,8 +718,6 @@
 
     const FIXED_PAIR_CODE = "ABCD-1234";
     let currentCode = FIXED_PAIR_CODE;
-    let modePublic = true;
-    let autoReply = true;
     let soundOn = true;
 
     function escapeHtml(v) {
@@ -913,18 +913,6 @@
       box.innerHTML = list.length
         ? list.map((c) => `<div class="cmd-row"><strong>${escapeHtml(c.cmd)}</strong><div style="color:var(--muted);font-size:0.9rem;">${escapeHtml(c.desc)}</div></div>`).join("")
         : `<div style="color:var(--muted);">لا توجد نتائج.</div>`;
-    }
-
-    function toggleMode() {
-      modePublic = !modePublic;
-      document.getElementById("modeToggleBtn").textContent = modePublic ? "الوضع: عام" : "الوضع: خاص";
-      document.getElementById("ownerMsg").textContent = "تم تحديث وضع التشغيل.";
-    }
-
-    function toggleAuto() {
-      autoReply = !autoReply;
-      document.getElementById("autoToggleBtn").textContent = autoReply ? "الرد التلقائي: مفعل" : "الرد التلقائي: متوقف";
-      document.getElementById("ownerMsg").textContent = "تم تحديث الرد التلقائي.";
     }
 
     async function copySupportPhone() {
