@@ -33,6 +33,7 @@ export const STORE_ITEMS: StoreItemDef[] = [
   { id: 6, emoji: '🛥️', name: 'يخت ملكي', price: 7500, sellPrice: 5250, description: 'رمز النخبة والثراء الفاحش' },
   { id: 7, emoji: '🏰', name: 'قصر الإمبراطورية', price: 15000, sellPrice: 10500, description: 'عقار أسطوري في القمة' },
   { id: 8, emoji: '👑', name: 'تاج ROSSI & HITLAR', price: 30000, sellPrice: 21000, description: 'أعلى وسام شرف اقتصادي' },
+  { id: 9, emoji: '⚔️', name: 'سيف حديدي', price: 500, sellPrice: 350, description: 'سلاح تقليدي ضمن نظام المغامرات' },
 ];
 
 interface MissionDef {
@@ -1114,20 +1115,22 @@ export function getStoreMenu(): EconomyResult {
 // 13. .شراء رقم_المنتج [الكمية]
 export function buyStoreItem(scope: EconomyScope, argsText: string): EconomyResult {
   const tokens = argsText.trim().split(/\s+/).filter(Boolean);
-  const itemId = parseStrictPositiveInt(tokens[0]);
-  const quantity = tokens[1] ? parseStrictPositiveInt(tokens[1]) : 1;
+  const namedItem = STORE_ITEMS.find((candidate) => candidate.name === argsText.trim());
+  const itemId = namedItem?.id ?? parseStrictPositiveInt(tokens[0]);
+  const quantityToken = namedItem ? tokens[2] : tokens[1];
+  const quantity = quantityToken ? parseStrictPositiveInt(quantityToken) : 1;
 
   if (!itemId || !quantity || quantity > 100) {
     return {
       ok: false,
       reply: formatCard('🛍️ شراء من المتجر', [
-        '❌ يرجى إدخال رقم منتج صحيح (1 - 8) وكمية صالحة.',
+        '❌ يرجى إدخال رقم أو اسم منتج صحيح وكمية صالحة.',
         '📌 مثال: `.شراء 1` أو `.شراء 2 2`',
       ]),
     };
   }
 
-  const item = STORE_ITEMS.find((i) => i.id === itemId);
+  const item = namedItem || STORE_ITEMS.find((i) => i.id === itemId);
   if (!item) {
     return {
       ok: false,
