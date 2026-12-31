@@ -1522,6 +1522,77 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+    case "حقيقة": {
+      const facts = [
+        "حقيقة علمية: الضوء أسرع من الصوت بمراحل؛ لذلك نرى البرق قبل سماع الرعد.",
+        "حقيقة علمية: قلب الإنسان يضخ الدم إلى أنحاء الجسم باستمرار.",
+        "حقيقة علمية: الأخطبوط يمتلك ثلاثة قلوب.",
+      ];
+      reply = facts[Math.floor(Math.random() * facts.length)];
+      break;
+    }
+
+    case "شعر": {
+      reply = "يا صاحِ خُذْ من دربِ عزمِكَ منزلاً\nفالنورُ يولدُ حينَ تمضي مُقبِلاً";
+      break;
+    }
+
+    case "مزاج": {
+      const moods = [
+        "مزاجك النهارده محتاج راحة وكوباية حاجة بتحبها ☕",
+        "خليك هادي، يومك لسه فيه فرص حلوة 🙂",
+        "ابتسم، يمكن أحلى حاجة في يومك لسه جاية ✨",
+      ];
+      reply = moods[Math.floor(Math.random() * moods.length)];
+      break;
+    }
+
+    case "توافق": {
+      const names = argsText.split("|").map((part) => part.trim()).filter(Boolean);
+      if (names.length !== 2) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام الصحيح: .توافق الاسم الأول | الاسم الثاني";
+      } else {
+        const seed = [...names.join("|")].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+        const percentage = 50 + (seed % 51);
+        reply = "💞 نسبة التوافق بين " + names[0] + " و" + names[1] + ": " + percentage + "%";
+      }
+      break;
+    }
+
+    case "تحويل_وحدة": {
+      const match = argsText.match(/^\s*(-?\d+(?:\.\d+)?)\s*(km|كيلومتر|m|متر|cm|سم|kg|كجم|g|جرام|mile|ميل)\s*(?:إلى|الى|to)\s*(km|كيلومتر|m|متر|cm|سم|kg|كجم|g|جرام|mile|ميل)\s*$/i);
+      const units: Record<string, { dimension: string; factor: number; label: string }> = {
+        km: { dimension: "length", factor: 1000, label: "كم" },
+        كيلومتر: { dimension: "length", factor: 1000, label: "كم" },
+        m: { dimension: "length", factor: 1, label: "متر" },
+        متر: { dimension: "length", factor: 1, label: "متر" },
+        cm: { dimension: "length", factor: 0.01, label: "سم" },
+        سم: { dimension: "length", factor: 0.01, label: "سم" },
+        mile: { dimension: "length", factor: 1609.344, label: "ميل" },
+        ميل: { dimension: "length", factor: 1609.344, label: "ميل" },
+        kg: { dimension: "mass", factor: 1000, label: "كجم" },
+        كجم: { dimension: "mass", factor: 1000, label: "كجم" },
+        g: { dimension: "mass", factor: 1, label: "جرام" },
+        جرام: { dimension: "mass", factor: 1, label: "جرام" },
+      };
+      if (!match) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .تحويل_وحدة 5 km إلى متر";
+      } else {
+        const [, rawValue, fromRaw, toRaw] = match;
+        const from = units[fromRaw.toLowerCase()];
+        const to = units[toRaw.toLowerCase()];
+        if (!from || !to || from.dimension !== to.dimension) {
+          commandAllowed = false;
+          reply = "⚠️ لا يمكن التحويل بين وحدتين من نوعين مختلفين.";
+        } else {
+          const converted = (Number(rawValue) * from.factor) / to.factor;
+          reply = "🔄 نتيجة التحويل: " + rawValue + " " + from.label + " = " + Number(converted.toFixed(6)) + " " + to.label;
+        }
+      }
+      break;
+    }
     default: {
       if (resolvedName === "الأخطاء") {
         const rows = db
