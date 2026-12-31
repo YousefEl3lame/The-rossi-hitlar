@@ -1945,6 +1945,85 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
       break;
     }
 
+
+    case "قوانين": {
+      chargeQuota = false;
+      reply = [
+        "📜 *قوانين المجموعة*",
+        "1. احترام جميع الأعضاء وعدم الإساءة.",
+        "2. منع السبام والإعلانات والروابط الضارة.",
+        "3. عدم نشر محتوى مخالف أو انتهاك خصوصية الآخرين.",
+        "4. الالتزام بتعليمات مشرفي المجموعة.",
+        "5. استخدام الأوامر بشكل مسؤول.",
+        "",
+        "يمكن للمشرفين تخصيص القوانين لاحقًا."
+      ].join("\\n");
+      break;
+    }
+    case "تصويت": {
+      chargeQuota = false;
+      const parts = argsText.split("|").map((part) => part.trim()).filter(Boolean);
+      if (ctx.channel !== "whatsapp" || !ctx.isGroup) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .تصويت يعمل داخل مجموعات واتساب فقط.";
+      } else if (parts.length < 3 || parts.length > 13) {
+        commandAllowed = false;
+        reply = "⚠️ الاستخدام: .تصويت السؤال | الخيار الأول | الخيار الثاني (حتى 12 خيارًا).";
+      } else {
+        whatsappAction = { type: "poll", text: parts[0], targetJids: parts.slice(1) };
+        reply = "📊 جاري إنشاء التصويت...";
+      }
+      break;
+    }
+    case "حظي": {
+      const percentage = Math.floor(Math.random() * 101);
+      const mood = percentage >= 80 ? "يومك مبشر جدًا 🍀" : percentage >= 50 ? "حظك متوسط، خليك متفائل ✨" : "خدها بهدوء ومتستعجلش 🌱";
+      reply = `🍀 نسبة حظك النهارده: *${percentage}%*\\n${mood}\\n(للتسلية فقط)`;
+      break;
+    }
+    case "مين": {
+      if (!ctx.isGroup || !ctx.groupParticipants?.length) {
+        commandAllowed = false;
+        reply = "⚠️ أمر .مين يعمل داخل مجموعة واتساب فيها أعضاء متاحون.";
+      } else {
+        const candidates = ctx.groupParticipants.filter((jid) => jid && !jid.includes("status@"));
+        const selected = candidates[Math.floor(Math.random() * candidates.length)];
+        if (!selected) {
+          commandAllowed = false;
+          reply = "ℹ️ مفيش أعضاء متاحين للاختيار.";
+        } else {
+          replyMentions = [selected];
+          reply = `🎯 الاختيار العشوائي وقع على @${selected.split("@")[0].split(":")[0]}!`;
+        }
+      }
+      break;
+    }
+    case "ميمز": {
+      const subject = argsText.trim();
+      if (!subject) {
+        commandAllowed = false;
+        reply = "😂 الاستخدام: .ميمز اكتب الموقف أو العبارة اللي عايز تعمل منها ميم.";
+      } else {
+        const templates = [
+          `لما ${subject} يحصل وأنا عامل نفسي مش واخد بالي 😂`,
+          `أنا قبل ${subject}: 😎\\nأنا بعد ${subject}: 💀`,
+          `توقعت ${subject} يبقى سهل... طلع محتاج صبر 😂`,
+        ];
+        reply = `🤣 *ميمز ROSSI & HITLAR*\\n\\n${templates[Math.floor(Math.random() * templates.length)]}`;
+      }
+      break;
+    }
+    case "دمج": {
+      const parts = argsText.split("|").map((part) => part.trim()).filter(Boolean);
+      if (parts.length !== 2) {
+        commandAllowed = false;
+        reply = "🖼️ الاستخدام الحالي: .دمج النص الأول | النص الثاني\\nدمج الصور يحتاج إرسال صورتين معًا، وده لسه مش مدعوم في مسار الرسائل الحالي.";
+      } else {
+        reply = `🧩 *النص المدمج*\\n${parts[0]}\\n────────────\\n${parts[1]}`;
+      }
+      break;
+    }
+
     case "توافق": {
       const names = argsText.split("|").map((part) => part.trim()).filter(Boolean);
       if (names.length !== 2) {
