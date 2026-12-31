@@ -400,7 +400,10 @@ for (const section of CATALOG_SECTIONS) {
       description,
       costType,
       requiresOwner: section.requiresOwner,
-      requiresGroupAdmin: section.requiresGroupAdmin,
+      // Reading group rules and creating polls are member-facing commands,
+      // even though they live in the group-management section.
+      requiresGroupAdmin:
+        name === "قوانين" || name === "تصويت" ? false : section.requiresGroupAdmin,
       usage: `.${name}`,
     };
 
