@@ -635,7 +635,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   const resolvedName = effectiveCommandName!;
   const costType = def?.costType ?? "none";
   const requiresOwner = def?.requiresOwner ?? false;
-  const requiresGroupAdmin = def?.requiresGroupAdmin ?? true;
+  const requiresGroupAdmin = def?.requiresGroupAdmin ?? !["ثيم", "قوانين", "تصويت", "حظي", "مين", "ميمز", "دمج"].includes(resolvedName);
 
   const cmdRow = db
     .prepare("SELECT is_enabled FROM command_registry WHERE name = ?")
