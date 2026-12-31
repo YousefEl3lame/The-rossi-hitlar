@@ -574,10 +574,12 @@ function ClientSessionsView({
 
 function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData; onRefresh: () => Promise<void> }) {
   const provisional = data.user.email.endsWith('@web.local');
+  const userPhoneDigits = data.user.phone?.replace(/\D/g, '') || '';
   const connectedSession = data.sessions.find((session) =>
-    session.status === 'connected' && (!data.user.phone || session.connectedPhone === data.user.phone),
+    session.status === 'connected' &&
+    (!userPhoneDigits || session.connectedPhone?.replace(/\D/g, '') === userPhoneDigits),
   );
-  const linkedPhone = data.user.phone || connectedSession?.connectedPhone || '';
+  const linkedPhone = connectedSession?.connectedPhone || data.user.phone || '';
   const [phone, setPhone] = useState(linkedPhone);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
