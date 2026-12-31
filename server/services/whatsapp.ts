@@ -1765,7 +1765,7 @@ async function startWhatsappSocketInternal(
           ];          const addressedByNickname =
             normalizedNickname.length >= 2 && normalizedText.includes(normalizedNickname);
           const containsInsult = insultTerms.some((term) => normalizedText.includes(normalizeArabic(term)));
-          if (addressedByNickname) {
+          if (addressedByNickname || containsInsult) {
             const kindReplies = [
               'مالك بيا يعرص ياللي بتتناك🖕🙂',
               'ابعد عندي علشان منكش اللي جابك😆🖕.',
