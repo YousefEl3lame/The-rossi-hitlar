@@ -716,6 +716,10 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   });
 
   switch (resolvedName) {
+    case "تجميد": {
+      reply = "🧊 تم استلام أمر التجميد. دي رسالة تجريبية فقط، من غير تعطيل أو تجميد لأي خدمة.";
+      break;
+    }
     case "ارزع": {
       chargeQuota = false;
       if (ctx.channel !== "whatsapp" || !ctx.isGroup || !ctx.chatJid) {
