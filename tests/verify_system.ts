@@ -2392,6 +2392,24 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.match(mathQuiz.reply, /تحدي الرياضيات/);
     },
   ],
+  [
+    "36. Series category and licensed episode command are registered and validate input",
+    async () => {
+      const { getAllCommandDefinitions, resolveCommandDefinition } = await import("../server/commands/catalog.ts");
+      const categories = [...new Set(getAllCommandDefinitions().map((command) => command.category))];
+      assert.equal(categories.length, 16);
+      assert.equal(categories.includes("16. المسلسلات"), true);
+      assert.equal(resolveCommandDefinition("مسلسل")?.category, "16. المسلسلات");
+      const invalid = await executeBotCommand({
+        userId: "own_1",
+        text: ".مسلسل",
+        channel: "whatsapp",
+        skipRateWindow: true,
+      });
+      assert.equal(invalid.allowed, false);
+      assert.match(invalid.reply, /اسم المسلسل رقم الحلقة/);
+    },
+  ],
 ];
 
 async function run() {
