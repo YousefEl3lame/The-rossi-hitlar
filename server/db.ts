@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS session_settings (
   zarf_group_name TEXT NOT NULL DEFAULT '',
   zarf_group_description TEXT NOT NULL DEFAULT '',
   bot_nickname TEXT NOT NULL DEFAULT '',
+  profanity_replies INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
 
@@ -766,6 +767,7 @@ function ensureSessionSettingsColumns(db: Database.Database): void {
     ['zarf_group_name', `ALTER TABLE session_settings ADD COLUMN zarf_group_name TEXT NOT NULL DEFAULT ''`],
     ['zarf_group_description', `ALTER TABLE session_settings ADD COLUMN zarf_group_description TEXT NOT NULL DEFAULT ''`],
     ['bot_nickname', `ALTER TABLE session_settings ADD COLUMN bot_nickname TEXT NOT NULL DEFAULT ''`],
+    ['profanity_replies', `ALTER TABLE session_settings ADD COLUMN profanity_replies INTEGER NOT NULL DEFAULT 0`],
   ];
   for (const [col, sql] of migrations) {
     if (!existing.has(col)) db.exec(sql);
