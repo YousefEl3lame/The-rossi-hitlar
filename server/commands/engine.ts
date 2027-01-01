@@ -1657,7 +1657,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
           const j = Math.floor(Math.random() * (i + 1));
           [names[i], names[j]] = [names[j], names[i]];
         }
-        reply = "🔀 الترتيب العشوائي:\\n" + names.map((name, index) => (index + 1) + ". " + name).join("\\n");
+        reply = "🔀 الترتيب العشوائي:\\n" + names.map((name, index) => (index + 1) + ". " + name).join("\n");
       }
       break;
     }
