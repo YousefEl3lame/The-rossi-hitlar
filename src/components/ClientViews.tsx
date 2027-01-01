@@ -501,10 +501,7 @@ function ClientSessionsView({
                   </div>
                 </div>
 
-                {!data.user.email?.toLowerCase().endsWith('@web.local') &&
-                  !data.user.email?.toLowerCase().endsWith('@accounts.rossi-hitlar.local') && (
-                    <SessionSettingsPanel sessionId={s.id} onRefresh={onRefresh} />
-                  )}
+                <SessionSettingsPanel sessionId={s.id} onRefresh={onRefresh} />
 
                 {switchPhoneTarget === s.id && (
                   <div className="mt-3 flex gap-2">
@@ -696,6 +693,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
   const [zarfGroupName, setZarfGroupName] = useState('');
   const [zarfGroupDescription, setZarfGroupDescription] = useState('');
   const [loading, setLoading] = useState(true);
+  const [canEditSettings, setCanEditSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -706,6 +704,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
         if (cancelled) return;
         setZarfGroupName(settings.zarfGroupName);
         setZarfGroupDescription(settings.zarfGroupDescription);
+        setCanEditSettings(true);
       })
       .catch((err) => {
         if (!cancelled) setMessage(err instanceof Error ? err.message : 'تعذر تحميل إعدادات الزرف.');
@@ -717,6 +716,8 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
       cancelled = true;
     };
   }, [sessionId]);
+
+  if (!loading && !canEditSettings) return null;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
