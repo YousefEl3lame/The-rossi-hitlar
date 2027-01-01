@@ -1446,7 +1446,7 @@ async function startWhatsappSocketInternal(
           const syntheticMessage = {
             key: {
               remoteJid: selection.remoteJid,
-              id: `POLL-${selection.pollId}-${selection.voterJid.replace(/[^a-zA-Z0-9]/g, '')}`,
+              id: `POLL-${selection.pollId}-${selection.voterJid.replace(/[^a-zA-Z0-9]/g, '')}-${selection.selectedId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 48)}`,
               fromMe: false,
               participant: selection.voterJid,
             },
