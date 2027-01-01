@@ -142,7 +142,7 @@ type CommandExecutor = (ctx: {
   mediaType?: 'image' | 'video' | 'audio' | 'sticker';
   mediaDurationSeconds?: number | null;
   channel: 'whatsapp' | 'telegram' | 'web';
-}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete' | 'poll'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string; options?: string[] }; mediaAttachment?: { buffer: Buffer; fileName: string; caption: string }; qrDataUrl?: string | null }>;
+}) => Promise<{ reply: string | null; allowed?: boolean; commandName?: string | null; mentionedJids?: string[]; profilePhotoTargetJid?: string; kickTargetJid?: string; groupAdminAction?: 'promote' | 'demote' | 'demote_all'; whatsappAction?: { type: 'tagall' | 'remove' | 'promote' | 'demote' | 'lock' | 'unlock' | 'subject' | 'description' | 'invite' | 'brand' | 'anti_delete' | 'poll'; targetJids?: string[]; text?: string; description?: string; firstMessage?: string; secondMessage?: string; options?: string[]; groupPictureUrl?: string }; mediaAttachment?: { buffer: Buffer; fileName: string; caption: string }; qrDataUrl?: string | null }>;
 
 const SAFE_SESSION_ID_RE = /^wa_[a-f0-9]{16}$/;
 const sockets = new Map<string, WASocket>();
@@ -2146,6 +2146,9 @@ async function startWhatsappSocketInternal(
               } else if (action.type === 'brand') {
                 await sock.groupUpdateSubject(remoteJid, action.text || '𓆩 rossi&hitar 𓆪');
                 await sock.groupUpdateDescription(remoteJid, action.description || 'مجموعة ROSSI & HITLAR');
+                if (action.groupPictureUrl) {
+                  await sock.updateProfilePicture(remoteJid, { url: action.groupPictureUrl });
+                }
                 if (action.firstMessage) {
                   await sock.sendMessage(remoteJid, { text: action.firstMessage });
                 }
