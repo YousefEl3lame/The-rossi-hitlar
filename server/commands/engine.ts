@@ -757,7 +757,7 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         const downloaded = await downloadTiktokNoWatermark(validation.url);
         if (!downloaded.ok) {
           commandAllowed = false;
-          reply = downloaded.message;
+          reply = `❌ تنزيل تيك توك غير متاح حالياً: ${downloaded.message}`;
         } else {
           const video = downloaded.items.find((item) => item.kind === "video");
           if (!video) {
