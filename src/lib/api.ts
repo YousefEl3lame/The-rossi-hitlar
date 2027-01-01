@@ -120,7 +120,7 @@ export const api = {
   getClientDashboard: () => request<ClientDashboardData>('/api/client/dashboard'),
   markNotificationsRead: () => request<{ ok: boolean }>('/api/client/notifications/read', { method: 'POST' }),
 
-  quickPair: (payload: { linkMethod: LinkMethod; pairingPhone?: string; displayName?: string }) =>
+  quickPair: (payload: { linkMethod: LinkMethod; pairingPhone?: string; displayName?: string; insultReplies: boolean }) =>
     request<{ user: AuthUser; session: WhatsappSession }>('/api/sessions/quick-pair', {
       method: 'POST',
       body: JSON.stringify(payload),
