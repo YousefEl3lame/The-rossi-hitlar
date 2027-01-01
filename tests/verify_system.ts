@@ -50,6 +50,7 @@ import {
 } from "../server/services/telegram.ts";
 import {
   classifyWhatsappDisconnectReason,
+  containsConfiguredProfanity,
   createWhatsappSessionRecord,
   formatPairingCode,
   handleConnectionSuccess,
@@ -80,6 +81,17 @@ createUser("usr_a", "client_a");
 createUser("usr_b", "client_b");
 
 const tests: Array<[string, () => Promise<void> | void]> = [
+  [
+    "0. Arabic and English profanity matcher recognizes configured terms without partial-word false positives",
+    () => {
+      assert.equal(containsConfiguredProfanity("كسمك"), true);
+      assert.equal(containsConfiguredProfanity("يا شرموطه"), true);
+      assert.equal(containsConfiguredProfanity("FUCK you"), true);
+      assert.equal(containsConfiguredProfanity("sharmoota"), true);
+      assert.equal(containsConfiguredProfanity("good morning everyone"), false);
+      assert.equal(containsConfiguredProfanity("classroom"), false);
+    },
+  ],
   [
     "1e. New command aliases resolve without duplicate catalog tokens",
     () => {
