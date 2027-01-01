@@ -12,7 +12,6 @@ interface LandingPageProps {
 export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: LandingPageProps) {
   const [quickMethod, setQuickMethod] = useState<LinkMethod>('pairing');
   const [pairingPhone, setPairingPhone] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickErr, setQuickErr] = useState('');
   const [quickStep, setQuickStep] = useState<1 | 2 | 3 | 4>(1);
