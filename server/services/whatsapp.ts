@@ -750,7 +750,7 @@ function normalizeProfanityText(value: string): string {
     .trim();
 }
 
-function containsConfiguredProfanity(value: string): boolean {
+export function containsConfiguredProfanity(value: string): boolean {
   if (!profanityTermsCache) {
     try {
       const filePath = path.join(process.cwd(), 'assets', 'moderation', 'badwords.json');
