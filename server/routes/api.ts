@@ -966,6 +966,7 @@ export function createApiRouter(): express.Router {
     pairingPhone: z.string().trim().max(32).optional(),
     displayName: z.string().trim().max(48).optional(),
     botNickname: z.string().trim().min(1).max(24).optional(),
+    insultReplies: z.boolean().default(false),
   });
 
   router.post('/sessions/quick-pair', (req, res) => {
@@ -1020,6 +1021,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+      db.prepare('UPDATE session_settings SET profanity_replies = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.insultReplies ? 1 : 0, Date.now(), created.session.id);
       if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
       void startWhatsappSocket(created.session.id);
       res.status(201).json({ user: sanitizeUser(existingAuth.user), session: sanitizeSession(created.session) });
@@ -1134,13 +1136,14 @@ export function createApiRouter(): express.Router {
     }
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
     const settings = db
-      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
-      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
+      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description, profanity_replies FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string; profanity_replies: number } | undefined;
     res.json({
       sleepMode: Boolean(settings?.sleep_mode),
       zarfGroupName: settings?.zarf_group_name ?? '',
       zarfGroupDescription: settings?.zarf_group_description ?? '',
       botNickname: settings?.bot_nickname ?? '',
+      insultReplies: Boolean(settings?.profanity_replies),
     });
   });
 
@@ -1149,6 +1152,7 @@ export function createApiRouter(): express.Router {
     zarfGroupName: z.string().trim().max(25).optional(),
     zarfGroupDescription: z.string().trim().max(512).optional(),
     botNickname: z.string().trim().max(24).optional(),
+    insultReplies: z.boolean().optional(),
   }).strict().refine((value) => Object.keys(value).length > 0);
 
   router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
@@ -1191,6 +1195,10 @@ export function createApiRouter(): express.Router {
       updates.push('sleep_mode = ?');
       values.push(parsed.data.sleepMode ? 1 : 0);
     }
+    if (parsed.data.insultReplies !== undefined) {
+      updates.push('profanity_replies = ?');
+      values.push(parsed.data.insultReplies ? 1 : 0);
+    }
     updates.push('updated_at = ?');
     values.push(Date.now(), session.id);
     db.prepare(`UPDATE session_settings SET ${updates.join(', ')} WHERE session_id = ?`).run(...values);
@@ -1205,17 +1213,19 @@ export function createApiRouter(): express.Router {
       details: {
         zarfGroupName: parsed.data.zarfGroupName,
         zarfGroupDescription: parsed.data.zarfGroupDescription,
+        insultReplies: parsed.data.insultReplies,
       },
     });
 
     const saved = db
-      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
-      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
+      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description, profanity_replies FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string; profanity_replies: number };
     res.json({
       sleepMode: Boolean(saved.sleep_mode),
       zarfGroupName: saved.zarf_group_name,
       zarfGroupDescription: saved.zarf_group_description,
       botNickname: saved.bot_nickname,
+      insultReplies: Boolean(saved.profanity_replies),
     });
   });
 
