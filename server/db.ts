@@ -318,6 +318,17 @@ CREATE TABLE IF NOT EXISTS group_settings (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS pending_session_nicknames (
+  source_session_id TEXT NOT NULL REFERENCES whatsapp_sessions(id) ON DELETE CASCADE,
+  target_session_id TEXT NOT NULL REFERENCES whatsapp_sessions(id) ON DELETE CASCADE,
+  chat_jid TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (source_session_id, chat_jid)
+);
+CREATE INDEX IF NOT EXISTS idx_pending_session_nicknames_expiry
+  ON pending_session_nicknames (expires_at);
+
 CREATE TABLE IF NOT EXISTS whatsapp_group_mutes (
   group_jid TEXT NOT NULL,
   member_jid TEXT NOT NULL,
