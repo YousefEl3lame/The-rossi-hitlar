@@ -282,12 +282,10 @@ export function updatePlatformSettings(
   return getEffectiveSettings();
 }
 
-export function getMaxSessionsForUser(user: Pick<UserRow, 'plan' | 'custom_max_sessions'>, settings?: PlatformSettings): number {
-  const s = settings ?? getEffectiveSettings();
-  if (user.custom_max_sessions !== null && user.custom_max_sessions > 0) {
-    return user.custom_max_sessions;
-  }
-  return user.plan === 'vip' ? s.vipMaxWhatsappSessions : s.freeMaxWhatsappSessions;
+export function getMaxSessionsForUser(_user: Pick<UserRow, 'plan' | 'custom_max_sessions'>, _settings?: PlatformSettings): number {
+  // WhatsApp session count is intentionally unlimited at the application level.
+  // Actual capacity is bounded by the host's CPU, memory, storage and WhatsApp limits.
+  return Number.MAX_SAFE_INTEGER;
 }
 
 export function getUserSessionCounts(userId: string): { total: number; connected: number; active: number } {
@@ -308,29 +306,6 @@ export function getUserSessionCounts(userId: string): { total: number; connected
   };
 }
 
-function pauseExcessSessions(userId: string, maxAllowed: number, nowMs: number): string[] {
-  const db = getDb();
-  const sessions = db
-    .prepare(
-      `SELECT id FROM whatsapp_sessions
-       WHERE user_id = ? AND status != 'paused_plan'
-       ORDER BY created_at ASC`,
-    )
-    .all(userId) as Array<{ id: string }>;
-
-  if (sessions.length <= maxAllowed) return [];
-  const toPause = sessions.slice(maxAllowed).map((s) => s.id);
-  const stmt = db.prepare(
-    `UPDATE whatsapp_sessions
-     SET status = 'paused_plan', last_error = 'تم إيقاف الجلسة مؤقتاً لانتهاء أو إلغاء باقة VIP وتجاوز حد الباقة المجانية.', disconnected_at = ?, updated_at = ?
-     WHERE id = ?`,
-  );
-  for (const sid of toPause) {
-    stmt.run(nowMs, nowMs, sid);
-  }
-  return toPause;
-}
-
 export function syncUserExpiry(userId: string, nowMs: number = Date.now()): UserRow | undefined {
   const db = getDb();
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
@@ -342,7 +317,6 @@ export function syncUserExpiry(userId: string, nowMs: number = Date.now()): User
       db.prepare(
         `UPDATE users SET plan = 'free', vip_expires_at = NULL, updated_at = ? WHERE id = ? AND plan = 'vip'`,
       ).run(nowMs, user.id);
-      pauseExcessSessions(user.id, settings.freeMaxWhatsappSessions, nowMs);
       createNotification(
         user.id,
         'انتهاء اشتراك VIP',
@@ -1081,7 +1055,6 @@ export function cancelSubscriptionOrPayment(
       db.prepare(
         `UPDATE users SET plan = 'free', vip_expires_at = NULL, updated_at = ? WHERE id = ?`,
       ).run(nowMs, req.user_id);
-      pauseExcessSessions(req.user_id, settings.freeMaxWhatsappSessions, nowMs);
     }
 
     createNotification(
