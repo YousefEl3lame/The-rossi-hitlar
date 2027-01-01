@@ -102,8 +102,8 @@
     let currentLang=initialLang(), rawCode='', pollTimer=null, sessionId=null;
     function applyLang(){
       const t=I18N[currentLang];document.documentElement.lang=currentLang;document.documentElement.dir=t.dir;
-      $('langToggle').textContent=t.toggle;$('descText').textContent=t.desc;$('phoneLabel').textContent=t.phoneLabel;
-      $('phone').placeholder=t.placeholder;$('pairBtn').textContent=t.pairBtn;$('codeHeader').textContent=t.codeHeader;
+      $('langToggle').textContent=t.toggle;$('descText').textContent=t.desc;$('phoneLabel').textContent=t.phoneLabel;$('nicknameLabel').textContent=t.nicknameLabel;
+      $('botNickname').placeholder=t.nicknamePlaceholder;$('phone').placeholder=t.placeholder;$('pairBtn').textContent=t.pairBtn;$('codeHeader').textContent=t.codeHeader;
       $('copyBtn').textContent=t.copyBtn;$('stepsList').innerHTML=t.steps.map(s=>'<li>'+s+'</li>').join('');
       $('dashboardLink').textContent=t.dashboard;
     }
