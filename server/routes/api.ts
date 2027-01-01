@@ -1132,7 +1132,7 @@ export function createApiRouter(): express.Router {
       return;
     }
     if (isTemporaryInstallEmail(session.email) && !session.is_verified) {
-      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
+      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الجلسة.' });
       return;
     }
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
@@ -1159,7 +1159,7 @@ export function createApiRouter(): express.Router {
   router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
     const parsed = sessionSettingsSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ error: 'إعدادات الزرف غير صالحة.' });
+      res.status(400).json({ error: 'إعدادات الجلسة غير صالحة.' });
       return;
     }
     const db = getDb();
@@ -1171,7 +1171,7 @@ export function createApiRouter(): express.Router {
       return;
     }
     if (isTemporaryInstallEmail(session.email) && !session.is_verified) {
-      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
+      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الجلسة.' });
       return;
     }
 
