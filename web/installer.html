@@ -123,7 +123,7 @@
       if(pollTimer)clearInterval(pollTimer);sessionId=null;rawCode='';$('codeBox').style.display='none';$('alertBox').style.display='none';
       btn.disabled=true;btn.textContent=t.pairing;
       try{
-        const data=await apiRequest('/api/sessions/quick-pair',{method:'POST',body:JSON.stringify({linkMethod:'pairing',pairingPhone:phone,displayName:'ROSSI & HITLAR'})});
+        const data=await apiRequest('/api/sessions/quick-pair',{method:'POST',body:JSON.stringify({linkMethod:'pairing',pairingPhone:phone})});
         sessionId=data.session.id;
         if(data.session.pairingCode){rawCode=data.session.pairingCode;renderCode(rawCode);$('codeBox').style.display='block';}
         showMsg(t.codeReady,'ok');
