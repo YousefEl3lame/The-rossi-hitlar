@@ -51,9 +51,9 @@ function pruneMenuPolls() {
     pendingMenuPolls.delete(oldest);
   }
   while (processedMenuPollVotes.size > 5000) {
-    const oldest = processedMenuPollVotes.values().next().value;
-    if (!oldest) break;
-    processedMenuPollVotes.delete(oldest);
+    const oldestKey = processedMenuPollVotes.keys().next().value;
+    if (!oldestKey) break;
+    processedMenuPollVotes.delete(oldestKey);
   }
 }
 
@@ -111,10 +111,10 @@ export function resolveMenuPollUpdates(sock, updates = []) {
       for (const voterJid of option.voters) {
         if (!voterJid) continue;
         const voteKey = `${pollId}:${voterJid}`;
-        const previousSelection = processedMenuPollVotes.get(voteKey);
-        // Ignore repeated poll updates for the same choice, but allow the same
-        // person to change their vote and open another category from this poll.
-        if (previousSelection === selectedId) continue;
+        // A poll vote is a one-shot menu action. WhatsApp may replay older
+        // pollUpdates or include the same voter in multiple update batches;
+        // never route the same poll/voter twice, even if a replay differs.
+        if (processedMenuPollVotes.has(voteKey)) continue;
         processedMenuPollVotes.set(voteKey, selectedId);
         selections.push({
           remoteJid: entry.jid,
