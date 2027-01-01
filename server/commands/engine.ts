@@ -64,6 +64,7 @@ import {
 } from "../services/groupElite.ts";
 import { clearRateLimitBucketsForTest } from "../services/rateLimit.ts";
 import {
+  downloadTiktokNoWatermark,
   extractFirstUrl,
   validateInstagramUrl,
   validateTiktokUrl,
@@ -742,22 +743,48 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
   });
 
   switch (resolvedName) {
-    case "تيك_توك":
-    case "انستا": {
-      const isTikTok = resolvedName === "تيك_توك";
+    case "تيك_توك": {
+      chargeQuota = true;
       const checked = extractFirstUrl(argsText);
-      const validation = checked
-        ? (isTikTok ? validateTiktokUrl(checked) : validateInstagramUrl(checked))
-        : null;
+      const validation = checked ? validateTiktokUrl(checked) : null;
+      if (!checked) {
+        commandAllowed = false;
+        reply = "⚠️ ابعت رابط تيك توك عام وصحيح بعد الأمر.";
+      } else if (!validation?.ok) {
+        commandAllowed = false;
+        reply = validation?.message || "❌ الرابط غير صالح.";
+      } else {
+        const downloaded = await downloadTiktokNoWatermark(validation.url);
+        if (!downloaded.ok) {
+          commandAllowed = false;
+          reply = downloaded.message;
+        } else {
+          const video = downloaded.items.find((item) => item.kind === "video");
+          if (!video) {
+            commandAllowed = false;
+            reply = "⚠️ الرابط يحتوي على صور شرائح وليس فيديو، وتنزيل الشرائح غير مدعوم حاليًا.";
+          } else {
+            mediaAttachment = {
+              buffer: video.buffer,
+              fileName: "rossi-hitlar-tiktok.mp4",
+              caption: downloaded.caption,
+            };
+            reply = "🎵 تم تجهيز فيديو تيك توك، جاري إرساله...";
+          }
+        }
+      }
+      break;
+    }
+    case "انستا": {
+      const checked = extractFirstUrl(argsText);
+      const validation = checked ? validateInstagramUrl(checked) : null;
       commandAllowed = false;
       if (!checked) {
-        reply = isTikTok
-          ? "⚠️ ابعت رابط تيك توك عام وصحيح بعد الأمر."
-          : "⚠️ ابعت رابط إنستجرام عام وصحيح بعد الأمر.";
+        reply = "⚠️ ابعت رابط إنستجرام عام وصحيح بعد الأمر.";
       } else if (!validation?.ok) {
         reply = validation?.message || "❌ الرابط غير صالح.";
       } else {
-        reply = "ℹ️ تم التحقق من الرابط، لكن تنزيل المحتوى غير متاح حاليًا.";
+        reply = "ℹ️ تم التحقق من الرابط، لكن تنزيل محتوى إنستغرام غير متاح حاليًا.";
       }
       break;
     }
