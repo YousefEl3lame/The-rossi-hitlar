@@ -15,8 +15,9 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
   const [displayName, setDisplayName] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickErr, setQuickErr] = useState('');
-  const [quickStep, setQuickStep] = useState<1 | 2 | 3>(1);
+  const [quickStep, setQuickStep] = useState<1 | 2 | 3 | 4>(1);
   const [insultReplies, setInsultReplies] = useState<boolean | null>(null);
+  const [botNickname, setBotNickname] = useState('');
 
   async function handleQuickLink(e: FormEvent) {
     e.preventDefault();
@@ -40,13 +41,22 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
       return;
     }
 
+    if (quickStep === 3) {
+      if (!botNickname.trim()) {
+        setQuickErr('اكتب اسم البوت الأول.');
+        return;
+      }
+      setQuickStep(4);
+      return;
+    }
+
     setQuickBusy(true);
     try {
       const res = await api.quickPair({
         linkMethod: quickMethod,
         pairingPhone: quickMethod === 'pairing' ? pairingPhone.trim() : undefined,
-        displayName: displayName.trim() || undefined,
         insultReplies: insultReplies === true,
+        botNickname: botNickname.trim(),
       });
       await onQuickLinked(res.user, res.session.id);
     } catch (err) {
@@ -271,13 +281,6 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                           الخطوة 1: سيتم إنشاء جلسة QR مستقلة، وبعدها تختار شخصية البوت.
                         </p>
                       )}
-                      <input
-                        type="text"
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="اسم الجلسة أو اسمك (اختياري)"
-                        className="rh-input h-11 w-full px-3.5 text-xs"
-                      />
                       <button type="submit" className="rh-btn-crimson flex h-12 w-full items-center justify-center gap-2 rounded-[14px] text-sm">
                         <span>التالي</span>
                         <ArrowLeft className="h-4 w-4" />
@@ -310,16 +313,39 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                         <button type="submit" className="rh-btn-crimson rounded-xl py-3 text-xs font-black">التالي</button>
                       </div>
                     </>
+                  ) : quickStep === 3 ? (
+                    <>
+                      <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">
+                        <div className="text-sm font-black text-[#111111]">الخطوة 3: اختار اسم البوت</div>
+                        <p className="mt-1 text-xs font-bold text-[#374151]">الاسم اللي هيظهر لما البوت يعرّف نفسه.</p>
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        maxLength={24}
+                        value={botNickname}
+                        onChange={(e) => setBotNickname(e.target.value)}
+                        placeholder="اكتب اسم البوت (مثال: ROSSI)"
+                        className="rh-input h-12 w-full px-3.5 text-sm"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => setQuickStep(2)} className="rounded-xl border-2 border-[#111111] bg-white py-3 text-xs font-black">رجوع</button>
+                        <button type="submit" className="rh-btn-crimson rounded-xl py-3 text-xs font-black">التالي</button>
+                      </div>
+                    </>
                   ) : (
                     <>
                       <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#f3f4f6] p-4 text-center">
-                        <div className="text-sm font-black text-[#111111]">الخطوة 3: جاهز لتوليد كود الربط</div>
+                        <div className="text-sm font-black text-[#111111]">الخطوة 4: جاهز لتوليد كود الربط</div>
+                        <p className="mt-2 text-xs font-bold text-[#374151]">
+                          اسم البوت: <span className="font-black text-[#111111]">{botNickname.trim()}</span>
+                        </p>
                         <p className="mt-2 text-xs font-bold text-[#374151]">
                           الرد على الشتائم: <span className="font-black text-[#111111]">{insultReplies ? 'مفعّل — عربي وإنجليزي' : 'متوقف'}</span>
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => setQuickStep(2)} className="rounded-xl border-2 border-[#111111] bg-white py-3 text-xs font-black">رجوع</button>
+                        <button type="button" onClick={() => setQuickStep(3)} className="rounded-xl border-2 border-[#111111] bg-white py-3 text-xs font-black">رجوع</button>
                         <button
                           type="submit"
                           disabled={quickBusy}
