@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_NAME } from "./server/config.ts";
 import { getAllCommandDefinitions } from "./server/commands/catalog.ts";
-import { generateWAMessageFromContent, normalizeMessageContent, proto } from "@whiskeysockets/baileys";
+import { generateWAMessageFromContent, normalizeMessageContent, proto, getAggregateVotesInPollMessage, updateMessageWithPollUpdate } from "@whiskeysockets/baileys";
 
 export const BOT_NAME = BRAND_NAME;
 export const PREFIX = ".";
@@ -35,6 +35,95 @@ export const sections = getLiveSections().map((section) => ({
 export const allSectionCommands = Object.fromEntries(
   getAllCommandDefinitions().map((cmd) => [cmd.name, String(cmd.description || "")])
 );
+
+const pendingMenuPolls = new Map();
+const processedMenuPollVotes = new Set();
+const MENU_POLL_TTL_MS = 30 * 60 * 1000;
+
+function pruneMenuPolls() {
+  const cutoff = Date.now() - MENU_POLL_TTL_MS;
+  for (const [id, entry] of pendingMenuPolls) {
+    if (entry.createdAt < cutoff) pendingMenuPolls.delete(id);
+  }
+  while (pendingMenuPolls.size > 500) {
+    const oldest = pendingMenuPolls.keys().next().value;
+    if (!oldest) break;
+    pendingMenuPolls.delete(oldest);
+  }
+  while (processedMenuPollVotes.size > 5000) {
+    const oldest = processedMenuPollVotes.values().next().value;
+    if (!oldest) break;
+    processedMenuPollVotes.delete(oldest);
+  }
+}
+
+async function sendMenuPoll(sock, jid, quoted, title, options) {
+  const safeOptions = options
+    .filter((option) => option && option.label && option.id)
+    .map((option) => ({ label: String(option.label).slice(0, 100), id: String(option.id) }));
+  if (safeOptions.length < 2 || safeOptions.length > 12) {
+    throw new Error("قائمة التصويت يجب أن تحتوي من اختيارين إلى 12 اختياراً.");
+  }
+  const labels = safeOptions.map((option) => option.label);
+  if (new Set(labels).size !== labels.length) {
+    throw new Error("يوجد اختيار مكرر في قائمة التصويت.");
+  }
+  const sent = await sock.sendMessage(jid, {
+    poll: {
+      name: String(title || BOT_NAME).slice(0, 255),
+      values: labels,
+      selectableCount: 1,
+    },
+  }, { quoted });
+  if (sent?.key?.id) {
+    pruneMenuPolls();
+    pendingMenuPolls.set(sent.key.id, {
+      message: sent,
+      jid,
+      actions: new Map(safeOptions.map((option) => [option.label, option.id])),
+      createdAt: Date.now(),
+    });
+  }
+  return sent;
+}
+
+/**
+ * Convert decrypted votes on our menu polls into normal menu selections.
+ * The WhatsApp message-upsert pipeline then handles navigation and command
+ * execution exactly as it does for an ordinary interactive-list selection.
+ */
+export function resolveMenuPollUpdates(sock, updates = []) {
+  pruneMenuPolls();
+  const selections = [];
+  for (const item of updates || []) {
+    const pollId = item?.key?.id;
+    const entry = pollId ? pendingMenuPolls.get(pollId) : null;
+    if (!entry || !Array.isArray(item?.update?.pollUpdates)) continue;
+
+    for (const pollUpdate of item.update.pollUpdates) {
+      updateMessageWithPollUpdate(entry.message, pollUpdate);
+    }
+
+    const aggregate = getAggregateVotesInPollMessage(entry.message, sock?.user?.id);
+    for (const option of aggregate || []) {
+      const selectedId = entry.actions.get(String(option?.name || ""));
+      if (!selectedId || !Array.isArray(option?.voters)) continue;
+      for (const voterJid of option.voters) {
+        if (!voterJid) continue;
+        const voteKey = `${pollId}:${voterJid}`;
+        if (processedMenuPollVotes.has(voteKey)) continue;
+        processedMenuPollVotes.add(voteKey);
+        selections.push({
+          remoteJid: entry.jid,
+          voterJid,
+          selectedId,
+          pollId,
+        });
+      }
+    }
+  }
+  return selections;
+}
 
 function getArtworkBuffer() {
   const referenceArtworkPath = path.resolve(process.cwd(), "image", "menu-reference.jpg");
@@ -199,12 +288,11 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "", request
       `👑 *قائمة أوامر ${BOT_NAME}*`,
       `📦 ${totalCommands} أمر مسجل فعلياً في المشروع.`,
       "",
-      "👇 اضغط على «اختيار القسم» لعرض الأقسام، ثم اختر الأمر من القائمة.",
+      "🗳️ اختار القسم من التصويت، وبعدها اختار الأمر من تصويت القسم لتنفيذه.",
       "",
       "📢 القناة الرسمية:",
       CHANNEL_URL,
     ].join("\n");
-
     const artwork = getArtworkBuffer();
     if (artwork) {
       await sock.sendMessage(jid, { image: artwork, caption: introText }, { quoted });
@@ -213,38 +301,20 @@ export async function sendSectionsMenu(sock, jid, quoted, userName = "", request
     }
   }
 
-  const rows = pageSections.map((section) => ({
-    header: `قسم ${section.number}`,
-    title: section.title.slice(0, 24),
-    description: `${section.commands.length} أمر`,
+  const options = pageSections.map((section) => ({
+    label: section.title,
     id: section.rowId,
   }));
+  if (pageNumber > 1) options.push({ label: "⬅️ الأقسام السابقة", id: `.catpage_${pageNumber - 1}` });
+  if (pageNumber < totalPages) options.push({ label: "الأقسام التالية ➡️", id: `.catpage_${pageNumber + 1}` });
+  options.push({ label: "👨‍💻 المطور", id: `${PREFIX}run_${encodeURIComponent("المطور")}` });
 
-  if (pageNumber > 1) {
-    rows.push({
-      title: "⬅️ السابق",
-      description: "عرض الأقسام السابقة",
-      id: `.catpage_${pageNumber - 1}`,
-    });
-  }
-  if (pageNumber < totalPages) {
-    rows.push({
-      title: "التالي ➡️",
-      description: "عرض المزيد من الأقسام",
-      id: `.catpage_${pageNumber + 1}`,
-    });
-  }
-
-  await sendNativeFlowList(
+  await sendMenuPoll(
     sock,
     jid,
     quoted,
-    `👑 أقسام ${BOT_NAME} — الصفحة ${pageNumber} من ${totalPages}`,
-    BOT_NAME,
-    "اختيار القسم",
-    "الأقسام المتاحة",
-    rows,
-    true
+    `🗳️ أقسام ${BOT_NAME} — ${pageNumber}/${totalPages}`,
+    options
   );
 }
 
@@ -253,55 +323,20 @@ export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber, 
   const section = liveSections.find((item) => item.number === Number(sectionNumber));
   if (!section) return false;
 
-  // Send only one page per selection. WhatsApp native-flow supports at most
-  // 10 quick replies, so reserve three rows for Previous / Home / Next.
   const COMMANDS_PER_PAGE = 7;
   const totalPages = Math.max(1, Math.ceil(section.commands.length / COMMANDS_PER_PAGE));
   const pageNumber = Math.min(totalPages, Math.max(1, Number(requestedPage) || 1));
   const start = (pageNumber - 1) * COMMANDS_PER_PAGE;
   const pageCommands = section.commands.slice(start, start + COMMANDS_PER_PAGE);
 
-  const rows = pageCommands.map((cmd) => ({
-    title: `.${cmd.name}`.slice(0, 24),
-    description: String(cmd.description || "تشغيل الأمر").slice(0, 72),
-    id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
-  }));
-
-  if (pageNumber > 1) {
-    rows.push({
-      title: "⬅️ السابق",
-      description: "عرض الصفحة السابقة",
-      id: `${PREFIX}secpage_${section.number}_${pageNumber - 1}`,
-    });
-  }
-  rows.push({
-    title: "🏠 الرئيسية",
-    description: "العودة إلى قائمة الأقسام",
-    id: `${PREFIX}اوامر`,
-  });
-  if (pageNumber < totalPages) {
-    rows.push({
-      title: "التالي ➡️",
-      description: "عرض الصفحة التالية",
-      id: `${PREFIX}secpage_${section.number}_${pageNumber + 1}`,
-    });
-  }
-
   const sectionCaption = [
     `👑 *${BOT_NAME}*`,
     `📁 *${section.number}. ${section.title}*`,
     `📦 عدد الأوامر: ${section.commands.length}`,
     `📄 الصفحة ${pageNumber} من ${totalPages}`,
-    "👇 اختر الأمر أو تنقّل بين الصفحات.",
+    "🗳️ صوّت على الأمر المطلوب لتنفيذه.",
   ].join("\n");
 
-  const bodyText = [
-    `📁 ${section.number}. ${section.title}`,
-    `الأوامر ${pageNumber} من ${totalPages}`,
-  ].join("\n");
-
-  // Keep the section artwork on the first page only; navigation sends one
-  // compact interactive card and never floods the chat with every page.
   if (pageNumber === 1) {
     const artwork = getArtworkBuffer();
     if (artwork) {
@@ -309,15 +344,24 @@ export async function sendSectionCommandsCard(sock, jid, quoted, sectionNumber, 
     }
   }
 
-  await sendNativeFlowList(
+  const options = pageCommands.map((cmd) => ({
+    label: `.${cmd.name}`,
+    id: `${PREFIX}run_${encodeURIComponent(cmd.name)}`,
+  }));
+  if (pageNumber > 1) {
+    options.push({ label: "⬅️ الأوامر السابقة", id: `${PREFIX}secpage_${section.number}_${pageNumber - 1}` });
+  }
+  options.push({ label: "🏠 الأقسام الرئيسية", id: `${PREFIX}اوامر` });
+  if (pageNumber < totalPages) {
+    options.push({ label: "الأوامر التالية ➡️", id: `${PREFIX}secpage_${section.number}_${pageNumber + 1}` });
+  }
+
+  await sendMenuPoll(
     sock,
     jid,
     quoted,
-    bodyText,
-    BOT_NAME,
-    "اختيار الأمر",
-    section.title.slice(0, 24),
-    rows
+    `🗳️ ${section.title} — صفحة ${pageNumber}/${totalPages}`,
+    options
   );
   return true;
 }
