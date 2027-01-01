@@ -1129,16 +1129,13 @@ export function createApiRouter(): express.Router {
       return;
     }
     if (isTemporaryInstallEmail(session.email)) {
-      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات البوت.' });
+      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
       return;
     }
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
-    db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
     const settings = db
-      .prepare(`SELECT ss.sleep_mode, ss.bot_nickname, us.zarf_group_name, us.zarf_group_description
-               FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
-               WHERE ss.session_id = ?`)
-      .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
+      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
     res.json({
       sleepMode: Boolean(settings?.sleep_mode),
       zarfGroupName: settings?.zarf_group_name ?? '',
@@ -1157,51 +1154,46 @@ export function createApiRouter(): express.Router {
   router.patch('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
     const parsed = sessionSettingsSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ error: 'إعدادات الجلسة غير صالحة.' });
+      res.status(400).json({ error: 'إعدادات الزرف غير صالحة.' });
       return;
     }
     const db = getDb();
     const session = db
-      .prepare('SELECT id, user_id FROM whatsapp_sessions WHERE id = ?')
-      .get(req.params.id) as { id: string; user_id: string } | undefined;
+      .prepare('SELECT s.id, s.user_id, u.email FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?')
+      .get(req.params.id) as { id: string; user_id: string; email: string } | undefined;
     if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
       return;
     }
-    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
-    db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
+    if (isTemporaryInstallEmail(session.email)) {
+      res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
+      return;
+    }
 
-    const userUpdates: string[] = [];
-    const userValues: Array<string | number> = [];
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
+    const updates: string[] = [];
+    const values: Array<string | number> = [];
     if (parsed.data.zarfGroupName !== undefined) {
-      userUpdates.push('zarf_group_name = ?');
-      userValues.push(parsed.data.zarfGroupName);
+      updates.push('zarf_group_name = ?');
+      values.push(parsed.data.zarfGroupName);
     }
     if (parsed.data.zarfGroupDescription !== undefined) {
-      userUpdates.push('zarf_group_description = ?');
-      userValues.push(parsed.data.zarfGroupDescription);
+      updates.push('zarf_group_description = ?');
+      values.push(parsed.data.zarfGroupDescription);
     }
-    if (userUpdates.length) {
-      userUpdates.push('updated_at = ?');
-      userValues.push(Date.now(), session.user_id);
-      db.prepare(`UPDATE bot_user_settings SET ${userUpdates.join(', ')} WHERE user_id = ?`).run(...userValues);
+    // Retain compatibility with existing internal flows, but the client dashboard
+    // only exposes the Zarf fields and never allows changing the chosen bot name.
+    if (parsed.data.botNickname !== undefined) {
+      updates.push('bot_nickname = ?');
+      values.push(parsed.data.botNickname);
     }
-
-    if (parsed.data.botNickname !== undefined || parsed.data.sleepMode !== undefined) {
-      const updates: string[] = [];
-      const values: Array<string | number> = [];
-      if (parsed.data.botNickname !== undefined) {
-        updates.push('bot_nickname = ?');
-        values.push(parsed.data.botNickname);
-      }
-      if (parsed.data.sleepMode !== undefined) {
-        updates.push('sleep_mode = ?');
-        values.push(parsed.data.sleepMode ? 1 : 0);
-      }
-      updates.push('updated_at = ?');
-      values.push(Date.now(), session.id);
-      db.prepare(`UPDATE session_settings SET ${updates.join(', ')} WHERE session_id = ?`).run(...values);
+    if (parsed.data.sleepMode !== undefined) {
+      updates.push('sleep_mode = ?');
+      values.push(parsed.data.sleepMode ? 1 : 0);
     }
+    updates.push('updated_at = ?');
+    values.push(Date.now(), session.id);
+    db.prepare(`UPDATE session_settings SET ${updates.join(', ')} WHERE session_id = ?`).run(...values);
 
     writeAuditLog({
       actorId: req.authUser!.id,
@@ -1210,14 +1202,15 @@ export function createApiRouter(): express.Router {
       action: 'whatsapp.session_settings_updated',
       targetType: 'whatsapp_session',
       targetId: session.id,
-      details: parsed.data,
+      details: {
+        zarfGroupName: parsed.data.zarfGroupName,
+        zarfGroupDescription: parsed.data.zarfGroupDescription,
+      },
     });
 
     const saved = db
-      .prepare(`SELECT ss.sleep_mode, ss.bot_nickname, us.zarf_group_name, us.zarf_group_description
-               FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
-               WHERE ss.session_id = ?`)
-      .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
+      .prepare('SELECT sleep_mode, bot_nickname, zarf_group_name, zarf_group_description FROM session_settings WHERE session_id = ?')
+      .get(session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
     res.json({
       sleepMode: Boolean(saved.sleep_mode),
       zarfGroupName: saved.zarf_group_name,
