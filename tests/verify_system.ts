@@ -273,7 +273,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "3. Multi-tenant session limits: Free plan allows 1 session (QR or Pairing)",
+    "3. Multi-tenant sessions: Free plan can create multiple independent WhatsApp sessions",
     () => {
       const badPairing = createWhatsappSessionRecord({
         userId: "usr_a",
@@ -297,8 +297,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       }
 
       const s2 = createWhatsappSessionRecord({ userId: "usr_a", label: "A2", linkMethod: "qr" });
-      assert.equal(s2.ok, false);
-      if (!s2.ok) assert.equal(s2.code, "LIMIT_REACHED");
+      const s3 = createWhatsappSessionRecord({ userId: "usr_a", label: "A3", linkMethod: "qr" });
+      const s4 = createWhatsappSessionRecord({ userId: "usr_a", label: "A4", linkMethod: "pairing", pairingPhone: "201111111111" });
+      assert.equal(s2.ok, true);
+      assert.equal(s3.ok, true);
+      assert.equal(s4.ok, true);
     },
   ],
   [
@@ -490,7 +493,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "12. Admin Cancel subscription reverts VIP -> Free and pauses excess sessions",
+    "12. Admin Cancel subscription reverts VIP -> Free without pausing WhatsApp sessions",
     () => {
       const activePay = db
         .prepare("SELECT id FROM payment_requests WHERE user_id = 'usr_a' AND status = 'Approved'")
@@ -504,7 +507,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       const paused = db
         .prepare("SELECT COUNT(*) as c FROM whatsapp_sessions WHERE user_id = 'usr_a' AND status = 'paused_plan'")
         .get() as { c: number };
-      assert.equal(paused.c, 2);
+      assert.equal(paused.c, 0);
     },
   ],
   [
