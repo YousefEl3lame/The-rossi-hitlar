@@ -3139,6 +3139,17 @@ async function startWhatsappSocketInternal(
             continue;
           }
 
+          if (result.allowed && result.commandName === 'تيك_توك' && result.mediaAttachment) {
+            await sock.sendMessage(remoteJid, {
+              video: result.mediaAttachment.buffer,
+              mimetype: 'video/mp4',
+              fileName: result.mediaAttachment.fileName,
+              caption: result.mediaAttachment.caption,
+            }, { quoted: msg });
+            await reactToMessage(sock, remoteJid, msg.key, '✅');
+            continue;
+          }
+
           if (result.reply) {
             if (result.mentionedJids?.length) {
               await sock.sendMessage(
