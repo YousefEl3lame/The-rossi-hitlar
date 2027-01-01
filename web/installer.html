@@ -120,7 +120,7 @@
     async function requestPair(){
       const t=I18N[currentLang],phone=$('phone').value.trim(),btn=$('pairBtn');
       if(!phone)return showMsg(t.errEmpty,'err');
-      if(!/^[1-9]\\d{9,14}$/.test(phone))return showMsg(t.errPhone,'err');
+      if(!/^[1-9]\d{9,14}$/.test(phone))return showMsg(t.errPhone,'err');
       if(pollTimer)clearInterval(pollTimer);sessionId=null;rawCode='';$('codeBox').style.display='none';$('alertBox').style.display='none';
       btn.disabled=true;btn.textContent=t.pairing;
       try{
