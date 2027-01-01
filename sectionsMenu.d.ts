@@ -36,3 +36,8 @@ export function sendSectionsMenu(
   quoted?: unknown,
   userName?: string
 ): Promise<void>;
+
+export function resolveMenuPollUpdates(
+  sock: unknown,
+  updates: unknown[]
+): Array<{ remoteJid: string; voterJid: string; selectedId: string; pollId: string }>;
