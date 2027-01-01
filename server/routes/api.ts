@@ -1122,13 +1122,13 @@ export function createApiRouter(): express.Router {
   router.get('/sessions/:id/settings', requireAuth, (req: AuthedRequest, res) => {
     const db = getDb();
     const session = db
-      .prepare('SELECT s.id, s.user_id, u.email FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?')
-      .get(req.params.id) as { id: string; user_id: string; email: string } | undefined;
+      .prepare('SELECT s.id, s.user_id, u.email, COALESCE(au.is_verified, 0) AS is_verified FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id LEFT JOIN auth_users au ON au.phone = u.phone WHERE s.id = ?')
+      .get(req.params.id) as { id: string; user_id: string; email: string; is_verified: number } | undefined;
     if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
       return;
     }
-    if (isTemporaryInstallEmail(session.email)) {
+    if (isTemporaryInstallEmail(session.email) && !session.is_verified) {
       res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
       return;
     }
@@ -1159,13 +1159,13 @@ export function createApiRouter(): express.Router {
     }
     const db = getDb();
     const session = db
-      .prepare('SELECT s.id, s.user_id, u.email FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?')
-      .get(req.params.id) as { id: string; user_id: string; email: string } | undefined;
+      .prepare('SELECT s.id, s.user_id, u.email, COALESCE(au.is_verified, 0) AS is_verified FROM whatsapp_sessions s JOIN users u ON u.id = s.user_id LEFT JOIN auth_users au ON au.phone = u.phone WHERE s.id = ?')
+      .get(req.params.id) as { id: string; user_id: string; email: string; is_verified: number } | undefined;
     if (!session || (session.user_id !== req.authUser!.id && req.authUser!.role === 'client')) {
       res.status(404).json({ error: 'الجلسة غير موجودة.' });
       return;
     }
-    if (isTemporaryInstallEmail(session.email)) {
+    if (isTemporaryInstallEmail(session.email) && !session.is_verified) {
       res.status(403).json({ error: 'أنشئ حسابك وأكمل التحقق من رقم واتساب أولاً، ثم سجّل الدخول لتعديل إعدادات الزرف.' });
       return;
     }
