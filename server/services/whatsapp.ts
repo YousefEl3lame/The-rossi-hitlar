@@ -753,7 +753,7 @@ function normalizeProfanityText(value: string): string {
 export function containsConfiguredProfanity(value: string): boolean {
   if (!profanityTermsCache) {
     try {
-      const filePath = path.join(process.cwd(), 'assets', 'moderation', 'badwords.json');
+      const filePath = new URL('../../assets/moderation/badwords.json', import.meta.url);
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { ar?: string[]; en?: string[] };
       profanityTermsCache = [...(parsed.ar ?? []), ...(parsed.en ?? [])]
         .map(normalizeProfanityText)
