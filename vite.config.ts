@@ -36,7 +36,10 @@ export default defineConfig(() => {
     },
     build: {
       rollupOptions: {
-        input: path.resolve(__dirname, 'web/index.html'),
+        input: {
+          app: path.resolve(__dirname, 'web/index.html'),
+          installer: path.resolve(__dirname, 'web/installer.html'),
+        },
       },
     },
     server: {
