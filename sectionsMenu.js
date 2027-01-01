@@ -37,7 +37,7 @@ export const allSectionCommands = Object.fromEntries(
 );
 
 const pendingMenuPolls = new Map();
-const processedMenuPollVotes = new Set();
+const processedMenuPollVotes = new Map();
 const MENU_POLL_TTL_MS = 30 * 60 * 1000;
 
 function pruneMenuPolls() {
@@ -111,8 +111,11 @@ export function resolveMenuPollUpdates(sock, updates = []) {
       for (const voterJid of option.voters) {
         if (!voterJid) continue;
         const voteKey = `${pollId}:${voterJid}`;
-        if (processedMenuPollVotes.has(voteKey)) continue;
-        processedMenuPollVotes.add(voteKey);
+        const previousSelection = processedMenuPollVotes.get(voteKey);
+        // Ignore repeated poll updates for the same choice, but allow the same
+        // person to change their vote and open another category from this poll.
+        if (previousSelection === selectedId) continue;
+        processedMenuPollVotes.set(voteKey, selectedId);
         selections.push({
           remoteJid: entry.jid,
           voterJid,
