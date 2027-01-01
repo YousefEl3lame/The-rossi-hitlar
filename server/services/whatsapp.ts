@@ -736,6 +736,46 @@ function unwrapMessageContent(raw: Record<string, unknown> | undefined | null): 
   return raw;
 }
 
+let profanityTermsCache: string[] | null = null;
+
+function normalizeProfanityText(value: string): string {
+  return value.normalize('NFKC')
+    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .toLocaleLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+}
+
+function containsConfiguredProfanity(value: string): boolean {
+  if (!profanityTermsCache) {
+    try {
+      const filePath = path.join(process.cwd(), 'assets', 'moderation', 'badwords.json');
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { ar?: string[]; en?: string[] };
+      profanityTermsCache = [...(parsed.ar ?? []), ...(parsed.en ?? [])]
+        .map(normalizeProfanityText)
+        .filter(Boolean);
+    } catch (err) {
+      writeSystemLog('warn', 'whatsapp-moderation', 'Could not load profanity word list.', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      profanityTermsCache = [];
+    }
+  }
+  const normalized = ` ${normalizeProfanityText(value)} `;
+  return profanityTermsCache.some((term) => normalized.includes(` ${term} `));
+}
+
+const PROFANITY_REPLIES = [
+  'بالراحة يا صاحبي ❤️ خلّينا نتكلم باحترام.',
+  'مش محتاجين شتايم 😅 قول اللي عندك بأسلوب أحسن.',
+  'احترم اللي قدامك عشان الكلام الحلو بيرجع لصاحبه ❤️',
+  'يا جماعة خلّوا الكلام أهدى شوية، إحنا هنا نهزر من غير إهانة.',
+];
+
 function extractMessageText(message: Record<string, unknown> | undefined | null): string {
   const m = unwrapMessageContent(message);
   if (!m) return '';
@@ -1573,6 +1613,18 @@ async function startWhatsappSocketInternal(
               }, { quoted: msg });
               continue;
             }
+          }
+        }
+
+        // Optional per-session profanity replies. The list supports Arabic and English terms.
+        if (!msg.key.fromMe && text && !text.startsWith('.')) {
+          const moderation = db
+            .prepare('SELECT profanity_replies FROM session_settings WHERE session_id = ?')
+            .get(sessionId) as { profanity_replies: number } | undefined;
+          if (moderation?.profanity_replies && containsConfiguredProfanity(text)) {
+            const reply = PROFANITY_REPLIES[Math.floor(Math.random() * PROFANITY_REPLIES.length)];
+            await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
+            continue;
           }
         }
 
