@@ -1091,6 +1091,7 @@ export function createApiRouter(): express.Router {
   });
 
   router.post('/sessions', requireAuth, (req: AuthedRequest, res) => {
+    const db = getDb();
     const parsed = createSessionSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({ error: 'بيانات إنشاء الجلسة غير صالحة.' });
