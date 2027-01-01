@@ -1021,6 +1021,7 @@ export function createApiRouter(): express.Router {
         return;
       }
       db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+    db.prepare('UPDATE session_settings SET profanity_replies = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.insultReplies ? 1 : 0, Date.now(), created.session.id);
       db.prepare('UPDATE session_settings SET profanity_replies = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.insultReplies ? 1 : 0, Date.now(), created.session.id);
       if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
       void startWhatsappSocket(created.session.id);
@@ -1072,6 +1073,7 @@ export function createApiRouter(): express.Router {
     const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow;
     issueAuthSession(req, res, userRow.id);
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+    db.prepare('UPDATE session_settings SET profanity_replies = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.insultReplies ? 1 : 0, Date.now(), created.session.id);
     if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
     void startWhatsappSocket(created.session.id);
     res.status(201).json({ user: sanitizeUser(userRow), session: sanitizeSession(created.session) });
