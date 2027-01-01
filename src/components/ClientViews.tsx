@@ -501,7 +501,10 @@ function ClientSessionsView({
                   </div>
                 </div>
 
-                <SessionSettingsPanel sessionId={s.id} onRefresh={onRefresh} />
+                {!data.user.email?.toLowerCase().endsWith('@web.local') &&
+                  !data.user.email?.toLowerCase().endsWith('@accounts.rossi-hitlar.local') && (
+                    <SessionSettingsPanel sessionId={s.id} onRefresh={onRefresh} />
+                  )}
 
                 {switchPhoneTarget === s.id && (
                   <div className="mt-3 flex gap-2">
@@ -690,10 +693,8 @@ function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData;
 }
 
 function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onRefresh: () => Promise<void> }) {
-  const [sleepMode, setSleepMode] = useState(false);
   const [zarfGroupName, setZarfGroupName] = useState('');
   const [zarfGroupDescription, setZarfGroupDescription] = useState('');
-  const [botNickname, setBotNickname] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -703,13 +704,11 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
     api.getSessionSettings(sessionId)
       .then((settings) => {
         if (cancelled) return;
-        setSleepMode(settings.sleepMode);
         setZarfGroupName(settings.zarfGroupName);
         setZarfGroupDescription(settings.zarfGroupDescription);
-        setBotNickname(settings.botNickname);
       })
-      .catch(() => {
-        if (!cancelled) setMessage('تعذر تحميل إعدادات الجلسة.');
+      .catch((err) => {
+        if (!cancelled) setMessage(err instanceof Error ? err.message : 'تعذر تحميل إعدادات الزرف.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -725,19 +724,15 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
     setMessage('');
     try {
       const saved = await api.updateSessionSettings(sessionId, {
-        sleepMode,
         zarfGroupName: zarfGroupName.trim(),
         zarfGroupDescription: zarfGroupDescription.trim(),
-        botNickname: botNickname.trim(),
       });
-      setSleepMode(saved.sleepMode);
       setZarfGroupName(saved.zarfGroupName);
       setZarfGroupDescription(saved.zarfGroupDescription);
-      setBotNickname(saved.botNickname);
-      setMessage('تم حفظ إعدادات هذه الجلسة فقط.');
+      setMessage('✅ تم حفظ إعدادات الزرف لهذه الجلسة فقط.');
       await onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'تعذر حفظ الإعدادات.');
+      setMessage(err instanceof Error ? err.message : 'تعذر حفظ إعدادات الزرف.');
     } finally {
       setSaving(false);
     }
@@ -745,22 +740,11 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
 
   return (
     <details className="mt-3 rounded-xl border border-[#111111] bg-[#f8fafc] p-3">
-      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات البوت الشخصية والزرف والنوم</summary>
+      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات الزرف لهذه الجلسة</summary>
       {loading ? (
         <p className="mt-3 text-xs text-[#4b5563]">جارٍ تحميل الإعدادات...</p>
       ) : (
         <form onSubmit={handleSave} className="mt-3 space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-black text-[#111111]">الاسم الشخصي الذي تنادي به البوت</label>
-            <input
-              value={botNickname}
-              onChange={(e) => setBotNickname(e.target.value)}
-              maxLength={24}
-              placeholder="مثال: رورو أو كيرو"
-              className="rh-input h-10 w-full px-3 text-sm"
-            />
-            <p className="mt-1 text-[11px] text-[#4b5563]">الاسم ده خاص بالجلسة دي فقط. لما حد ينادي البوت بالاسم ده، هيرد عليه ويشرح له طريقة عرض الأوامر.</p>
-          </div>
           <div>
             <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .زرف</label>
             <input
@@ -782,17 +766,8 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
               className="rh-input w-full resize-y px-3 py-2 text-sm"
             />
           </div>
-          <label className="flex items-center gap-2 rounded-lg border border-[#111111] bg-white p-3 text-xs font-black text-[#111111]">
-            <input
-              type="checkbox"
-              checked={sleepMode}
-              onChange={(e) => setSleepMode(e.target.checked)}
-              className="h-4 w-4"
-            />
-            تفعيل وضع النوم — إيقاف ردود وأوامر هذه الجلسة بالكامل
-          </label>
           <p className="text-[11px] leading-relaxed text-[#4b5563]">
-            وضع النوم يبقي اتصال واتساب محفوظاً، لكنه يمنع البوت من معالجة الرسائل والرد عليها حتى إيقافه.
+            التعديلات دي بتتطبق على جلسة واتساب المرتبطة بالرقم ده فقط، ومش بتأثر على أي جلسة تانية في حسابك.
           </p>
           {message && <p className="text-xs font-bold text-[#15803d]">{message}</p>}
           <button
@@ -800,7 +775,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             disabled={saving}
             className="rh-btn-crimson rounded-lg px-4 py-2 text-xs font-black disabled:opacity-50"
           >
-            {saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}
+            {saving ? 'جارٍ الحفظ...' : 'حفظ إعدادات الزرف'}
           </button>
         </form>
       )}
