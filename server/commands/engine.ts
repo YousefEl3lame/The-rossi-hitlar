@@ -162,6 +162,7 @@ export interface CommandResult {
     firstMessage?: string;
     secondMessage?: string;
     options?: string[];
+    groupPictureUrl?: string;
   };
   quotaSnapshot?: ReturnType<typeof getUserQuotaSnapshot>;
 }
@@ -502,8 +503,8 @@ function buildBrandRaidAction(customText?: string): CommandResult["whatsappActio
 function buildZarfAction(sessionId?: string | null): CommandResult["whatsappAction"] {
   const settings = sessionId
     ? (getDb().prepare(
-        `SELECT zarf_group_name, zarf_group_description FROM bot_user_settings
-         WHERE user_id = (SELECT user_id FROM whatsapp_sessions WHERE id = ?)`,
+        `SELECT zarf_group_name, zarf_group_description FROM session_settings
+         WHERE session_id = ?`,
       ).get(sessionId) as { zarf_group_name: string; zarf_group_description: string } | undefined)
     : undefined;
   const defaultDescription = buildBrandRaidAction()?.description ?? "";
@@ -511,6 +512,7 @@ function buildZarfAction(sessionId?: string | null): CommandResult["whatsappActi
     type: "brand",
     text: String(settings?.zarf_group_name || "").trim().slice(0, 25) || "𓆩 rossi&hitar 𓆪",
     description: String(settings?.zarf_group_description || "").trim() || defaultDescription,
+    groupPictureUrl: "https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/image/favicon.png",
     firstMessage: "𓆩 rossi&hitar 𓆪",
     secondMessage: `𓆩 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 𝑯𝒆𝒓𝒆 𓆪
 
@@ -1800,6 +1802,23 @@ export async function executeBotCommand(ctx: CommandContext): Promise<CommandRes
         "واحد اشترى سرير دورين… نام في الدور الأول وحلم إنه في الدور التاني 😂",
       ];
       reply = jokes[Math.floor(Math.random() * jokes.length)];
+      break;
+    }
+
+    case "تسبيح": {
+      const adhkar = [
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "سُبْحَانَ اللَّهِ الْعَظِيمِ",
+        "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+        "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ",
+      ];
+      reply = [
+        "📿 *ورد التسبيح*",
+        "",
+        ...adhkar.map((dhikr, index) => `${index + 1}. ${dhikr}`),
+        "",
+        "🤍 خُد وقتك وكرر كل ذكر قدر ما تقدر.",
+      ].join("\\n");
       break;
     }
 
