@@ -320,7 +320,7 @@ export function syncUserExpiry(userId: string, nowMs: number = Date.now()): User
       createNotification(
         user.id,
         'انتهاء اشتراك VIP',
-        `انتهى اشتراك VIP الخاص بك بتاريخ ${formatCairoDateTime(expiredAt)}، وتمت إعادة حسابك تلقائياً إلى الباقة المجانية (${settings.freeDailyCommandLimit} أمر يومياً ورقم واتساب واحد). يمكنك التجديد في أي وقت عبر فودافون كاش.`,
+        `انتهى اشتراك VIP الخاص بك بتاريخ ${formatCairoDateTime(expiredAt)}، وتمت إعادة حسابك تلقائياً إلى الباقة المجانية (${settings.freeDailyCommandLimit} أمر يومياً مع إمكانية ربط عدد غير محدود من أرقام واتساب). يمكنك التجديد في أي وقت عبر فودافون كاش.`,
         'warning',
         nowMs,
       );
