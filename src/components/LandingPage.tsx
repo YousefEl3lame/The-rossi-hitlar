@@ -46,7 +46,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
         linkMethod: quickMethod,
         pairingPhone: quickMethod === 'pairing' ? pairingPhone.trim() : undefined,
         displayName: displayName.trim() || undefined,
-        insultReplies,
+        insultReplies: insultReplies === true,
       });
       await onQuickLinked(res.user, res.session.id);
     } catch (err) {
