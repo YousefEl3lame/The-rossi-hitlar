@@ -988,11 +988,16 @@ export function createApiRouter(): express.Router {
     const linkMethod: LinkMethod = parsed.data.linkMethod === 'qr' ? 'qr' : 'pairing';
     let normPhone: string | null = null;
     if (linkMethod === 'pairing') {
-      normPhone = normalizePhone(parsed.data.pairingPhone);
-      if (!normPhone || normPhone.length < 10 || normPhone.length > 15) {
+      const rawPhone = String(parsed.data.pairingPhone || '').trim();
+      if (!/^[1-9]\\d{9,14}$/.test(rawPhone)) {
         res.status(400).json({
-          error: 'يرجى إدخال رقم واتساب صحيح مع كود الدولة (مثال: 01012345678 أو 201012345678).',
+          error: 'اكتب الرقم بالأرقام فقط، مع كود الدولة في البداية وبدون علامة +. مثال: 201012345678.',
         });
+        return;
+      }
+      normPhone = normalizePhone(rawPhone);
+      if (!normPhone || normPhone.length < 10 || normPhone.length > 15) {
+        res.status(400).json({ error: 'رقم واتساب غير صالح.' });
         return;
       }
     }
