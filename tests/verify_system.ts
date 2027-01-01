@@ -2255,6 +2255,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
         senderJid: "201000000001@s.whatsapp.net",
       };
 
+      db.prepare("UPDATE users SET custom_max_sessions = 10 WHERE id = 'own_1'").run();
       const ownerSession = createWhatsappSessionRecord({ userId: "own_1", label: "Owner zarf settings", linkMethod: "qr" });
       assert.equal(ownerSession.ok, true);
       const ownerSessionId = ownerSession.session.id;
