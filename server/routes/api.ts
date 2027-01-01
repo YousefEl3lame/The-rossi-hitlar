@@ -989,7 +989,7 @@ export function createApiRouter(): express.Router {
     let normPhone: string | null = null;
     if (linkMethod === 'pairing') {
       const rawPhone = String(parsed.data.pairingPhone || '').trim();
-      if (!/^[1-9]\\d{9,14}$/.test(rawPhone)) {
+      if (!/^[1-9]\d{9,14}$/.test(rawPhone)) {
         res.status(400).json({
           error: 'اكتب الرقم بالأرقام فقط، مع كود الدولة في البداية وبدون علامة +. مثال: 201012345678.',
         });
