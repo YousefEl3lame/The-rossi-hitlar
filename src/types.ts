@@ -69,6 +69,7 @@ export interface SessionSettings {
   zarfGroupName: string;
   zarfGroupDescription: string;
   botNickname: string;
+  insultReplies: boolean;
 }
 
 export interface WhatsappSession {
