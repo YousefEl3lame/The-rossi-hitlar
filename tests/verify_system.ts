@@ -2271,6 +2271,17 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(zarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
       assert.equal(zarf.whatsappAction?.groupPictureUrl, "https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/image/favicon.png");
 
+      const siblingSession = createWhatsappSessionRecord({ userId: "own_1", label: "Second owner session", linkMethod: "qr" });
+      assert.equal(siblingSession.ok, true);
+      const siblingZarf = await executeBotCommand({
+        ...base,
+        sessionId: siblingSession.session.id,
+        text: ".زرف",
+      });
+      assert.equal(siblingZarf.allowed, true);
+      assert.notEqual(siblingZarf.whatsappAction?.text, "مجموعة يوسف");
+      assert.notEqual(siblingZarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+
       const tasbeeh = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".تسبيح" });
       assert.equal(tasbeeh.allowed, true);
       assert.match(tasbeeh.reply, /ورد التسبيح/);
