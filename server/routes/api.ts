@@ -965,6 +965,7 @@ export function createApiRouter(): express.Router {
     linkMethod: z.enum(['qr', 'pairing']).default('pairing'),
     pairingPhone: z.string().trim().max(32).optional(),
     displayName: z.string().trim().max(48).optional(),
+    botNickname: z.string().trim().min(1).max(24).optional(),
   });
 
   router.post('/sessions/quick-pair', (req, res) => {
@@ -1016,6 +1017,8 @@ export function createApiRouter(): express.Router {
         res.status(created.code === 'INVALID_PHONE' ? 400 : 403).json({ error: created.message });
         return;
       }
+      db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+      if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
       void startWhatsappSocket(created.session.id);
       res.status(201).json({ user: sanitizeUser(existingAuth.user), session: sanitizeSession(created.session) });
       return;
@@ -1065,6 +1068,8 @@ export function createApiRouter(): express.Router {
 
     const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow;
     issueAuthSession(req, res, userRow.id);
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+    if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
     void startWhatsappSocket(created.session.id);
     res.status(201).json({ user: sanitizeUser(userRow), session: sanitizeSession(created.session) });
   });
@@ -1081,6 +1086,7 @@ export function createApiRouter(): express.Router {
     label: z.string().trim().max(48).optional(),
     linkMethod: z.enum(['qr', 'pairing']).optional(),
     pairingPhone: z.string().trim().max(32).optional(),
+    botNickname: z.string().trim().min(1).max(24).optional(),
   });
 
   router.post('/sessions', requireAuth, (req: AuthedRequest, res) => {
@@ -1105,6 +1111,8 @@ export function createApiRouter(): express.Router {
       return;
     }
 
+    db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+    if (parsed.data.botNickname) db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?').run(parsed.data.botNickname, Date.now(), created.session.id);
     void startWhatsappSocket(created.session.id);
     res.status(201).json({ session: sanitizeSession(created.session) });
   });
@@ -1125,7 +1133,7 @@ export function createApiRouter(): express.Router {
     db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(session.id, Date.now());
     db.prepare('INSERT OR IGNORE INTO bot_user_settings (user_id, updated_at) VALUES (?, ?)').run(session.user_id, Date.now());
     const settings = db
-      .prepare(`SELECT ss.sleep_mode, us.zarf_group_name, us.zarf_group_description, us.bot_nickname
+      .prepare(`SELECT ss.sleep_mode, ss.bot_nickname, us.zarf_group_name, us.zarf_group_description
                FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
                WHERE ss.session_id = ?`)
       .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string } | undefined;
@@ -1171,18 +1179,26 @@ export function createApiRouter(): express.Router {
       userUpdates.push('zarf_group_description = ?');
       userValues.push(parsed.data.zarfGroupDescription);
     }
-    if (parsed.data.botNickname !== undefined) {
-      userUpdates.push('bot_nickname = ?');
-      userValues.push(parsed.data.botNickname);
-    }
     if (userUpdates.length) {
       userUpdates.push('updated_at = ?');
       userValues.push(Date.now(), session.user_id);
       db.prepare(`UPDATE bot_user_settings SET ${userUpdates.join(', ')} WHERE user_id = ?`).run(...userValues);
     }
-    if (parsed.data.sleepMode !== undefined) {
-      db.prepare('UPDATE session_settings SET sleep_mode = ?, updated_at = ? WHERE session_id = ?')
-        .run(parsed.data.sleepMode ? 1 : 0, Date.now(), session.id);
+
+    if (parsed.data.botNickname !== undefined || parsed.data.sleepMode !== undefined) {
+      const updates: string[] = [];
+      const values: Array<string | number> = [];
+      if (parsed.data.botNickname !== undefined) {
+        updates.push('bot_nickname = ?');
+        values.push(parsed.data.botNickname);
+      }
+      if (parsed.data.sleepMode !== undefined) {
+        updates.push('sleep_mode = ?');
+        values.push(parsed.data.sleepMode ? 1 : 0);
+      }
+      updates.push('updated_at = ?');
+      values.push(Date.now(), session.id);
+      db.prepare(`UPDATE session_settings SET ${updates.join(', ')} WHERE session_id = ?`).run(...values);
     }
 
     writeAuditLog({
@@ -1196,7 +1212,7 @@ export function createApiRouter(): express.Router {
     });
 
     const saved = db
-      .prepare(`SELECT ss.sleep_mode, us.zarf_group_name, us.zarf_group_description, us.bot_nickname
+      .prepare(`SELECT ss.sleep_mode, ss.bot_nickname, us.zarf_group_name, us.zarf_group_description
                FROM session_settings ss JOIN bot_user_settings us ON us.user_id = ?
                WHERE ss.session_id = ?`)
       .get(session.user_id, session.id) as { sleep_mode: number; zarf_group_name: string; zarf_group_description: string; bot_nickname: string };
