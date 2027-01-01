@@ -709,7 +709,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
         setCanEditSettings(true);
       })
       .catch((err) => {
-        if (!cancelled) setMessage(err instanceof Error ? err.message : 'تعذر تحميل إعدادات الزرف.');
+        if (!cancelled) setMessage(err instanceof Error ? err.message : 'تعذر تحميل إعدادات الجلسة.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -737,7 +737,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
       setMessage('✅ تم حفظ إعدادات الجلسة فقط.');
       await onRefresh();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'تعذر حفظ إعدادات الزرف.');
+      setMessage(err instanceof Error ? err.message : 'تعذر حفظ إعدادات الجلسة.');
     } finally {
       setSaving(false);
     }
@@ -745,7 +745,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
 
   return (
     <details className="mt-3 rounded-xl border border-[#111111] bg-[#f8fafc] p-3">
-      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات الزرف لهذه الجلسة</summary>
+      <summary className="cursor-pointer text-sm font-black text-[#111111]">⚙️ إعدادات البوت لهذه الجلسة</summary>
       {loading ? (
         <p className="mt-3 text-xs text-[#4b5563]">جارٍ تحميل الإعدادات...</p>
       ) : (
