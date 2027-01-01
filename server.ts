@@ -61,6 +61,9 @@ async function bootstrap() {
 
   const distDir = path.resolve(process.cwd(), "dist");
   const pairingPage = cfg.isProduction
+    ? path.join(distDir, "web", "installer.html")
+    : path.resolve(process.cwd(), "web/installer.html");
+  const appPage = cfg.isProduction
     ? path.join(distDir, "web", "index.html")
     : path.resolve(process.cwd(), "web/index.html");
 
@@ -76,7 +79,11 @@ async function bootstrap() {
   if (cfg.isProduction && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.use((_req, res) => {
-      res.sendFile(path.join(distDir, "web", "index.html"));
+      if (!fs.existsSync(appPage)) {
+        res.status(503).send("Application page is not available yet.");
+        return;
+      }
+      res.sendFile(appPage);
     });
   } else {
     const vite = await createViteServer({
