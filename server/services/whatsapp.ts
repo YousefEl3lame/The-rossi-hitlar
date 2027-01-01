@@ -50,7 +50,7 @@ import {
   writeSystemLog,
 } from '../db.ts';
 import { buildWelcomeSuccessMessage } from '../messages.ts';
-import { resolveSectionSelection, sendSectionCommandsCard, sendSectionsMenu } from '../../sectionsMenu.js';
+import { resolveSectionSelection, sendSectionCommandsCard, sendSectionsMenu, resolveMenuPollUpdates } from '../../sectionsMenu.js';
 
 // Keep the runtime JavaScript menu API explicit for TypeScript callers.
 type MenuSelection =
@@ -1438,6 +1438,38 @@ async function startWhatsappSocketInternal(
       }
     };
 
+    // Route votes on ROSSI menu polls back through the existing menu/command pipeline.
+    sock.ev.on('messages.update', (updates) => {
+      try {
+        const selections = resolveMenuPollUpdates(sock, updates as unknown[]);
+        for (const selection of selections) {
+          const syntheticMessage = {
+            key: {
+              remoteJid: selection.remoteJid,
+              id: `POLL-${selection.pollId}-${selection.voterJid.replace(/[^a-zA-Z0-9]/g, '')}`,
+              fromMe: false,
+              participant: selection.voterJid,
+            },
+            message: {
+              listResponseMessage: {
+                singleSelectReply: { selectedRowId: selection.selectedId },
+              },
+            },
+            messageTimestamp: Math.floor(Date.now() / 1000),
+          };
+          sock.ev.emit('messages.upsert', {
+            messages: [syntheticMessage],
+            type: 'notify',
+          });
+        }
+      } catch (err) {
+        writeSystemLog('warn', 'whatsapp-menu-poll', 'Could not route a menu poll vote.', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
+
     // Baileys can report revocations through messages.update or messages.upsert,
     // depending on the WhatsApp event path. Listen to both and deduplicate.
     sock.ev.on('messages.update', async (updates) => {
@@ -1500,326 +1532,7 @@ async function startWhatsappSocketInternal(
 
         let text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
-        // Personal nickname and respectful insult response are isolated to this WhatsApp session.
-        if (!msg.key.fromMe && text && !text.startsWith('.')) {
-          const nicknameSetting = db
-            .prepare('SELECT bot_nickname FROM bot_user_settings WHERE user_id = ?')
-            .get(sessionNow.user_id) as { bot_nickname: string } | undefined;
-          const nickname = String(nicknameSetting?.bot_nickname || '').trim();
-          const normalizeArabic = (value: string) =>
-            value.normalize('NFKC')
-              .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-              .replace(/[أإآ]/g, 'ا')
-              .replace(/ى/g, 'ي')
-              .toLocaleLowerCase('ar');
-          const normalizedText = normalizeArabic(text);
-          const normalizedNickname = normalizeArabic(nickname);
-          const insultTerms = [
-            "كس امك",
-            "كسمك",
-            "كسم",
-            "كسمين",
-            "كسختك",
-            "كس اختك",
-            "كس ابوك",
-            "كس عرضك",
-            "كس اهلك",
-            "كس دينك",
-            "كسمين امك",
-            "كسميات",
-            "شرموطه",
-            "شرموط",
-            "شراميط",
-            "ابن الشرموطه",
-            "يا شرموطه",
-            "يا شرموط",
-            "متناك",
-            "متناكه",
-            "منيوك",
-            "منيوكه",
-            "منيك",
-            "منيكه",
-            "نيك",
-            "انيك",
-            "انيكك",
-            "ينيك",
-            "تنيك",
-            "ننكح",
-            "تناك",
-            "مناك",
-            "ناك",
-            "نيكني",
-            "انتاك",
-            "عرص",
-            "معرص",
-            "معرصين",
-            "تعريص",
-            "ابن العرص",
-            "يا عرص",
-            "خول",
-            "خولات",
-            "خولنه",
-            "مخول",
-            "يا خول",
-            "قحبه",
-            "قحاب",
-            "ابن القحبه",
-            "يا قحبه",
-            "قحيب",
-            "لبوه",
-            "لبوات",
-            "ابن اللبوه",
-            "وسخ",
-            "وسخه",
-            "ابن الوسخه",
-            "بنت الوسخه",
-            "زب",
-            "زبي",
-            "زبر",
-            "زبري",
-            "ازبار",
-            "مص زبي",
-            "مصه",
-            "بعبوص",
-            "بعبص",
-            "مبعبص",
-            "طيز",
-            "طيزك",
-            "طيزي",
-            "مكوه",
-            "مكوتك",
-            "مكوتي",
-            "كس",
-            "كسي",
-            "كسك",
-            "اكساس",
-            "بزاز",
-            "بزازك",
-            "ديوس",
-            "ديوث",
-            "عاهر",
-            "عاهره",
-            "عاهرات",
-            "فاجر",
-            "فاجره",
-            "زاني",
-            "زانيه",
-            "لقيط",
-            "ابن حرام",
-            "ابن الحرام",
-            "بنت الحرام",
-            "ابن زنا",
-            "ابن الزنا",
-            "ابن الكلب",
-            "بنت الكلب",
-            "كلب",
-            "كلبه",
-            "حمار",
-            "حماره",
-            "بغل",
-            "بهيمه",
-            "حيوان",
-            "خنزير",
-            "حقير",
-            "سافل",
-            "منحط",
-            "واطي",
-            "واطيه",
-            "زباله",
-            "قذر",
-            "قذره",
-            "نجس",
-            "نجسه",
-            "تافه",
-            "غبي",
-            "اهبل",
-            "متخلف",
-            "معتوه",
-            "يلعن امك",
-            "يلعن ابوك",
-            "يلعن دينك",
-            "يلعن ربك",
-            "يلعن شرفك",
-            "يلعن عرضك",
-            "يلعن اختك",
-            "العن امك",
-            "العن ابوك",
-            "العن دينك",
-            "لعنة الله عليك",
-            "الله يلعنك",
-            "الله يلعن امك",
-            "كس عرض",
-            "يلعن كسمك",
-            "ورع",
-            "ممحون",
-            "ممحونه",
-            "هيجان",
-            "هيجانه",
-            "سالب",
-            "لوطي",
-            "مخنث",
-            "مخانيث",
-            "زق",
-            "كل زق",
-            "كول زق",
-            "خرا",
-            "خري",
-            "خرا عليك",
-            "كل خرا",
-            "طز فيك",
-            "تفو عليك",
-            "تف عليك",
-            "انقلع",
-            "اذلف",
-            "انطم",
-            "اخرس",
-            "سد حلقك",
-            "كل تبن",
-            "كول تبن",
-            "ملعون",
-            "ملعون الوالدين",
-            "نغل",
-            "ابن النغل",
-            "قواد",
-            "قواده",
-            "كواد",
-            "كواده",
-            "زامل",
-            "زوامل",
-            "عطاي",
-            "قحبة",
-            "ولد القحبه",
-            "بنت القحبه",
-            "نمك",
-            "تبا لك",
-            "طبون",
-            "طبون مك",
-            "زبي",
-            "نيك مك",
-            "نيك موك",
-            "ميبون",
-            "ميبونه",
-            "طحان",
-            "طحانه",
-            "عير",
-            "عيري",
-            "طيز",
-            "مص عيري",
-            "أير",
-            "ايري",
-            "ايري فيك",
-            "خنيث",
-            "خنيثه",
-            "منيوك",
-            "منايك",
-            "جحش",
-            "تيس",
-            "طبل",
-            "دعاره",
-            "مومس",
-            "فاسق",
-            "كسمك",
-            "شرمطه",
-            "متناكين",
-            "معرصه",
-            "مخصي",
-            "عرصه",
-            "شاذ",
-            "شواذ",
-            "مشتهي",
-            "مشتهيه",
-            "سكس",
-            "سكسي",
-            "بورن",
-            "اباحي",
-            "اباحيه",
-            "نيكني",
-            "مصلي",
-            "الحس",
-            "لحس",
-            "افشخك",
-            "فشخ",
-            "مفشوخ",
-            "انيك اهلك",
-            "كسم اهلك",
-            "ابن المتناكه",
-            "ابن المنيوكه",
-            "ابن الخول",
-            "يا ابن الكلب",
-            "يا ابن الوسخه",
-            "يا ابن الشرموطه",
-            "يا ابن القحبه",
-            "يا ابن العرص",
-            "يا معرص",
-            "يا متناك",
-            "يا منيوك",
-            "يا لبوه",
-            "يا عاهر",
-            "يا حقير",
-            "يا سافل",
-            "يا واطي",
-            "يا زباله",
-            "يا حيوان",
-            "يا كلب",
-            "يا حمار"
-          ];          const addressedByNickname =
-            normalizedNickname.length >= 2 && normalizedText.includes(normalizedNickname);
-          const containsInsult = insultTerms.some((term) => normalizedText.includes(normalizeArabic(term)));
-          if (addressedByNickname || containsInsult) {
-            const kindReplies = [
-              'مالك بيا يعرص ياللي بتتناك🖕🙂',
-              'ابعد عندي علشان منكش اللي جابك😆🖕.',
-              'عل كدا امك عارفه انك خول ف الشاتات كدا😏.',
-              'مالك بيا ي خول ابعد عني علشان منكش اللي جابك😏',
-              'كسم ابوك يبن العرص😏.',
-              'هنيك اللي جابك.',
-              '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹-𝑩𝑶𝑻 هينيككك😏.',
-              'هركبك انت وامك😏🖕.',
-              'كسم اللي جاب امك 😏🖕.',
-              'خخخخخخ تع انيكك.',
-              'مالك بيا ي ابن الاحبه.',
-              'ايعد عني ي ابن اللبوه.',
-              'تع مص زبي ي عرص😏🖕.',
-              'ي ابن الشرموطه😏🖕.',
-              'مش هتيجي انيكك🥺🥺.',
-              'تع ي ابن اللبوه مص زبي.',
-              'ي اللي بتتاخد 😏.',
-              '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹-𝑩𝑶𝑻 آز؏آجــ عــل ڪوڪبو.',
-              'لسسآني ڪآمنجــآ يعــزف سسم #.',
-              'هخــليڪ تهلوسس ب آسسمي وتقول 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹-𝑩𝑶𝑻 ڪآن خــصمي.',
-              'يدينمي ع البوت 😫😆.',
-              'تتم خــتم ڪسسمڪ مشفش ؤش ڪسسمڪ في شآتي يهطل #.',
-              'آنآ يبني بشتمڪ ؤآنآ مآسسڪ آلسسجــآره ؤآمڪ عــلي زبي #.',
-              'يلآ يڪسسمڪ آنآ هخــليڪ تلحــسسهآ #.',
-              'بؤسس رجــلي يلآ #.',
-              'ڪسسم آمڪ ي آبن مرآتي🖕🏿🖕🏿',
-              'لو فآڪر آني هزعــل عــل ڪسسمڪ ف خــد🍌🍌🍌🍌🍌🍌🍌🍌🍌🍌🍌.',
-              'آسسڪت ي آبن آلعــرص.',
-              'تعــآله آنيڪ آمڪ آللي بتترڪب مني ڪل مره🖕🏿.',
-              'انتا شكلك يصعب ع ال كافره بتوع قريشش',
-              'تمامك تتهان من زبي هههههههههههههههههه',
-              'تعاله يا ابن ال متناكة',
-              'انا فاجر او',
-              'فاهم ياض يا ابن ال متناكه انت',
-              'مستنيني اطلسم صح',
-              'ال موعلم الـ مقاتل يا كسمك',
-              '꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\n꧂ 🤤اركع يبن البووه🤤 ꧁\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nⓚⓞⓢⓜⓚ\nفــآشـــ᭄ـــخ گــســـ᭄ــمــگ\n༒\nفـآشـــ᭄ـــخ گــســـ᭄ــمـــگ\n༒\nفـآشـــ᭄ـــخ ـ گــســـ᭄ــمـــگ\n༒\nفـآشـــ᭄ــخ  گــســـ᭄ــمــــگ',
-            ];
-            const greetingReply = `أيوه أنا ${nickname} ❤️\nلعرض الأوامر اكتب .اوامر أو .menu`;
-            const reply = containsInsult
-              ? kindReplies[Math.floor(Math.random() * kindReplies.length)]
-              : greetingReply;
-            try {
-              await sock.sendMessage(remoteJid, { text: reply });
-            } catch (err) {
-              writeSystemLog('warn', 'whatsapp-nickname', 'Failed to send personal nickname response.', {
-                sessionId,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
-            continue;
-          }
-        }
+        // Non-command messages are intentionally ignored; only explicit commands and menu selections are handled.
 
         // Route native WhatsApp list selections into the same command executor used by typed commands.
         const menuSelection = resolveMenuSelectionForRouting(msg, text);
