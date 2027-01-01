@@ -759,7 +759,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
               placeholder="مثال: رورو أو كيرو"
               className="rh-input h-10 w-full px-3 text-sm"
             />
-            <p className="mt-1 text-[11px] text-[#4b5563]">الاسم ده خاص بالجلسة دي فقط، ولو حد نادى البوت به وشتمه هيرد عليه برد محترم ومتنوع.</p>
+            <p className="mt-1 text-[11px] text-[#4b5563]">الاسم ده خاص بالجلسة دي فقط. لما حد ينادي البوت بالاسم ده، هيرد عليه ويشرح له طريقة عرض الأوامر.</p>
           </div>
           <div>
             <label className="mb-1 block text-xs font-black text-[#111111]">اسم المجموعة عند تنفيذ .زرف</label>
