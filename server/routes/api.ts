@@ -1003,6 +1003,8 @@ export function createApiRouter(): express.Router {
       }
     }
 
+    const db = getDb();
+
     // If caller already has a valid auth cookie, create the session directly under their account
     const existingAuth = resolveUserFromRequest(req);
     if (existingAuth) {
@@ -1024,7 +1026,6 @@ export function createApiRouter(): express.Router {
       return;
     }
 
-    const db = getDb();
     if (normPhone) {
       const conflictUser = db
         .prepare('SELECT id FROM users WHERE phone = ? LIMIT 1')
