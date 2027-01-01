@@ -1532,6 +1532,50 @@ async function startWhatsappSocketInternal(
 
         let text = extractMessageText(msg.message as unknown as Record<string, unknown>).trim();
 
+        // A fresh .تنصيب request asks for a nickname and binds it to the newly created session only.
+        if (!msg.key.fromMe && !remoteJid.endsWith('@g.us') && text && !text.startsWith('.')) {
+          const pending = db.prepare(
+            `SELECT target_session_id FROM pending_session_nicknames
+             WHERE source_session_id = ? AND chat_jid = ? AND expires_at > ? LIMIT 1`,
+          ).get(sessionId, remoteJid, Date.now()) as { target_session_id: string } | undefined;
+          if (pending) {
+            const chosenName = text.trim().replace(/\s+/g, ' ').slice(0, 24);
+            if (chosenName.length >= 2 && !/[<>\n\r]/.test(chosenName)) {
+              db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(pending.target_session_id, Date.now());
+              db.prepare('UPDATE session_settings SET bot_nickname = ?, updated_at = ? WHERE session_id = ?')
+                .run(chosenName, Date.now(), pending.target_session_id);
+              db.prepare('DELETE FROM pending_session_nicknames WHERE source_session_id = ? AND chat_jid = ?')
+                .run(sessionId, remoteJid);
+              await sock.sendMessage(remoteJid, {
+                text: `تمام ❤️ اسم البوت في الجلسة الجديدة بقى: *${chosenName}*\nلو حد ناداه بالاسم ده هيرد عليه. والاسم ده خاص بالجلسة دي بس.`,
+              }, { quoted: msg });
+              continue;
+            }
+          }
+
+          const nicknameRow = db.prepare(
+            'SELECT bot_nickname FROM session_settings WHERE session_id = ?',
+          ).get(sessionId) as { bot_nickname: string } | undefined;
+          const nickname = String(nicknameRow?.bot_nickname || '').trim();
+          if (nickname) {
+            const normalizeNicknameText = (value: string) => value.normalize('NFKC')
+              .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+              .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').toLocaleLowerCase('ar')
+              .replace(/[؟?!،,.؛:]/g, ' ').replace(/\s+/g, ' ').trim();
+            const normalizedNickname = normalizeNicknameText(nickname);
+            const normalizedText = normalizeNicknameText(text);
+            const callText = normalizedText.replace(/^يا\s+/, '');
+            const isNicknameCall = callText === normalizedNickname ||
+              (callText.startsWith(normalizedNickname + ' ') && callText.split(' ').length <= normalizedNickname.split(' ').length + 3);
+            if (isNicknameCall) {
+              await sock.sendMessage(remoteJid, {
+                text: `أيوه أنا ${nickname} ❤️\nلتنفيذ الأوامر اكتب .اوامر أو .menu`,
+              }, { quoted: msg });
+              continue;
+            }
+          }
+        }
+
         // Non-command messages are intentionally ignored; only explicit commands and menu selections are handled.
 
         // Route native WhatsApp list selections into the same command executor used by typed commands.
@@ -1760,8 +1804,13 @@ async function startWhatsappSocketInternal(
             continue;
           }
 
+          db.prepare('INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)').run(created.session.id, Date.now());
+          db.prepare(`INSERT OR REPLACE INTO pending_session_nicknames
+            (source_session_id, target_session_id, chat_jid, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?)`).run(sessionId, created.session.id, remoteJid, Date.now() + 30 * 60_000, Date.now());
+
           await sock.sendMessage(remoteJid, {
-            text: '⏳ تم تجهيز حسابك وإنشاء جلسة خاصة بيك. جاري طلب كود ربط واتساب، هيوصلك هنا في نفس المحادثة.',
+            text: '✨ قبل ما نكمل، اختار اسم تنادي بيه البوت الجديد. ابعت الاسم هنا في رسالة لوحده (مثال: رورو). الاسم هيكون خاص بالجلسة الجديدة دي بس.\n\n⏳ وبعدها هيوصلك كود ربط واتساب هنا.',
           });
           try {
             await startWhatsappSocket(
