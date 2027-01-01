@@ -721,6 +721,20 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
 
   if (!loading && !canEditSettings) return null;
 
+  async function handleInsultVote(enabled: boolean) {
+    setSaving(true);
+    setMessage('');
+    try {
+      const saved = await api.updateSessionSettings(sessionId, { insultReplies: enabled });
+      setInsultReplies(saved.insultReplies);
+      setMessage(enabled ? '✅ تم تفعيل ردود الشتائم لهذه الجلسة.' : 'تم إيقاف ردود الشتائم لهذه الجلسة.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'تعذر حفظ اختيار شخصية البوت.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -777,14 +791,16 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setInsultReplies(true)}
+                onClick={() => void handleInsultVote(true)}
+                disabled={saving}
                 className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
               >
                 أيوه، يرد
               </button>
               <button
                 type="button"
-                onClick={() => setInsultReplies(false)}
+                onClick={() => void handleInsultVote(false)}
+                disabled={saving}
                 className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${!insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
               >
                 لا، يتجاهل
