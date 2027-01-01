@@ -727,7 +727,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
     try {
       const saved = await api.updateSessionSettings(sessionId, { insultReplies: enabled });
       setInsultReplies(saved.insultReplies);
-      setMessage(enabled ? '✅ تم تفعيل ردود الشتائم لهذه الجلسة.' : 'تم إيقاف ردود الشتائم لهذه الجلسة.');
+      setMessage(enabled ? '✅ تم اختيار الشخصية المحترمة لهذه الجلسة.' : '✅ تم اختيار شخصية الردود المخصصة لهذه الجلسة.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'تعذر حفظ اختيار شخصية البوت.');
     } finally {
@@ -786,8 +786,8 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             />
           </div>
           <div>
-            <label className="mb-2 block text-xs font-black text-[#111111]">شخصية البوت — الرد على الشتائم</label>
-            <p className="mb-2 text-[11px] text-[#4b5563]">اختار هل البوت يرد على الكلمات المسيئة بالعربي والإنجليزي.</p>
+            <label className="mb-2 block text-xs font-black text-[#111111]">شخصية البوت</label>
+            <p className="mb-2 text-[11px] text-[#4b5563]">اختار أسلوب رد البوت لما حد يشتمه.</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -795,7 +795,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
                 disabled={saving}
                 className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
               >
-                أيوه، يرد
+                محترم ❤️
               </button>
               <button
                 type="button"
@@ -803,7 +803,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
                 disabled={saving}
                 className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${!insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
               >
-                لا، يتجاهل
+                يرد بالردود المخصصة
               </button>
             </div>
           </div>
