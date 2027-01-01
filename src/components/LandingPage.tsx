@@ -289,7 +289,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                     <>
                       <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">
                         <div className="text-sm font-black text-[#111111]">الخطوة 2: شخصية البوت</div>
-                        <p className="mt-1 text-xs font-bold text-[#374151]">هل تريد أن يرد البوت على الشتائم بالعربي والإنجليزي؟</p>
+                        <p className="mt-1 text-xs font-bold text-[#374151]">عايز البوت يكون محترم ولا لأ؟</p>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <button
@@ -297,14 +297,14 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                           onClick={() => setInsultReplies(true)}
                           className={`rounded-xl border-[2.5px] px-4 py-4 text-sm font-black transition ${insultReplies === true ? 'border-[#111111] bg-[#ffd21f] text-[#111111] shadow-[3px_3px_0px_#111111]' : 'border-[#9ca3af] bg-white text-[#374151]'}`}
                         >
-                          أيوه، يرد ❤️
+                          محترم ❤️
                         </button>
                         <button
                           type="button"
                           onClick={() => setInsultReplies(false)}
                           className={`rounded-xl border-[2.5px] px-4 py-4 text-sm font-black transition ${insultReplies === false ? 'border-[#111111] bg-[#ffd21f] text-[#111111] shadow-[3px_3px_0px_#111111]' : 'border-[#9ca3af] bg-white text-[#374151]'}`}
                         >
-                          لا، يتجاهلها
+                          لا، يرد بنفس الردود اللي اخترتها
                         </button>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -340,7 +340,7 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                           اسم البوت: <span className="font-black text-[#111111]">{botNickname.trim()}</span>
                         </p>
                         <p className="mt-2 text-xs font-bold text-[#374151]">
-                          الرد على الشتائم: <span className="font-black text-[#111111]">{insultReplies ? 'مفعّل — عربي وإنجليزي' : 'متوقف'}</span>
+                          شخصية البوت: <span className="font-black text-[#111111]">{insultReplies ? 'محترم — ربنا يسامحك وكلام طيب' : 'ردود قوية — الردود المخصصة'}</span>
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
