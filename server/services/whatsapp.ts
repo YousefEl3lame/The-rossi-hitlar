@@ -1678,8 +1678,11 @@ async function startWhatsappSocketInternal(
           const moderation = db
             .prepare('SELECT profanity_replies FROM session_settings WHERE session_id = ?')
             .get(sessionId) as { profanity_replies: number } | undefined;
-          if (moderation?.profanity_replies && containsConfiguredProfanity(text)) {
-            const reply = PROFANITY_REPLIES[Math.floor(Math.random() * PROFANITY_REPLIES.length)];
+          if (moderation && containsConfiguredProfanity(text)) {
+            const replies = moderation.profanity_replies
+              ? RESPECTFUL_PROFANITY_REPLIES
+              : PROFANITY_REPLIES;
+            const reply = replies[Math.floor(Math.random() * replies.length)];
             await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
             continue;
           }
