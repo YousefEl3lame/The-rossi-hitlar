@@ -692,6 +692,7 @@ function AccountActivationCard({ data, onRefresh }: { data: ClientDashboardData;
 function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onRefresh: () => Promise<void> }) {
   const [zarfGroupName, setZarfGroupName] = useState('');
   const [zarfGroupDescription, setZarfGroupDescription] = useState('');
+  const [insultReplies, setInsultReplies] = useState(false);
   const [loading, setLoading] = useState(true);
   const [canEditSettings, setCanEditSettings] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -704,6 +705,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
         if (cancelled) return;
         setZarfGroupName(settings.zarfGroupName);
         setZarfGroupDescription(settings.zarfGroupDescription);
+        setInsultReplies(settings.insultReplies);
         setCanEditSettings(true);
       })
       .catch((err) => {
@@ -727,10 +729,12 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
       const saved = await api.updateSessionSettings(sessionId, {
         zarfGroupName: zarfGroupName.trim(),
         zarfGroupDescription: zarfGroupDescription.trim(),
+        insultReplies,
       });
       setZarfGroupName(saved.zarfGroupName);
       setZarfGroupDescription(saved.zarfGroupDescription);
-      setMessage('✅ تم حفظ إعدادات الزرف لهذه الجلسة فقط.');
+      setInsultReplies(saved.insultReplies);
+      setMessage('✅ تم حفظ إعدادات الجلسة فقط.');
       await onRefresh();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'تعذر حفظ إعدادات الزرف.');
@@ -767,6 +771,26 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
               className="rh-input w-full resize-y px-3 py-2 text-sm"
             />
           </div>
+          <div>
+            <label className="mb-2 block text-xs font-black text-[#111111]">شخصية البوت — الرد على الشتائم</label>
+            <p className="mb-2 text-[11px] text-[#4b5563]">اختار هل البوت يرد على الكلمات المسيئة بالعربي والإنجليزي.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setInsultReplies(true)}
+                className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
+              >
+                أيوه، يرد
+              </button>
+              <button
+                type="button"
+                onClick={() => setInsultReplies(false)}
+                className={`rounded-lg border-2 px-3 py-2.5 text-xs font-black ${!insultReplies ? 'border-[#111111] bg-[#ffd21f] text-[#111111]' : 'border-[#9ca3af] bg-white text-[#4b5563]'}`}
+              >
+                لا، يتجاهل
+              </button>
+            </div>
+          </div>
           <p className="text-[11px] leading-relaxed text-[#4b5563]">
             التعديلات دي بتتطبق على جلسة واتساب المرتبطة بالرقم ده فقط، ومش بتأثر على أي جلسة تانية في حسابك.
           </p>
@@ -776,7 +800,7 @@ function SessionSettingsPanel({ sessionId, onRefresh }: { sessionId: string; onR
             disabled={saving}
             className="rh-btn-crimson rounded-lg px-4 py-2 text-xs font-black disabled:opacity-50"
           >
-            {saving ? 'جارٍ الحفظ...' : 'حفظ إعدادات الزرف'}
+            {saving ? 'جارٍ الحفظ...' : 'حفظ إعدادات الجلسة'}
           </button>
         </form>
       )}
