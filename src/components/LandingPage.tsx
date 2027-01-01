@@ -15,16 +15,38 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
   const [displayName, setDisplayName] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickErr, setQuickErr] = useState('');
+  const [quickStep, setQuickStep] = useState<1 | 2 | 3>(1);
+  const [insultReplies, setInsultReplies] = useState<boolean | null>(null);
 
   async function handleQuickLink(e: FormEvent) {
     e.preventDefault();
     setQuickErr('');
+
+    if (quickStep === 1) {
+      if (quickMethod === 'pairing' && !pairingPhone.trim()) {
+        setQuickErr('اكتب رقم واتساب الأول علشان نكمل.');
+        return;
+      }
+      setQuickStep(2);
+      return;
+    }
+
+    if (quickStep === 2) {
+      if (insultReplies === null) {
+        setQuickErr('اختار أيوه أو لا الأول.');
+        return;
+      }
+      setQuickStep(3);
+      return;
+    }
+
     setQuickBusy(true);
     try {
       const res = await api.quickPair({
         linkMethod: quickMethod,
         pairingPhone: quickMethod === 'pairing' ? pairingPhone.trim() : undefined,
         displayName: displayName.trim() || undefined,
+        insultReplies,
       });
       await onQuickLinked(res.user, res.session.id);
     } catch (err) {
@@ -227,50 +249,88 @@ export function LandingPage({ overview, onNavigateAuth, onQuickLinked }: Landing
                 )}
 
                 <form onSubmit={handleQuickLink} className="space-y-3">
-                  {quickMethod === 'pairing' ? (
-                    <div>
-                      <label className="mb-1.5 block text-xs font-black text-[#111111]">
-                        أدخل رقم الواتساب لتنصيب البوت واستخراج كود الربط
-                      </label>
+                  {quickStep === 1 ? (
+                    <>
+                      {quickMethod === 'pairing' ? (
+                        <div>
+                          <label className="mb-1.5 block text-xs font-black text-[#111111]">
+                            الخطوة 1: اكتب رقم الواتساب
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={pairingPhone}
+                            onChange={(e) => setPairingPhone(e.target.value)}
+                            placeholder="01012345678 أو 201012345678"
+                            dir="ltr"
+                            className="rh-input font-mono-code h-12 w-full px-3.5 text-sm"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-xs leading-relaxed font-bold text-[#4b5563]">
+                          الخطوة 1: سيتم إنشاء جلسة QR مستقلة، وبعدها تختار شخصية البوت.
+                        </p>
+                      )}
                       <input
                         type="text"
-                        required
-                        value={pairingPhone}
-                        onChange={(e) => setPairingPhone(e.target.value)}
-                        placeholder="01012345678 أو 201012345678"
-                        dir="ltr"
-                        className="rh-input font-mono-code h-12 w-full px-3.5 text-sm"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="اسم الجلسة أو اسمك (اختياري)"
+                        className="rh-input h-11 w-full px-3.5 text-xs"
                       />
-                    </div>
+                      <button type="submit" className="rh-btn-crimson flex h-12 w-full items-center justify-center gap-2 rounded-[14px] text-sm">
+                        <span>التالي</span>
+                        <ArrowLeft className="h-4 w-4" />
+                      </button>
+                    </>
+                  ) : quickStep === 2 ? (
+                    <>
+                      <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#fff7cc] p-3 text-center">
+                        <div className="text-sm font-black text-[#111111]">الخطوة 2: شخصية البوت</div>
+                        <p className="mt-1 text-xs font-bold text-[#374151]">هل تريد أن يرد البوت على الشتائم بالعربي والإنجليزي؟</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setInsultReplies(true)}
+                          className={`rounded-xl border-[2.5px] px-4 py-4 text-sm font-black transition ${insultReplies === true ? 'border-[#111111] bg-[#ffd21f] text-[#111111] shadow-[3px_3px_0px_#111111]' : 'border-[#9ca3af] bg-white text-[#374151]'}`}
+                        >
+                          أيوه، يرد ❤️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInsultReplies(false)}
+                          className={`rounded-xl border-[2.5px] px-4 py-4 text-sm font-black transition ${insultReplies === false ? 'border-[#111111] bg-[#ffd21f] text-[#111111] shadow-[3px_3px_0px_#111111]' : 'border-[#9ca3af] bg-white text-[#374151]'}`}
+                        >
+                          لا، يتجاهلها
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => setQuickStep(1)} className="rounded-xl border-2 border-[#111111] bg-white py-3 text-xs font-black">رجوع</button>
+                        <button type="submit" className="rh-btn-crimson rounded-xl py-3 text-xs font-black">التالي</button>
+                      </div>
+                    </>
                   ) : (
-                    <p className="text-xs leading-relaxed font-bold text-[#4b5563]">
-                      سيتم فتح جلسة مستقلة وتوليد رمز QR لتقوم بمسحه من كاميرا واتساب مباشرة.
-                    </p>
+                    <>
+                      <div className="rounded-xl border-[2.5px] border-[#111111] bg-[#f3f4f6] p-4 text-center">
+                        <div className="text-sm font-black text-[#111111]">الخطوة 3: جاهز لتوليد كود الربط</div>
+                        <p className="mt-2 text-xs font-bold text-[#374151]">
+                          الرد على الشتائم: <span className="font-black text-[#111111]">{insultReplies ? 'مفعّل — عربي وإنجليزي' : 'متوقف'}</span>
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => setQuickStep(2)} className="rounded-xl border-2 border-[#111111] bg-white py-3 text-xs font-black">رجوع</button>
+                        <button
+                          type="submit"
+                          disabled={quickBusy}
+                          className="rh-btn-crimson flex h-12 items-center justify-center gap-2 rounded-[14px] text-sm disabled:opacity-60"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                          <span>{quickBusy ? 'جارٍ توليد الكود...' : quickMethod === 'pairing' ? 'توليد كود الربط' : 'توليد QR'}</span>
+                        </button>
+                      </div>
+                    </>
                   )}
-
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="اسم الجلسة أو اسمك (اختياري)"
-                    className="rh-input h-11 w-full px-3.5 text-xs"
-                  />
-
-                  <button
-                    type="submit"
-                    disabled={quickBusy}
-                    className="rh-btn-crimson flex h-12 w-full items-center justify-center gap-2 rounded-[14px] text-sm disabled:opacity-60"
-                  >
-                    {quickMethod === 'pairing' ? <KeyRound className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
-                    <span>
-                      {quickBusy
-                        ? 'جارٍ استخراج كود الربط...'
-                        : quickMethod === 'pairing'
-                          ? 'ابدأ التنصيب واستخراج الكود'
-                          : 'ابدأ التنصيب باستخدام QR Code'}
-                    </span>
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
                 </form>
 
                 <div className="border-t-2 border-[#111111]/15 pt-3 text-center text-xs font-bold text-[#4b5563]">
