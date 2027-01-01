@@ -34,6 +34,7 @@
     .field-label{display:block;font-size:13px;font-weight:700;color:var(--light);margin-bottom:8px}
     input{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:#050814c7;color:var(--text);font:16px Orbitron,Cairo,sans-serif;letter-spacing:1px;direction:ltr;text-align:left;outline:none}
     input:focus{border-color:var(--steel);box-shadow:0 0 0 3px #dc262626}input::placeholder{color:#64748b;font:13px Cairo,sans-serif;letter-spacing:0}
+    .choice-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}.choice-btn{padding:14px 10px;border:1px solid var(--border);border-radius:14px;background:#050814c7;color:var(--text);font:700 14px Cairo,sans-serif;cursor:pointer}.choice-btn[aria-pressed="true"]{border-color:var(--red);background:#f43f5e20;box-shadow:0 0 0 2px #f43f5e26}.choice-hint{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.6}
     .primary{width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#ef4444 0%,#b91c1c 68%,#7f1d1d 100%);color:white;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 10px 25px #991b1b55}
     .primary:disabled{opacity:.55;cursor:not-allowed}
     .alert{margin-top:14px;padding:11px 14px;border-radius:12px;font-size:13px;font-weight:700;display:none;line-height:1.6}
@@ -74,6 +75,7 @@
       <p class="desc" id="descText"></p>
       <label class="field-label" for="phone" id="phoneLabel"></label>
       <input id="phone" type="tel" autocomplete="tel" inputmode="numeric" maxlength="15" pattern="[1-9][0-9]{9,14}" placeholder="201012345678" />
+      <div id="personalityField" hidden><span class="field-label" id="personalityLabel">اختار شخصية البوت</span><div class="choice-list"><button class="choice-btn" id="respectfulChoice" type="button" aria-pressed="false">🤍 محترم</button><button class="choice-btn" id="roastChoice" type="button" aria-pressed="false">😈 مش محترم</button></div><p class="choice-hint" id="personalityHint">اختيارك بيحدد رد البوت على الشتائم.</p></div>
       <label class="field-label" for="botNickname" id="nicknameLabel" hidden>الاسم اللي هتنادي بيه البوت</label>
       <input id="botNickname" type="text" maxlength="24" autocomplete="off" placeholder="مثال: رورو أو كيرو" hidden />
       <button class="primary" id="pairBtn" type="button"></button>
@@ -91,20 +93,20 @@
   <script>
     const I18N = {
       ar: {
-        dir:'rtl',toggle:'EN',desc:'اربط رقمك بنظام 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 مباشرة من الموقع، واستخرج كود الربط من خلال جلسة واتساب الرسمية.',phoneLabel:'رقم الواتساب (مع كود الدولة أو رقم مصري 01x)',nicknameLabel:'الاسم اللي هتنادي بيه البوت',nicknamePlaceholder:'مثال: رورو أو كيرو',errNickname:'اكتب اسمًا للبوت من حرفين إلى 24 حرفًا.',placeholder:'مثال: 201012345678',nextBtn:'التالي',generateBtn:'⚡ توليد الكود',pairing:'جارٍ إنشاء جلسة الربط...',statusOnline:'● نظام الربط متاح',statusOffline:'● تعذّر الاتصال بالسيرفر',errEmpty:'يرجى إدخال رقم الهاتف أولاً.',errPhone:'اكتب الرقم بالأرقام فقط، مع كود الدولة في البداية وبدون علامة + أو صفر محلي في البداية. مثال: 201012345678',errGeneric:'حدث خطأ أثناء بدء الربط.',errNetwork:'تعذّر الاتصال بالسيرفر، حاول مرة أخرى.',codeReady:'تم إنشاء الجلسة. أدخل الكود في واتساب لإكمال الربط.',codeHeader:'كود الربط الخاص بك:',copyBtn:'📋 نسخ كود الربط',copiedBtn:'✅ تم النسخ بنجاح!',linkedOk:'✅ تم ربط واتساب بنجاح! الجلسة تعمل الآن.',waiting:'في انتظار تأكيد الربط من واتساب...',steps:['افتح واتساب ثم <b>الأجهزة المرتبطة</b>.','اضغط <b>ربط جهاز</b> ثم اختر <b>الربط برقم الهاتف</b>.','أدخل الكود الظاهر أعلاه وانتظر تأكيد الاتصال.'],dashboard:'فتح لوحة التحكم',review:(phone,name)=>'رقم الواتساب: '+phone+' — اسم البوت: '+name+' — اضغط توليد الكود للمتابعة.'
+        dir:'rtl',toggle:'EN',desc:'اربط رقمك بنظام 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 مباشرة من الموقع، واستخرج كود الربط من خلال جلسة واتساب الرسمية.',phoneLabel:'رقم الواتساب (مع كود الدولة أو رقم مصري 01x)',nicknameLabel:'اسم البوت',nicknamePlaceholder:'مثال: رورو أو كيرو',personalityLabel:'اختار شخصية البوت',respectfulChoice:'🤍 محترم',roastChoice:'😈 مش محترم',personalityHint:'المحترم يرد بهدوء وبكلام طيب، وغير المحترم يستخدم ردود الشتائم اللي اخترتها.',errPersonality:'اختار شخصية البوت الأول.',errNickname:'اكتب اسمًا للبوت من حرفين إلى 24 حرفًا.',placeholder:'مثال: 201012345678',nextBtn:'التالي',generateBtn:'⚡ توليد الكود',pairing:'جارٍ إنشاء جلسة الربط...',statusOnline:'● نظام الربط متاح',statusOffline:'● تعذّر الاتصال بالسيرفر',errEmpty:'يرجى إدخال رقم الهاتف أولاً.',errPhone:'اكتب الرقم بالأرقام فقط، مع كود الدولة في البداية وبدون علامة + أو صفر محلي في البداية. مثال: 201012345678',errGeneric:'حدث خطأ أثناء بدء الربط.',errNetwork:'تعذّر الاتصال بالسيرفر، حاول مرة أخرى.',codeReady:'تم إنشاء الجلسة. أدخل الكود في واتساب لإكمال الربط.',codeHeader:'كود الربط الخاص بك:',copyBtn:'📋 نسخ كود الربط',copiedBtn:'✅ تم النسخ بنجاح!',linkedOk:'✅ تم ربط واتساب بنجاح! الجلسة تعمل الآن.',waiting:'في انتظار تأكيد الربط من واتساب...',steps:['افتح واتساب ثم <b>الأجهزة المرتبطة</b>.','اضغط <b>ربط جهاز</b> ثم اختر <b>الربط برقم الهاتف</b>.','أدخل الكود الظاهر أعلاه وانتظر تأكيد الاتصال.'],dashboard:'فتح لوحة التحكم',review:(phone,name)=>'رقم الواتساب: '+phone+' — اسم البوت: '+name+' — اضغط توليد الكود للمتابعة.'
       },
       en: {
-        dir:'ltr',toggle:'عربي',desc:'Connect your WhatsApp number to 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 directly from the website using the official pairing flow.',phoneLabel:'WhatsApp Number (with country code)',nicknameLabel:'Choose a name for your bot',nicknamePlaceholder:'e.g. Roro or Kiro',errNickname:'Enter a bot name between 2 and 24 characters.',placeholder:'e.g. 201012345678',nextBtn:'Next',generateBtn:'⚡ Generate Code',pairing:'Creating your pairing session...',statusOnline:'● Pairing service available',statusOffline:'● Server unavailable',errEmpty:'Please enter your phone number first.',errPhone:'Enter 10–15 digits starting with the country code, without + or a local leading zero. Example: 201012345678',errGeneric:'Could not start pairing.',errNetwork:'Unable to reach the server. Please try again.',codeReady:'Your session is ready. Enter this code in WhatsApp to link.',codeHeader:'Your WhatsApp pairing code:',copyBtn:'📋 Copy Pairing Code',copiedBtn:'✅ Copied!',linkedOk:'✅ WhatsApp linked successfully. Your session is online.',waiting:'Waiting for WhatsApp to confirm the connection...',steps:['Open WhatsApp and go to <b>Linked Devices</b>.','Tap <b>Link a Device</b>, then choose <b>Link with phone number</b>.','Enter the code above and wait for confirmation.'],dashboard:'Open Dashboard',review:(phone,name)=>'WhatsApp number: '+phone+' — Bot name: '+name+' — Press Generate Code to continue.'
+        dir:'ltr',toggle:'عربي',desc:'Connect your WhatsApp number to 𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹 directly from the website using the official pairing flow.',phoneLabel:'WhatsApp Number (with country code)',nicknameLabel:'Choose a name for your bot',nicknamePlaceholder:'e.g. Roro or Kiro',personalityLabel:'Choose the bot personality',respectfulChoice:'🤍 Respectful',roastChoice:'😈 Rude',personalityHint:'Choose how the bot responds to insults.',errPersonality:'Choose a bot personality first.',errNickname:'Enter a bot name between 2 and 24 characters.',placeholder:'e.g. 201012345678',nextBtn:'Next',generateBtn:'⚡ Generate Code',pairing:'Creating your pairing session...',statusOnline:'● Pairing service available',statusOffline:'● Server unavailable',errEmpty:'Please enter your phone number first.',errPhone:'Enter 10–15 digits starting with the country code, without + or a local leading zero. Example: 201012345678',errGeneric:'Could not start pairing.',errNetwork:'Unable to reach the server. Please try again.',codeReady:'Your session is ready. Enter this code in WhatsApp to link.',codeHeader:'Your WhatsApp pairing code:',copyBtn:'📋 Copy Pairing Code',copiedBtn:'✅ Copied!',linkedOk:'✅ WhatsApp linked successfully. Your session is online.',waiting:'Waiting for WhatsApp to confirm the connection...',steps:['Open WhatsApp and go to <b>Linked Devices</b>.','Tap <b>Link a Device</b>, then choose <b>Link with phone number</b>.','Enter the code above and wait for confirmation.'],dashboard:'Open Dashboard',review:(phone,name)=>'WhatsApp number: '+phone+' — Bot name: '+name+' — Press Generate Code to continue.'
       }
     };
     const $ = id => document.getElementById(id);
     function initialLang(){try{const saved=localStorage.getItem('rossi_pair_lang');if(saved==='ar'||saved==='en')return saved;}catch{}return (navigator.language||'ar').toLowerCase().startsWith('ar')?'ar':'en';}
-    let currentLang=initialLang(), rawCode='', pollTimer=null, sessionId=null, installStep=1;
+    let currentLang=initialLang(), rawCode='', pollTimer=null, sessionId=null, installStep=1, selectedPersonality=null;
     function applyLang(){
       const t=I18N[currentLang];document.documentElement.lang=currentLang;document.documentElement.dir=t.dir;
-      $('langToggle').textContent=t.toggle;$('phoneLabel').textContent=t.phoneLabel;$('nicknameLabel').textContent=t.nicknameLabel;
+      $('langToggle').textContent=t.toggle;$('phoneLabel').textContent=t.phoneLabel;$('nicknameLabel').textContent=t.nicknameLabel;$('personalityLabel').textContent=t.personalityLabel;$('respectfulChoice').textContent=t.respectfulChoice;$('roastChoice').textContent=t.roastChoice;$('personalityHint').textContent=t.personalityHint;$('respectfulChoice').setAttribute('aria-pressed',String(selectedPersonality==='respectful'));$('roastChoice').setAttribute('aria-pressed',String(selectedPersonality==='roast'));
       $('botNickname').placeholder=t.nicknamePlaceholder;$('phone').placeholder=t.placeholder;
-      $('pairBtn').textContent=installStep===3?t.generateBtn:t.nextBtn;
+      $('pairBtn').textContent=installStep===4?t.generateBtn:t.nextBtn;
       $('codeHeader').textContent=t.codeHeader;$('copyBtn').textContent=t.copyBtn;
       $('stepsList').innerHTML=t.steps.map(s=>'<li>'+s+'</li>').join('');$('dashboardLink').textContent=t.dashboard;
       if(installStep===1)$('descText').textContent=t.desc;
@@ -131,7 +133,7 @@
       if(pollTimer)clearInterval(pollTimer);sessionId=null;rawCode='';$('codeBox').style.display='none';$('alertBox').style.display='none';
       btn.disabled=true;btn.textContent=t.pairing;
       try{
-        const data=await apiRequest('/api/sessions/quick-pair',{method:'POST',body:JSON.stringify({linkMethod:'pairing',pairingPhone:phone,botNickname})});
+        const data=await apiRequest('/api/sessions/quick-pair',{method:'POST',body:JSON.stringify({linkMethod:'pairing',pairingPhone:phone,botNickname,insultReplies:selectedPersonality==='respectful'})});
         sessionId=data.session.id;
         if(data.session.pairingCode){rawCode=data.session.pairingCode;renderCode(rawCode);$('codeBox').style.display='block';}
         showMsg(t.codeReady,'ok');startPolling();
@@ -145,14 +147,20 @@
         if(!phone)return showMsg(t.errEmpty,'err');
         if(!/^[1-9]\d{9,14}$/.test(phone))return showMsg(t.errPhone,'err');
         $('phoneLabel').hidden=true;$('phone').hidden=true;
-        $('nicknameLabel').hidden=false;$('botNickname').hidden=false;
-        installStep=2;$('alertBox').style.display='none';applyLang();$('botNickname').focus();return;
+        $('personalityField').hidden=false;
+        installStep=2;$('alertBox').style.display='none';applyLang();return;
       }
       if(installStep===2){
+        if(!selectedPersonality)return showMsg(t.errPersonality,'err');
+        $('personalityField').hidden=true;
+        $('nicknameLabel').hidden=false;$('botNickname').hidden=false;
+        installStep=3;$('alertBox').style.display='none';applyLang();$('botNickname').focus();return;
+      }
+      if(installStep===3){
         const name=$('botNickname').value.trim();
         if(name.length<2||name.length>24)return showMsg(t.errNickname,'err');
         $('nicknameLabel').hidden=true;$('botNickname').hidden=true;
-        installStep=3;$('alertBox').style.display='none';applyLang();return;
+        installStep=4;$('alertBox').style.display='none';applyLang();return;
       }
       requestPair();
     }
@@ -174,6 +182,8 @@
       catch{showMsg(currentLang==='ar'?'تعذّر النسخ تلقائياً. انسخ الكود يدوياً.':'Could not copy automatically. Please copy the code manually.','err');}
     }
     $('langToggle').addEventListener('click',()=>{currentLang=currentLang==='ar'?'en':'ar';try{localStorage.setItem('rossi_pair_lang',currentLang);}catch{}applyLang();loadStatus();});
+    $('respectfulChoice').addEventListener('click',()=>{selectedPersonality='respectful';$('alertBox').style.display='none';applyLang();});
+    $('roastChoice').addEventListener('click',()=>{selectedPersonality='roast';$('alertBox').style.display='none';applyLang();});
     $('pairBtn').addEventListener('click',advanceStep);$('copyBtn').addEventListener('click',copyCode);
     $('phone').addEventListener('keydown',e=>{if(e.key==='Enter'&&installStep===1)advanceStep();});
     $('botNickname').addEventListener('keydown',e=>{if(e.key==='Enter'&&installStep===2)advanceStep();});
