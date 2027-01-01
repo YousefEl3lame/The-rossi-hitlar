@@ -2248,8 +2248,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       const ownerSessionId = ownerSession.session.id;
       assert.equal(handleConnectionSuccess({ sessionId: ownerSessionId, rawJidOrPhone: "201666777888@s.whatsapp.net" }).ok, true);
       getDb().prepare(
-        "INSERT INTO bot_user_settings (user_id, zarf_group_name, zarf_group_description, bot_nickname, updated_at) VALUES (?, ?, ?, ?, ?)",
-      ).run("own_1", "مجموعة يوسف", "وصف خاص بجلسة يوسف", "رورو", Date.now());
+        "INSERT OR IGNORE INTO session_settings (session_id, updated_at) VALUES (?, ?)",
+      ).run(ownerSessionId, Date.now());
+      getDb().prepare(
+        "UPDATE session_settings SET zarf_group_name = ?, zarf_group_description = ?, bot_nickname = ?, updated_at = ? WHERE session_id = ?",
+      ).run("مجموعة يوسف", "وصف خاص بجلسة يوسف", "رورو", Date.now(), ownerSessionId);
 
       const otherCreatedAt = Date.now();
       getDb().prepare(
@@ -2266,6 +2269,11 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       assert.equal(zarf.whatsappAction?.type, "brand");
       assert.equal(zarf.whatsappAction?.text, "مجموعة يوسف");
       assert.equal(zarf.whatsappAction?.description, "وصف خاص بجلسة يوسف");
+      assert.equal(zarf.whatsappAction?.groupPictureUrl, "https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/image/favicon.png");
+
+      const tasbeeh = await executeBotCommand({ ...base, sessionId: ownerSessionId, text: ".تسبيح" });
+      assert.equal(tasbeeh.allowed, true);
+      assert.match(tasbeeh.reply, /ورد التسبيح/);
 
       const otherZarf = await executeBotCommand({
         ...base,
