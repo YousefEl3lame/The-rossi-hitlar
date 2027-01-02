@@ -25,13 +25,11 @@ function homeText(ctx) {
     '✦ *' + config.brandName + '* ✦',
     'كل إعداداتك من مكان واحد — @' + (ctx.from.username || ctx.from.id),
     '',
-    '| القيمة | البند |',
-    '| :--- | :--- |',
-    '| ' + plan.label + ' | الاشتراك |',
-    '| ' + user.numbers.length + '/' + plan.maxNumbers + ' | الأرقام |',
-    '| ' + used + ' | أوامر اليوم |',
-    '| ' + expires + ' | الانتهاء |',
-    '| Online | الحالة |'
+    '• الاشتراك: ' + plan.label,
+    '• الأرقام: ' + user.numbers.length + '/' + plan.maxNumbers,
+    '• أوامر اليوم: ' + used,
+    '• الانتهاء: ' + expires,
+    '• الحالة: Online'
   ].join('\n');
 }
 
@@ -81,6 +79,14 @@ bot.action(/^wallet:(.+)$/, (ctx) => {
   user.pendingFlow = { step: 'await_wallet_phone', wallet: ctx.match[1] };
   store.save();
   return ctx.reply('📱 اكتب رقم المحفظة التي ستحول منها:');
+});
+
+bot.action('admin_withdraw', async (ctx) => {
+  if (!isAdmin(ctx)) {
+    return ctx.answerCbQuery('غير مسموح', { show_alert: true });
+  }
+  await ctx.answerCbQuery();
+  return ctx.reply('💸 محفظة السحب المحددة للإدارة:\n' + config.withdrawWallet);
 });
 
 bot.action('link_number', (ctx) => ctx.reply('خاصية ربط الأرقام غير متاحة في نسخة مراجعة الإيصالات الحالية.'));
