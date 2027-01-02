@@ -434,6 +434,31 @@ export function createApiRouter(): express.Router {
     next();
   };
 
+  router.post('/telegram/installer/delete-session', requireTelegramInstallerSecret, async (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      sessionId: z.string().trim().min(1).max(100),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات حذف الجلسة غير صالحة.' });
+      return;
+    }
+    try {
+      const user = findOrCreateTelegramUser({ telegramId: parsed.data.telegramId });
+      const owned = getDb().prepare(
+        'SELECT id FROM whatsapp_sessions WHERE id = ? AND user_id = ?',
+      ).get(parsed.data.sessionId, user.id) as { id: string } | undefined;
+      if (!owned) {
+        res.status(404).json({ error: 'الجلسة غير موجودة في حسابك.' });
+        return;
+      }
+      await deleteWhatsappSession(owned.id);
+      res.json({ ok: true, message: 'تم حذف جلسة واتساب من حسابك.' });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'تعذر حذف الجلسة.' });
+    }
+  });
+
   router.post('/telegram/installer/account', requireTelegramInstallerSecret, (req, res) => {
     const parsed = z.object({
       telegramId: z.string().regex(/^\d{4,20}$/),
@@ -484,7 +509,7 @@ export function createApiRouter(): express.Router {
   });
 
   router.post('/telegram/installer/admin-summary', requireTelegramInstallerSecret, (req, res) => {
-    const parsed = z.object({ telegramId: z.string().regex(/^\\d{4,20}$/) }).safeParse(req.body);
+    const parsed = z.object({ telegramId: z.string().regex(/^\d{4,20}$/) }).safeParse(req.body);
     if (!parsed.success || !isAuthorizedTelegramDeveloper(parsed.data.telegramId)) {
       res.status(403).json({ error: 'غير مصرح لك بفتح لوحة الإدارة.' });
       return;
