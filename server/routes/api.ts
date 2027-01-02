@@ -511,6 +511,7 @@ export function createApiRouter(): express.Router {
         source: 'telegram',
         paymentMethod: parsed.data.paymentMethod,
       });
+      await notifyOwnerAboutPayment(payment.id);
       res.status(201).json({
         ok: true,
         payment: { id: payment.id, orderCode: payment.order_code, amountEgp: payment.amount_egp, status: payment.status },
