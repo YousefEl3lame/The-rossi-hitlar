@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Markup, Telegraf } from 'telegraf';
 import { BRAND_NAME, getEnvConfig } from '../config.ts';
 import {
@@ -686,7 +688,22 @@ export async function startTelegramBot(): Promise<void> {
             ? `\n🔐 هل أنت المالك (${formatPhoneDisplay(getEffectiveSettings().ownerContactPhone)})؟ أرسل /claimowner لتأكيد رقمك وتفعيل صلاحيات المالك.`
             : '',
       ].join('\n');
-      await ctx.reply(intro, clientMainKeyboard());
+      const videoPath = path.resolve(process.cwd(), 'assets', 'banner.mp4');
+      try {
+        if (fs.existsSync(videoPath)) {
+          await ctx.replyWithVideo(
+            { source: videoPath, filename: 'banner.mp4' },
+            { caption: intro, supports_streaming: true, ...clientMainKeyboard() },
+          );
+        } else {
+          await ctx.reply(intro, clientMainKeyboard());
+        }
+      } catch (err) {
+        writeSystemLog('warn', 'telegram', 'Start video could not be sent; falling back to text.', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        await ctx.reply(intro, clientMainKeyboard());
+      }
     });
 
     instance.action('menu_install', async (ctx) => {
