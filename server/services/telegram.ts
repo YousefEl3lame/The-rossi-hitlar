@@ -687,21 +687,15 @@ export async function startTelegramBot(): Promise<void> {
             ? `\n🔐 هل أنت المالك (${formatPhoneDisplay(getEffectiveSettings().ownerContactPhone)})؟ أرسل /claimowner لتأكيد رقمك وتفعيل صلاحيات المالك.`
             : '',
       ].join('\n');
+      // Reply with text immediately; do not block Telegram updates on a video upload.
+      await ctx.reply(intro, clientMainKeyboard());
       const videoPath = path.resolve(process.cwd(), 'assets', 'banner.mp4');
-      try {
-        if (fs.existsSync(videoPath)) {
-          await ctx.replyWithVideo(
-            { source: videoPath, filename: 'banner.mp4' },
-            { caption: intro, supports_streaming: true, ...clientMainKeyboard() },
-          );
-        } else {
-          await ctx.reply(intro, clientMainKeyboard());
-        }
-      } catch (err) {
-        writeSystemLog('warn', 'telegram', 'Start video could not be sent; falling back to text.', {
-          error: err instanceof Error ? err.message : String(err),
+      if (fs.existsSync(videoPath)) {
+        void ctx.replyWithVideo({ source: videoPath, filename: 'banner.mp4' }, { caption: '🎬 ROSSI & HITLAR', supports_streaming: true }).catch((err: unknown) => {
+          writeSystemLog('warn', 'telegram', 'Start video could not be sent.', { error: err instanceof Error ? err.message : String(err) });
         });
-        await ctx.reply(intro, clientMainKeyboard());
+      } else {
+        writeSystemLog('warn', 'telegram', 'Start video asset is missing.', { videoPath });
       }
     });
 
