@@ -266,11 +266,29 @@ bot.action('link_number', async (ctx) => {
   store.save();
   return ctx.reply('🔑 ابعت رقم واتساب اللي عايز تربطه مع كود الدولة.\nمثال مصر: 201012345678 أو 01012345678');
 });
-bot.action('delete_session', (ctx) => {
-  const user = store.getUser(ctx.from.id);
-  user.numbers = [];
-  store.save();
-  return ctx.reply('تم مسح قائمة الأرقام المسجلة من حسابك.');
+bot.action('delete_session', async (ctx) => {
+  await ctx.answerCbQuery();
+  try {
+    const account = await backend.getAccount(ctx);
+    if (!account.sessions.length) return ctx.reply('لا توجد جلسات واتساب في حسابك لحذفها.');
+    const rows = account.sessions.map((session) => {
+      const phone = session.connected_phone || session.pairing_phone || 'رقم غير محدد';
+      return [Markup.button.callback('🗑 حذف +' + phone + ' (' + session.status + ')', 'delete_session:' + session.id)];
+    });
+    return ctx.reply('اختر جلسة واتساب التي تريد حذفها. الحذف سيزيل الجلسة من حسابك نهائيًا:', Markup.inlineKeyboard(rows));
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
+});
+
+bot.action(/^delete_session:(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  try {
+    const result = await backend.deleteSession(ctx, ctx.match[1]);
+    await ctx.editMessageText('✅ ' + result.message).catch(() => ctx.reply('✅ ' + result.message));
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 bot.action('panel', async (ctx) => {
   try {
