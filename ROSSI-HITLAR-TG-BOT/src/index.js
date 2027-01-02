@@ -36,10 +36,36 @@ function homeText(ctx) {
 async function sendHome(ctx, edit = false) {
   const text = homeText(ctx);
   const extra = { parse_mode: 'Markdown', ...mainKeyboard(isAdmin(ctx)) };
-  if (!edit && config.startMediaPath && fs.existsSync(config.startMediaPath)) {
-    return ctx.replyWithPhoto({ source: config.startMediaPath }, { caption: text, ...extra });
+
+  // Telegram cannot edit a message into a video. When returning to the home
+  // screen from an inline button, keep the current message and show the menu.
+  if (edit) {
+    return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
   }
-  if (edit) return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
+
+  // Prefer the actual MP4 banner. Fall back to the still image, then plain text,
+  // so a missing/unsupported media file never prevents the bot from responding.
+  if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
+    try {
+      return await ctx.replyWithVideo(
+        { source: config.startVideoPath },
+        { caption: text, supports_streaming: true, ...extra }
+      );
+    } catch (error) {
+      console.error('[START] Video banner send failed:', error.message);
+    }
+  } else {
+    console.error('[START] Video banner not found:', config.startVideoPath);
+  }
+
+  if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
+    try {
+      return await ctx.replyWithPhoto({ source: config.startMediaPath }, { caption: text, ...extra });
+    } catch (error) {
+      console.error('[START] Fallback photo send failed:', error.message);
+    }
+  }
+
   return ctx.reply(text, extra);
 }
 
