@@ -13,6 +13,80 @@ if (!config.botToken) {
 const bot = new Telegraf(config.botToken);
 let cachedStartVideo = null;
 
+function normalizeWhatsappPhone(raw) {
+  let digits = String(raw || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
+  if (/^01[0125]\d{8}$/.test(digits)) digits = '2' + digits;
+  return /^\d{10,15}$/.test(digits) ? digits : null;
+}
+
+async function requestWhatsappPairing(ctx, rawPhone) {
+  if (!config.backendUrl || !config.installerSecret) {
+    return ctx.reply('⚠️ ربط الأرقام يحتاج ضبط ROSSI_BACKEND_URL و TELEGRAM_INSTALLER_SECRET في إعدادات الاستضافة.');
+  }
+
+  const phone = normalizeWhatsappPhone(rawPhone);
+  if (!phone) return ctx.reply('❌ رقم واتساب غير صحيح. أرسله بكود الدولة، مثال: 201012345678.');
+
+  const account = store.getUser(ctx.from.id);
+  const plan = store.getPlanConfig(ctx.from.id);
+  if (!account.numbers.includes(phone) && account.numbers.length >= plan.maxNumbers) {
+    return ctx.reply('⚠️ وصلت للحد الأقصى لخطتك (' + plan.maxNumbers + ' أرقام). احذف جلسة قديمة أو رقِّ اشتراكك لإضافة رقم جديد.');
+  }
+
+  await ctx.reply('⏳ جاري الاتصال بخدمة ROSSI واستخراج كود الربط...');
+  try {
+    const response = await fetch(config.backendUrl + '/api/telegram/installer/pairing', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Installer-Secret': config.installerSecret
+      },
+      body: JSON.stringify({
+        telegramId: String(ctx.from.id),
+        username: ctx.from.username || '',
+        firstName: [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' '),
+        phone
+      }),
+      signal: AbortSignal.timeout(60_000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'تعذر بدء الربط.');
+
+    if (result.alreadyConnected) {
+      const number = result.phone || phone;
+      const user = store.getUser(ctx.from.id);
+      if (!user.numbers.includes(number)) user.numbers.push(number);
+      store.save();
+      return ctx.reply('✅ الرقم +' + number + ' مربوط بالفعل ويعمل على ROSSI & HITLAR.');
+    }
+
+    if (result.pairingCode) {
+      const rawCode = String(result.pairingCode).replace(/[^A-Z0-9]/gi, '');
+      const user = store.getUser(ctx.from.id);
+      if (!user.numbers.includes(phone)) user.numbers.push(phone);
+      store.save();
+      return ctx.reply(
+        '🔑 <b>كود ربط واتساب</b>\n\n📱 الرقم: <code>+' + phone + '</code>\n🔐 الكود: <code>' +
+          String(result.pairingCode).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+          '</code>\n\nافتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف، ثم أدخل الكود.',
+        {
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[{ text: '📋 نسخ كود الربط', copy_text: { text: rawCode } }]]
+          }
+        }
+      );
+    }
+
+    return ctx.reply('⏳ طلب الربط ما زال قيد التجهيز. أعد إرسال نفس الرقم بعد لحظات للحصول على الكود.');
+  } catch (error) {
+    console.error('[PAIRING] Request failed:', error.message);
+    return ctx.reply('❌ ' + (error.message || 'تعذر استخراج كود الربط حالياً.'));
+  }
+}
+
 function isAdmin(ctx) {
   return config.adminIds.includes(ctx.from?.id);
 }
@@ -44,15 +118,25 @@ async function sendHome(ctx, edit = false) {
     return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
   }
 
-  // Prefer the actual MP4 banner. Fall back to the still image, then plain text,
-  // so a missing/unsupported media file never prevents the bot from responding.
-  // The Railway service runs from its own subdirectory, so the repository-level
-  // assets folder may not be included in its runtime filesystem. Fetch and cache
-  // the public MP4 once, then upload the bytes to Telegram on every /start.
+  // Send the local MP4 first so /start does not wait for a remote download.
+  // The welcome text, buttons and video are delivered together as one Telegram message.
+  if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
+    try {
+      return await ctx.replyWithVideo(
+        { source: config.startVideoPath, filename: 'banner.mp4' },
+        { caption: text, supports_streaming: true, ...extra }
+      );
+    } catch (error) {
+      console.error('[START] Local video banner send failed:', error.message);
+    }
+  }
+
+  // If the service image does not contain the local asset, download the public MP4
+  // with a bounded timeout and keep it cached for later /start requests.
   if (config.startVideoUrl) {
     try {
       if (!cachedStartVideo) {
-        const response = await fetch(config.startVideoUrl);
+        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(15_000) });
         if (!response.ok) throw new Error('Video download HTTP ' + response.status);
         cachedStartVideo = Buffer.from(await response.arrayBuffer());
         if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
@@ -65,19 +149,6 @@ async function sendHome(ctx, edit = false) {
       cachedStartVideo = null;
       console.error('[START] Remote video banner send failed:', error.message);
     }
-  }
-
-  if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
-    try {
-      return await ctx.replyWithVideo(
-        { source: config.startVideoPath },
-        { caption: text, supports_streaming: true, ...extra }
-      );
-    } catch (error) {
-      console.error('[START] Local video banner send failed:', error.message);
-    }
-  } else {
-    console.error('[START] Local video banner not found:', config.startVideoPath);
   }
 
   if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
@@ -137,7 +208,13 @@ bot.action('admin_withdraw', async (ctx) => {
   return ctx.reply('💸 محفظة السحب المحددة للإدارة:\n' + config.withdrawWallet);
 });
 
-bot.action('link_number', (ctx) => ctx.reply('خاصية ربط الأرقام غير متاحة في نسخة مراجعة الإيصالات الحالية.'));
+bot.action('link_number', async (ctx) => {
+  await ctx.answerCbQuery();
+  const user = store.getUser(ctx.from.id);
+  user.pendingFlow = { step: 'await_whatsapp_number' };
+  store.save();
+  return ctx.reply('🔑 ابعت رقم واتساب اللي عايز تربطه مع كود الدولة.\nمثال مصر: 201012345678 أو 01012345678');
+});
 bot.action('delete_session', (ctx) => {
   const user = store.getUser(ctx.from.id);
   user.numbers = [];
@@ -153,6 +230,11 @@ bot.on('text', async (ctx, next) => {
   const text = ctx.message.text.trim();
   if (text.startsWith('/')) return next();
   const user = store.getUser(ctx.from.id);
+  if (user.pendingFlow?.step === 'await_whatsapp_number') {
+    user.pendingFlow = null;
+    store.save();
+    return requestWhatsappPairing(ctx, text);
+  }
   if (user.pendingFlow?.step === 'await_wallet_phone') {
     const phone = text.replace(/\D/g, '');
     if (!/^\d{10,15}$/.test(phone)) return ctx.reply('❌ اكتب رقم محفظة صحيح.');
