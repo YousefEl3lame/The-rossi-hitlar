@@ -250,7 +250,7 @@ function requireCsrfHeader(req: Request, res: Response, next: NextFunction): voi
     next();
     return;
   }
-  if (req.path === '/telegram/webhook' || req.path === '/telegram/installer/pairing') {
+  if (req.path === '/telegram/webhook' || req.path.startsWith('/telegram/installer/')) {
     next();
     return;
   }
