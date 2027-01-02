@@ -34,6 +34,10 @@ async function getAccount(ctx) {
   return postJson('account', telegramIdentity(ctx));
 }
 
+async function createWebLoginCode(ctx) {
+  return postJson('web-code', telegramIdentity(ctx));
+}
+
 async function submitPaymentProof(ctx, data) {
   const photo = ctx.message.photo[ctx.message.photo.length - 1];
   const fileUrl = await ctx.telegram.getFileLink(photo.file_id);
@@ -67,4 +71,4 @@ async function decidePayment(ctx, action, paymentId) {
   });
 }
 
-module.exports = { getAccount, submitPaymentProof, decidePayment };
+module.exports = { getAccount, createWebLoginCode, submitPaymentProof, decidePayment };
