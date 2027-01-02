@@ -94,7 +94,7 @@ export function getEnvConfig() {
     telegramInstallerSecret: (process.env.TELEGRAM_INSTALLER_SECRET || '').trim(),
     telegramBotUsername: (process.env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, ''),
     telegramOwnerId: (process.env.TELEGRAM_OWNER_ID || '').trim(),
-    telegramOwnerIds: parseTelegramIdList(process.env.TELEGRAM_OWNER_IDS || '8966037990,8612248611'),
+    telegramOwnerIds: parseTelegramIdList(process.env.TELEGRAM_OWNER_IDS || '8966037990'),
     telegramUseWebhook: parseBool(process.env.TELEGRAM_USE_WEBHOOK, false),
     geminiApiKey: (() => {
       const k = (process.env.GEMINI_API_KEY || '').trim();
