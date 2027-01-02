@@ -469,7 +469,7 @@ export function createApiRouter(): express.Router {
 
   router.post('/telegram/installer/web-code', requireTelegramInstallerSecret, (req, res) => {
     const parsed = z.object({
-      telegramId: z.string().regex(/^\\d{4,20}$/),
+      telegramId: z.string().regex(/^\d{4,20}$/),
       username: z.string().trim().max(32).optional(),
       firstName: z.string().trim().max(80).optional(),
     }).safeParse(req.body);
