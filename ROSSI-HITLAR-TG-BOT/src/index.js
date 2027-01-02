@@ -97,7 +97,6 @@ async function homeText(ctx) {
   const account = await backend.getAccount(ctx);
   const user = account.user;
   const quota = account.quota;
-  const used = quota.commandsLimit === null ? 'غير محدود' : quota.commandsUsed + '/' + quota.commandsLimit;
   const expires = user.vipExpiresAt ? new Date(user.vipExpiresAt).toLocaleDateString('ar-EG') : 'دائم / مجاني';
   return [
     '✦ *' + config.brandName + '* ✦',
@@ -105,7 +104,6 @@ async function homeText(ctx) {
     '',
     '• الاشتراك: ' + (user.plan === 'vip' ? 'VIP' : 'Free'),
     '• الأرقام: ' + quota.sessionsTotal + '/' + quota.maxSessions,
-    '• أوامر اليوم: ' + used,
     '• الانتهاء: ' + expires,
     '• الحالة: Online'
   ].join('\n');
@@ -119,7 +117,7 @@ async function sendHome(ctx, edit = false) {
     try {
       text = await homeText(ctx);
     } catch (error) {
-      text = '✦ *' + config.brandName + '* ✦\\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\\n' + error.message;
+      text = '✦ *' + config.brandName + '* ✦\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\n' + error.message;
     }
     return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
   }
@@ -199,7 +197,6 @@ bot.action('sub_status', async (ctx) => {
       '💳 *حالة اشتراكك*',
       '• الخطة: ' + (account.user.plan === 'vip' ? 'VIP' : 'Free'),
       '• الأرقام: ' + q.sessionsTotal + '/' + q.maxSessions,
-      '• أوامر اليوم: ' + (q.commandsLimit === null ? 'غير محدود' : q.commandsUsed + '/' + q.commandsLimit),
       '• الانتهاء: ' + (account.user.vipExpiresAt ? new Date(account.user.vipExpiresAt).toLocaleDateString('ar-EG') : '—'),
       account.pendingPayment ? '• طلب الدفع: ' + account.pendingPayment.order_code + ' (قيد المراجعة)' : ''
     ].filter(Boolean).join('\n'), { parse_mode: 'Markdown' });
