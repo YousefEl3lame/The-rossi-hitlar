@@ -825,7 +825,7 @@ export function createPaymentRequest(params: {
     createNotification(
       user.id,
       'تم استلام طلب اشتراك VIP',
-      `تم تسجيل طلبك رقم ${orderCode} بمبلغ ${settings.vipPriceEgp} ج.م عبر فودافون كاش وهو الآن قيد مراجعة المطور. لا يتم تفعيل الاشتراك إلا بعد الموافقة اليدوية.`,
+      `تم تسجيل طلبك رقم ${orderCode} بمبلغ ${settings.vipPriceEgp} ج.م عبر ${params.paymentMethod || 'فودافون كاش'} وهو الآن قيد مراجعة المطور. لا يتم تفعيل الاشتراك إلا بعد الموافقة اليدوية.`,
       'info',
       nowMs,
     );
@@ -837,7 +837,7 @@ export function createPaymentRequest(params: {
       action: 'payment.submitted',
       targetType: 'payment_request',
       targetId: id,
-      details: { orderCode, amountEgp: settings.vipPriceEgp, source: params.source },
+      details: { orderCode, amountEgp: settings.vipPriceEgp, source: params.source, paymentMethod: params.paymentMethod || 'Vodafone Cash' },
       nowMs,
     });
 
