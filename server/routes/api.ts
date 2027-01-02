@@ -54,6 +54,7 @@ import {
   saveTelegramRuntimeSettings,
   startTelegramBot,
   findOrCreateTelegramUser,
+  createTelegramWebLoginCode,
   handleTelegramCallbackDecision,
 } from '../services/telegram.ts';
 import {
@@ -464,6 +465,21 @@ export function createApiRouter(): express.Router {
       pendingPayment: pendingPayment || null,
       pricing: { vipPriceEgp: settings.vipPriceEgp, vipDurationDays: settings.vipDurationDays, receiverNumber: settings.vodafoneCashNumber },
     });
+  });
+
+  router.post('/telegram/installer/web-code', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\\d{4,20}$/),
+      username: z.string().trim().max(32).optional(),
+      firstName: z.string().trim().max(80).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات حساب تيليجرام غير صالحة.' });
+      return;
+    }
+    const user = findOrCreateTelegramUser(parsed.data);
+    const code = createTelegramWebLoginCode(user.id);
+    res.json({ ok: true, code, expiresInSeconds: 600 });
   });
 
   router.post('/telegram/installer/payment-proof', requireTelegramInstallerSecret, upload.single('proof'), async (req, res) => {
