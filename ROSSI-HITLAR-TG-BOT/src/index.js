@@ -123,12 +123,14 @@ async function sendHome(ctx, edit = false) {
   }
 
   const displayName = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(' ') || 'صديقي';
+  const safeDisplayName = displayName.replace(/([_*\[\]`])/g, '\\$1');
+  const mention = ctx.from?.id ? '[' + safeDisplayName + '](tg://user?id=' + ctx.from.id + ')' : safeDisplayName;
   const instantCaption = [
     '✦ *' + config.brandName + '* ✦',
-    'أهلاً ' + displayName + ' 👋',
+    'أهلاً ' + mention + ' 👋',
     '',
     'جاري تجهيز لوحة حسابك...'
-  ].join('\\n');
+  ].join('\n');
 
   // Upload the bundled local video immediately; do not wait for the website API
   // or a remote media download before answering /start.
