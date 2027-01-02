@@ -113,7 +113,8 @@ async function bootstrap() {
   }, 30_000);
   maintenanceTimer.unref();
 
-  await startTelegramBot();
+  // Start HTTP immediately; Telegram polling must not delay website readiness.
+  void startTelegramBot();
 
   const server = app.listen(cfg.port, "0.0.0.0", () => {
     writeSystemLog("info", "server", `Server listening on port ${cfg.port}`, {
