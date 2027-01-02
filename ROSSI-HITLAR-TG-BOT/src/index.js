@@ -12,7 +12,7 @@ if (!config.botToken) {
 }
 
 const bot = new Telegraf(config.botToken);
-let cachedStartVideo = null;
+let cachedStartVideoFileId = null;
 
 function normalizeWhatsappPhone(raw) {
   let digits = String(raw || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -112,62 +112,52 @@ async function homeText(ctx) {
 }
 
 async function sendHome(ctx, edit = false) {
-  let text;
-  try {
-    text = await homeText(ctx);
-  } catch (error) {
-    text = '✦ *' + config.brandName + '* ✦\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\n' + error.message;
-  }
   const extra = { parse_mode: 'Markdown', ...mainKeyboard(isAdmin(ctx)) };
 
-  // Telegram cannot edit a message into a video. When returning to the home
-  // screen from an inline button, keep the current message and show the menu.
   if (edit) {
+    let text;
+    try {
+      text = await homeText(ctx);
+    } catch (error) {
+      text = '✦ *' + config.brandName + '* ✦\\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\\n' + error.message;
+    }
     return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
   }
 
-  // Send the local MP4 first so /start does not wait for a remote download.
-  // The welcome text, buttons and video are delivered together as one Telegram message.
+  const displayName = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(' ') || 'صديقي';
+  const instantCaption = [
+    '✦ *' + config.brandName + '* ✦',
+    'أهلاً ' + displayName + ' 👋',
+    '',
+    'جاري تجهيز لوحة حسابك...'
+  ].join('\\n');
+
+  // Upload the bundled local video immediately; do not wait for the website API
+  // or a remote media download before answering /start.
   if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
     try {
-      return await ctx.replyWithVideo(
-        { source: config.startVideoPath, filename: 'banner.mp4' },
-        { caption: text, supports_streaming: true, ...extra }
-      );
+      const media = cachedStartVideoFileId || { source: config.startVideoPath, filename: 'banner.mp4' };
+      const sent = await ctx.replyWithVideo(media, {
+        caption: instantCaption,
+        supports_streaming: true,
+        ...extra
+      });
+      if (!cachedStartVideoFileId && sent.video?.file_id) cachedStartVideoFileId = sent.video.file_id;
+
+      // Refresh account details after the welcome video and menu are already visible.
+      homeText(ctx).then((caption) => ctx.telegram.editMessageCaption(
+        ctx.chat.id, sent.message_id, undefined, caption, extra
+      )).catch((error) => {
+        console.error('[START] Account caption refresh failed:', error.message);
+      });
+      return sent;
     } catch (error) {
       console.error('[START] Local video banner send failed:', error.message);
     }
   }
 
-  // If the service image does not contain the local asset, download the public MP4
-  // with a bounded timeout and keep it cached for later /start requests.
-  if (config.startVideoUrl) {
-    try {
-      if (!cachedStartVideo) {
-        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(15_000) });
-        if (!response.ok) throw new Error('Video download HTTP ' + response.status);
-        cachedStartVideo = Buffer.from(await response.arrayBuffer());
-        if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
-      }
-      return await ctx.replyWithVideo(
-        { source: cachedStartVideo, filename: 'banner.mp4' },
-        { caption: text, supports_streaming: true, ...extra }
-      );
-    } catch (error) {
-      cachedStartVideo = null;
-      console.error('[START] Remote video banner send failed:', error.message);
-    }
-  }
-
-  if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
-    try {
-      return await ctx.replyWithPhoto({ source: config.startMediaPath }, { caption: text, ...extra });
-    } catch (error) {
-      console.error('[START] Fallback photo send failed:', error.message);
-    }
-  }
-
-  return ctx.reply(text, extra);
+  // Never block /start on a remote video download.
+  return ctx.reply(instantCaption, extra);
 }
 
 bot.start(async (ctx) => sendHome(ctx));
