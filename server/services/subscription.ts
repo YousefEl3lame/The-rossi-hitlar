@@ -772,6 +772,7 @@ export function createPaymentRequest(params: {
   senderPhone?: string | null;
   whatsappNumber?: string | null;
   source: 'web' | 'telegram' | 'whatsapp';
+  paymentMethod?: string;
   nowMs?: number;
 }): PaymentRequestRow {
   const db = getDb();
@@ -803,12 +804,13 @@ export function createPaymentRequest(params: {
         id, order_code, user_id, amount_egp, payment_method, receiver_number,
         sender_phone, whatsapp_number, proof_filename, proof_mime, source,
         status, duration_days, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, 'Vodafone Cash', ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
     ).run(
       id,
       orderCode,
       user.id,
       settings.vipPriceEgp,
+      params.paymentMethod || 'Vodafone Cash',
       settings.vodafoneCashNumber,
       senderNorm,
       waNorm,
