@@ -434,7 +434,7 @@ export function createApiRouter(): express.Router {
 
   router.post('/telegram/installer/account', requireTelegramInstallerSecret, (req, res) => {
     const parsed = z.object({
-      telegramId: z.string().regex(/^\\d{4,20}$/),
+      telegramId: z.string().regex(/^\d{4,20}$/),
       username: z.string().trim().max(32).optional(),
       firstName: z.string().trim().max(80).optional(),
     }).safeParse(req.body);
@@ -468,7 +468,7 @@ export function createApiRouter(): express.Router {
 
   router.post('/telegram/installer/payment-proof', requireTelegramInstallerSecret, upload.single('proof'), async (req, res) => {
     const parsed = z.object({
-      telegramId: z.string().regex(/^\\d{4,20}$/),
+      telegramId: z.string().regex(/^\d{4,20}$/),
       username: z.string().trim().max(32).optional(),
       firstName: z.string().trim().max(80).optional(),
       senderPhone: z.string().trim().min(7).max(20),
@@ -506,7 +506,7 @@ export function createApiRouter(): express.Router {
 
   router.post('/telegram/installer/payment-decision', requireTelegramInstallerSecret, (req, res) => {
     const parsed = z.object({
-      telegramId: z.string().regex(/^\\d{4,20}$/),
+      telegramId: z.string().regex(/^\d{4,20}$/),
       firstName: z.string().trim().max(80).optional(),
       action: z.enum(['approve', 'reject']),
       paymentId: z.string().trim().min(1).max(100),
