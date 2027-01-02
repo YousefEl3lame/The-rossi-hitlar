@@ -4,6 +4,7 @@ const config = require('./config');
 const store = require('./store');
 const { mainKeyboard, walletsKeyboard } = require('./keyboards');
 const { registerPaymentReview } = require('./payment-review');
+const backend = require('./backend');
 
 if (!config.botToken) {
   console.error('BOT_TOKEN is missing in .env');
@@ -11,7 +12,7 @@ if (!config.botToken) {
 }
 
 const bot = new Telegraf(config.botToken);
-let cachedStartVideo = null;
+let cachedStartVideoFileId = null;
 
 function normalizeWhatsappPhone(raw) {
   let digits = String(raw || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -29,10 +30,17 @@ async function requestWhatsappPairing(ctx, rawPhone) {
   const phone = normalizeWhatsappPhone(rawPhone);
   if (!phone) return ctx.reply('❌ رقم واتساب غير صحيح. أرسله بكود الدولة، مثال: 201012345678.');
 
-  const account = store.getUser(ctx.from.id);
-  const plan = store.getPlanConfig(ctx.from.id);
-  if (!account.numbers.includes(phone) && account.numbers.length >= plan.maxNumbers) {
-    return ctx.reply('⚠️ وصلت للحد الأقصى لخطتك (' + plan.maxNumbers + ' أرقام). احذف جلسة قديمة أو رقِّ اشتراكك لإضافة رقم جديد.');
+  let account;
+  try {
+    account = await backend.getAccount(ctx);
+  } catch (error) {
+    return ctx.reply('❌ تعذر قراءة اشتراكك من السيرفر الرئيسي: ' + error.message);
+  }
+  const existingPhone = account.sessions.some((session) =>
+    session.connected_phone === phone || session.pairing_phone === phone
+  );
+  if (!existingPhone && account.quota.sessionsTotal >= account.quota.maxSessions) {
+    return ctx.reply('⚠️ وصلت للحد الأقصى لخطتك (' + account.quota.maxSessions + ' أرقام). احذف جلسة من لوحة الموقع أو رقِّ اشتراكك.');
   }
 
   await ctx.reply('⏳ جاري الاتصال بخدمة ROSSI واستخراج كود الربط...');
@@ -56,17 +64,11 @@ async function requestWhatsappPairing(ctx, rawPhone) {
 
     if (result.alreadyConnected) {
       const number = result.phone || phone;
-      const user = store.getUser(ctx.from.id);
-      if (!user.numbers.includes(number)) user.numbers.push(number);
-      store.save();
       return ctx.reply('✅ الرقم +' + number + ' مربوط بالفعل ويعمل على ROSSI & HITLAR.');
     }
 
     if (result.pairingCode) {
       const rawCode = String(result.pairingCode).replace(/[^A-Z0-9]/gi, '');
-      const user = store.getUser(ctx.from.id);
-      if (!user.numbers.includes(phone)) user.numbers.push(phone);
-      store.save();
       return ctx.reply(
         '🔑 <b>كود ربط واتساب</b>\n\n📱 الرقم: <code>+' + phone + '</code>\n🔐 الكود: <code>' +
           String(result.pairingCode).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
@@ -91,107 +93,184 @@ function isAdmin(ctx) {
   return config.adminIds.includes(ctx.from?.id);
 }
 
-function homeText(ctx) {
-  const user = store.getUser(ctx.from.id);
-  const plan = store.getPlanConfig(ctx.from.id);
-  const used = plan.dailyCommands === Infinity ? 'غير محدود' : user.dailyUsage.count + '/' + plan.dailyCommands;
-  const expires = user.expiresAt ? new Date(user.expiresAt).toLocaleDateString('ar-EG') : 'دائم / مجاني';
+function subscriptionKeyboard() {
+  const rows = config.requiredChannels.map((channel) => [
+    Markup.button.url(channel.title, channel.url)
+  ]);
+  rows.push([Markup.button.callback('✅ تحققت من الاشتراك', 'force_sub_check')]);
+  return Markup.inlineKeyboard(rows);
+}
+
+async function checkRequiredSubscriptions(ctx) {
+  const channels = config.requiredChannels.map((channel) => ({
+    title: channel.title,
+    chatId: channel.chatId
+  }));
+
+  const missing = [];
+  for (const channel of channels) {
+    try {
+      const member = await ctx.telegram.getChatMember(channel.chatId, ctx.from.id);
+      const active = ['creator', 'administrator', 'member'].includes(member.status) ||
+        (member.status === 'restricted' && member.is_member === true);
+      if (!active) missing.push(channel);
+    } catch (error) {
+      console.error('[FORCE-SUB] Membership check failed for', channel.title, error.message);
+      return { ready: false, checkError: true, missing: [channel] };
+    }
+  }
+  return { ready: missing.length === 0, missing };
+}
+
+async function enforceRequiredSubscriptions(ctx, next) {
+  const action = ctx.callbackQuery?.data;
+  if (action === 'force_sub_check') {
+    await ctx.answerCbQuery('جاري التحقق...');
+    const result = await checkRequiredSubscriptions(ctx);
+    if (result.ready) return sendHome(ctx);
+    const message = result.checkError
+      ? '❌ تعذر التحقق من الاشتراك. تأكد أن البوت مشرف في قناة ROSSI & HITLAR ثم حاول مجددًا.'
+      : '❌ لم يكتمل اشتراكك في قناة ROSSI & HITLAR. اشترك ثم اضغط تحقق.';
+    return ctx.reply(message, subscriptionKeyboard());
+  }
+
+  const result = await checkRequiredSubscriptions(ctx);
+  if (result.ready) return next();
+
+  const message = result.checkError
+    ? '❌ لا أستطيع التحقق من الاشتراك حاليًا. تأكد أن البوت مشرف في قناة ROSSI & HITLAR.'
+    : '🔒 لازم تشترك في قناة ROSSI & HITLAR قبل استخدام البوت.';
+  return ctx.reply(message, subscriptionKeyboard());
+}
+
+async function homeText(ctx) {
+  const account = await backend.getAccount(ctx);
+  const user = account.user;
+  const quota = account.quota;
+  const expires = user.vipExpiresAt ? new Date(user.vipExpiresAt).toLocaleDateString('ar-EG') : 'دائم / مجاني';
   return [
     '✦ *' + config.brandName + '* ✦',
     'كل إعداداتك من مكان واحد — @' + (ctx.from.username || ctx.from.id),
     '',
-    '• الاشتراك: ' + plan.label,
-    '• الأرقام: ' + user.numbers.length + '/' + plan.maxNumbers,
-    '• أوامر اليوم: ' + used,
+    '• الاشتراك: ' + (user.plan === 'vip' ? 'VIP' : 'Free'),
+    '• الأرقام: ' + quota.sessionsTotal + '/' + quota.maxSessions,
     '• الانتهاء: ' + expires,
     '• الحالة: Online'
   ].join('\n');
 }
 
 async function sendHome(ctx, edit = false) {
-  const text = homeText(ctx);
   const extra = { parse_mode: 'Markdown', ...mainKeyboard(isAdmin(ctx)) };
 
-  // Telegram cannot edit a message into a video. When returning to the home
-  // screen from an inline button, keep the current message and show the menu.
   if (edit) {
-    return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
+    let text;
+    try {
+      text = await homeText(ctx);
+    } catch (error) {
+      text = '✦ *' + config.brandName + '* ✦\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\n' + error.message;
+    }
+    return ctx.editMessageCaption(text, extra).catch(() => ctx.editMessageText(text, extra)).catch(() => ctx.reply(text, extra));
   }
 
-  // Send the local MP4 first so /start does not wait for a remote download.
-  // The welcome text, buttons and video are delivered together as one Telegram message.
+  const displayName = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(' ') || 'صديقي';
+  const safeDisplayName = displayName.replace(/([_*\[\]`])/g, '\\$1');
+  const mention = ctx.from?.id ? '[' + safeDisplayName + '](tg://user?id=' + ctx.from.id + ')' : safeDisplayName;
+  const instantCaption = [
+    '✦ *' + config.brandName + '* ✦',
+    'أهلاً ' + mention + ' 👋',
+    '',
+    'جاري تجهيز لوحة حسابك...'
+  ].join('\n');
+
+  // Upload the bundled local video immediately; do not wait for the website API
+  // or a remote media download before answering /start.
   if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
     try {
-      return await ctx.replyWithVideo(
-        { source: config.startVideoPath, filename: 'banner.mp4' },
-        { caption: text, supports_streaming: true, ...extra }
-      );
+      const media = cachedStartVideoFileId || { source: config.startVideoPath, filename: 'banner.mp4' };
+      const sent = await ctx.replyWithVideo(media, {
+        caption: instantCaption,
+        supports_streaming: true,
+        ...extra
+      });
+      if (!cachedStartVideoFileId && sent.video?.file_id) cachedStartVideoFileId = sent.video.file_id;
+
+      // Refresh account details after the welcome video and menu are already visible.
+      homeText(ctx).then((caption) => ctx.telegram.editMessageCaption(
+        ctx.chat.id, sent.message_id, undefined, caption, extra
+      )).catch((error) => {
+        console.error('[START] Account caption refresh failed:', error.message);
+      });
+      return sent;
     } catch (error) {
       console.error('[START] Local video banner send failed:', error.message);
     }
   }
 
-  // If the service image does not contain the local asset, download the public MP4
-  // with a bounded timeout and keep it cached for later /start requests.
-  if (config.startVideoUrl) {
-    try {
-      if (!cachedStartVideo) {
-        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(15_000) });
-        if (!response.ok) throw new Error('Video download HTTP ' + response.status);
-        cachedStartVideo = Buffer.from(await response.arrayBuffer());
-        if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
-      }
-      return await ctx.replyWithVideo(
-        { source: cachedStartVideo, filename: 'banner.mp4' },
-        { caption: text, supports_streaming: true, ...extra }
-      );
-    } catch (error) {
-      cachedStartVideo = null;
-      console.error('[START] Remote video banner send failed:', error.message);
-    }
-  }
-
-  if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
-    try {
-      return await ctx.replyWithPhoto({ source: config.startMediaPath }, { caption: text, ...extra });
-    } catch (error) {
-      console.error('[START] Fallback photo send failed:', error.message);
-    }
-  }
-
-  return ctx.reply(text, extra);
+  // Never block /start on a remote video download.
+  return ctx.reply(instantCaption, extra);
 }
 
-bot.start(async (ctx) => {
-  const check = store.consumeCommand(ctx.from.id);
-  if (!check.allowed) return ctx.reply('⚠️ انتهى حد الأوامر اليومي. اشترك في PRO لأوامر غير محدودة.');
-  return sendHome(ctx);
+bot.use(enforceRequiredSubscriptions);
+
+bot.start(async (ctx) => sendHome(ctx));
+
+bot.command('web', async (ctx) => {
+  try {
+    const result = await backend.createWebLoginCode(ctx);
+    return ctx.reply(
+      '🌐 كود الدخول للموقع صالح لمدة 10 دقائق:\n\n' + result.code +
+      '\n\nافتح الموقع ← تسجيل الدخول ← اختر «كود تيليجرام» وأدخل الكود.',
+    );
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 
 bot.action('noop', (ctx) => ctx.answerCbQuery());
 bot.action('back_main', (ctx) => sendHome(ctx, true));
 
-bot.action('plans', (ctx) => ctx.reply(
-  '📋 *خطط ' + config.brandName + '*\n• Free: 3 أرقام + 80 أمر يومياً.\n• PRO: 10 أرقام + أوامر غير محدودة لمدة 30 يوماً مقابل 50 جنيه.',
-  { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⚡ اشترك الآن', 'buy_pro')]]) }
-));
-
-bot.action('sub_status', (ctx) => {
-  const user = store.getUser(ctx.from.id);
-  const plan = store.getPlanConfig(ctx.from.id);
-  return ctx.reply([
-    '💳 *حالة اشتراكك*',
-    '• الخطة: ' + plan.label,
-    '• الأرقام: ' + user.numbers.length + '/' + plan.maxNumbers,
-    '• أوامر اليوم: ' + (plan.dailyCommands === Infinity ? 'غير محدود' : user.dailyUsage.count + '/' + plan.dailyCommands),
-    '• الانتهاء: ' + (user.expiresAt ? new Date(user.expiresAt).toLocaleDateString('ar-EG') : '—')
-  ].join('\n'), { parse_mode: 'Markdown' });
+bot.action('plans', async (ctx) => {
+  try {
+    const account = await backend.getAccount(ctx);
+    return ctx.reply(
+      '📋 *خطط ' + config.brandName + '*\n• Free: حسب حدود المنصة الحالية.\n• VIP: ' +
+      account.pricing.vipPriceEgp + ' جنيه لمدة ' + account.pricing.vipDurationDays +
+      ' يومًا، وحد الأرقام ' + account.quota.maxSessions + ' لحسابك الحالي.',
+      { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⚡ اشترك الآن', 'buy_pro')]]) }
+    );
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 
-bot.action('buy_pro', (ctx) => ctx.reply(
-  '💳 *طلب اشتراك PRO*\nالمبلغ: 50 جنيه\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
-  { parse_mode: 'Markdown', ...walletsKeyboard() }
-));
+bot.action('sub_status', async (ctx) => {
+  try {
+    const account = await backend.getAccount(ctx);
+    const q = account.quota;
+    return ctx.reply([
+      '💳 *حالة اشتراكك*',
+      '• الخطة: ' + (account.user.plan === 'vip' ? 'VIP' : 'Free'),
+      '• الأرقام: ' + q.sessionsTotal + '/' + q.maxSessions,
+      '• الانتهاء: ' + (account.user.vipExpiresAt ? new Date(account.user.vipExpiresAt).toLocaleDateString('ar-EG') : '—'),
+      account.pendingPayment ? '• طلب الدفع: ' + account.pendingPayment.order_code + ' (قيد المراجعة)' : ''
+    ].filter(Boolean).join('\n'), { parse_mode: 'Markdown' });
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
+});
+
+bot.action('buy_pro', async (ctx) => {
+  try {
+    const account = await backend.getAccount(ctx);
+    return ctx.reply(
+      '💳 *طلب اشتراك VIP*\nالمبلغ: ' + account.pricing.vipPriceEgp + ' جنيه\nرقم الاستلام: ' +
+      account.pricing.receiverNumber + '\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
+      { parse_mode: 'Markdown', ...walletsKeyboard() }
+    );
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
+});
 
 bot.action(/^wallet:(.+)$/, (ctx) => {
   const user = store.getUser(ctx.from.id);
@@ -200,12 +279,25 @@ bot.action(/^wallet:(.+)$/, (ctx) => {
   return ctx.reply('📱 اكتب رقم المحفظة التي ستحول منها:');
 });
 
-bot.action('admin_withdraw', async (ctx) => {
+bot.action('admin_panel', async (ctx) => {
   if (!isAdmin(ctx)) {
     return ctx.answerCbQuery('غير مسموح', { show_alert: true });
   }
   await ctx.answerCbQuery();
-  return ctx.reply('💸 محفظة السحب المحددة للإدارة:\n' + config.withdrawWallet);
+  try {
+    const summary = await backend.getAdminSummary(ctx);
+    return ctx.reply([
+      '👑 *لوحة إدارة ' + config.brandName + '*',
+      '• معرف الأدمن: ' + ctx.from.id,
+      '• طلبات الدفع المعلقة: ' + summary.payments.pending,
+      '• عمليات الدفع المقبولة: ' + summary.payments.approved,
+      '• الطلبات المرفوضة: ' + summary.payments.rejected,
+      '• قيمة VIP: ' + summary.pricing.vipPriceEgp + ' جنيه / ' + summary.pricing.vipDurationDays + ' يوم',
+      '• محفظة الاستلام: ' + summary.pricing.receiverNumber
+    ].join('\n'), { parse_mode: 'Markdown' });
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 
 bot.action('link_number', async (ctx) => {
@@ -215,15 +307,38 @@ bot.action('link_number', async (ctx) => {
   store.save();
   return ctx.reply('🔑 ابعت رقم واتساب اللي عايز تربطه مع كود الدولة.\nمثال مصر: 201012345678 أو 01012345678');
 });
-bot.action('delete_session', (ctx) => {
-  const user = store.getUser(ctx.from.id);
-  user.numbers = [];
-  store.save();
-  return ctx.reply('تم مسح قائمة الأرقام المسجلة من حسابك.');
+bot.action('delete_session', async (ctx) => {
+  await ctx.answerCbQuery();
+  try {
+    const account = await backend.getAccount(ctx);
+    if (!account.sessions.length) return ctx.reply('لا توجد جلسات واتساب في حسابك لحذفها.');
+    const rows = account.sessions.map((session) => {
+      const phone = session.connected_phone || session.pairing_phone || 'رقم غير محدد';
+      return [Markup.button.callback('🗑 حذف +' + phone + ' (' + session.status + ')', 'delete_session:' + session.id)];
+    });
+    return ctx.reply('اختر جلسة واتساب التي تريد حذفها. الحذف سيزيل الجلسة من حسابك نهائيًا:', Markup.inlineKeyboard(rows));
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
-bot.action('panel', (ctx) => {
-  const user = store.getUser(ctx.from.id);
-  return ctx.reply(user.numbers.length ? user.numbers.join('\n') : 'لا توجد أرقام مسجلة.');
+
+bot.action(/^delete_session:(.+)$/, async (ctx) => {
+  await ctx.answerCbQuery();
+  try {
+    const result = await backend.deleteSession(ctx, ctx.match[1]);
+    await ctx.editMessageText('✅ ' + result.message).catch(() => ctx.reply('✅ ' + result.message));
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
+});
+bot.action('panel', async (ctx) => {
+  try {
+    const account = await backend.getAccount(ctx);
+    const lines = account.sessions.map((s) => '• +' + (s.connected_phone || s.pairing_phone || 'رقم غير محدد') + ' — ' + s.status);
+    return ctx.reply(lines.length ? lines.join('\n') : 'لا توجد أرقام مسجلة.');
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 
 bot.on('text', async (ctx, next) => {

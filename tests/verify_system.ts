@@ -591,16 +591,19 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       });
       assert.equal(takeoverAttempt.ok, false);
 
-      for (const ownerTgId of ["8966037990", "8612248611"]) {
-        assert.equal(isTelegramOwner(ownerTgId), true);
-        assert.equal(isAuthorizedTelegramDeveloper(ownerTgId), true);
-        const tgOwnerUser = findOrCreateTelegramUser({
-          telegramId: ownerTgId,
-          firstName: `Owner ${ownerTgId}`,
-        });
-        assert.equal(tgOwnerUser.role, "owner");
-        assert.equal(tgOwnerUser.plan, "vip");
-      }
+      // Only the explicitly configured primary Telegram admin is trusted by default.
+      // Additional owners must claim access through the verified-phone flow above.
+      const primaryOwnerId = "8966037990";
+      assert.equal(isTelegramOwner(primaryOwnerId), true);
+      assert.equal(isAuthorizedTelegramDeveloper(primaryOwnerId), true);
+      const primaryOwnerUser = findOrCreateTelegramUser({
+        telegramId: primaryOwnerId,
+        firstName: `Owner ${primaryOwnerId}`,
+      });
+      assert.equal(primaryOwnerUser.role, "owner");
+      assert.equal(primaryOwnerUser.plan, "vip");
+      assert.equal(isTelegramOwner("8612248611"), false);
+      assert.equal(isAuthorizedTelegramDeveloper("8612248611"), false);
     },
   ],
   [

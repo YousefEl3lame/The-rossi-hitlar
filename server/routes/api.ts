@@ -54,6 +54,9 @@ import {
   saveTelegramRuntimeSettings,
   startTelegramBot,
   findOrCreateTelegramUser,
+  createTelegramWebLoginCode,
+  handleTelegramCallbackDecision,
+  isAuthorizedTelegramDeveloper,
 } from '../services/telegram.ts';
 import {
   createWhatsappSessionRecord,
@@ -248,7 +251,7 @@ function requireCsrfHeader(req: Request, res: Response, next: NextFunction): voi
     next();
     return;
   }
-  if (req.path === '/telegram/webhook' || req.path === '/telegram/installer/pairing') {
+  if (req.path === '/telegram/webhook' || req.path.startsWith('/telegram/installer/')) {
     next();
     return;
   }
@@ -418,6 +421,176 @@ export function createApiRouter(): express.Router {
     }
 
     res.status(202).json({ ok: true, pending: true, phone, sessionId: session.id });
+  });
+
+  // Private account/payment bridge for the independently deployed Telegram worker.
+  const requireTelegramInstallerSecret = (req: Request, res: Response, next: NextFunction) => {
+    const expected = getEnvConfig().telegramInstallerSecret;
+    const supplied = String(req.headers['x-telegram-installer-secret'] || '');
+    if (expected.length < 32 || !safeEqual(supplied, expected)) {
+      res.status(401).json({ error: 'طلب غير مصرح به.' });
+      return;
+    }
+    next();
+  };
+
+  router.post('/telegram/installer/delete-session', requireTelegramInstallerSecret, async (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      sessionId: z.string().trim().min(1).max(100),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات حذف الجلسة غير صالحة.' });
+      return;
+    }
+    try {
+      const user = findOrCreateTelegramUser({ telegramId: parsed.data.telegramId });
+      const owned = getDb().prepare(
+        'SELECT id FROM whatsapp_sessions WHERE id = ? AND user_id = ?',
+      ).get(parsed.data.sessionId, user.id) as { id: string } | undefined;
+      if (!owned) {
+        res.status(404).json({ error: 'الجلسة غير موجودة في حسابك.' });
+        return;
+      }
+      await deleteWhatsappSession(owned.id);
+      res.json({ ok: true, message: 'تم حذف جلسة واتساب من حسابك.' });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'تعذر حذف الجلسة.' });
+    }
+  });
+
+  router.post('/telegram/installer/account', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      username: z.string().trim().max(32).optional(),
+      firstName: z.string().trim().max(80).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات حساب تيليجرام غير صالحة.' });
+      return;
+    }
+    const user = findOrCreateTelegramUser(parsed.data);
+    const quota = getUserQuotaSnapshot(user.id);
+    const sessions = getDb().prepare(
+      'SELECT id, pairing_phone, connected_phone, status FROM whatsapp_sessions WHERE user_id = ? ORDER BY created_at DESC',
+    ).all(user.id) as Array<{ id: string; pairing_phone: string | null; connected_phone: string | null; status: string }>;
+    const pendingPayment = getDb().prepare(
+      "SELECT id, order_code, amount_egp, payment_method, status, created_at FROM payment_requests WHERE user_id = ? AND status = 'Pending' ORDER BY created_at DESC LIMIT 1",
+    ).get(user.id) as { id: string; order_code: string; amount_egp: number; payment_method: string; status: string; created_at: number } | undefined;
+    const settings = getEffectiveSettings();
+    res.json({
+      ok: true,
+      user: { id: user.id, displayName: user.display_name, plan: user.plan, vipExpiresAt: user.vip_expires_at, isBanned: Boolean(user.is_banned) },
+      quota: {
+        commandsUsed: quota.commandsUsed,
+        commandsLimit: quota.commandsLimit,
+        sessionsTotal: quota.sessionsTotal,
+        maxSessions: quota.maxSessions,
+      },
+      sessions,
+      pendingPayment: pendingPayment || null,
+      pricing: { vipPriceEgp: settings.vipPriceEgp, vipDurationDays: settings.vipDurationDays, receiverNumber: settings.vodafoneCashNumber },
+    });
+  });
+
+  router.post('/telegram/installer/web-code', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      username: z.string().trim().max(32).optional(),
+      firstName: z.string().trim().max(80).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات حساب تيليجرام غير صالحة.' });
+      return;
+    }
+    const user = findOrCreateTelegramUser(parsed.data);
+    const code = createTelegramWebLoginCode(user.id);
+    res.json({ ok: true, code, expiresInSeconds: 600 });
+  });
+
+  router.post('/telegram/installer/admin-summary', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({ telegramId: z.string().regex(/^\d{4,20}$/) }).safeParse(req.body);
+    if (!parsed.success || !isAuthorizedTelegramDeveloper(parsed.data.telegramId)) {
+      res.status(403).json({ error: 'غير مصرح لك بفتح لوحة الإدارة.' });
+      return;
+    }
+    const db = getDb();
+    const pending = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Pending'").get() as { count: number };
+    const approved = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Approved'").get() as { count: number };
+    const rejected = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Rejected'").get() as { count: number };
+    const settings = getEffectiveSettings();
+    res.json({
+      ok: true,
+      payments: { pending: pending.count, approved: approved.count, rejected: rejected.count },
+      pricing: { vipPriceEgp: settings.vipPriceEgp, vipDurationDays: settings.vipDurationDays, receiverNumber: settings.vodafoneCashNumber },
+    });
+  });
+
+  router.post('/telegram/installer/payment-proof', requireTelegramInstallerSecret, upload.single('proof'), async (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      username: z.string().trim().max(32).optional(),
+      firstName: z.string().trim().max(80).optional(),
+      senderPhone: z.string().trim().min(7).max(20),
+      paymentMethod: z.enum(['فودافون كاش', 'اتصالات كاش', 'أورانج كاش', 'وي باي']),
+      whatsappNumber: z.string().trim().max(20).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success || !req.file) {
+      res.status(400).json({ error: 'بيانات الدفع أو صورة الإيصال غير مكتملة.' });
+      return;
+    }
+    try {
+      const user = findOrCreateTelegramUser({
+        telegramId: parsed.data.telegramId,
+        username: parsed.data.username,
+        firstName: parsed.data.firstName,
+      });
+      const saved = savePaymentProofBuffer(req.file.buffer);
+      const payment = createPaymentRequest({
+        userId: user.id,
+        proofFilename: saved.filename,
+        proofMime: saved.mime,
+        senderPhone: parsed.data.senderPhone,
+        whatsappNumber: parsed.data.whatsappNumber,
+        source: 'telegram',
+        paymentMethod: parsed.data.paymentMethod,
+      });
+      await notifyOwnerAboutPayment(payment.id);
+      res.status(201).json({
+        ok: true,
+        payment: { id: payment.id, orderCode: payment.order_code, amountEgp: payment.amount_egp, status: payment.status },
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'تعذر تسجيل طلب الدفع.' });
+    }
+  });
+
+  router.post('/telegram/installer/payment-decision', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\d{4,20}$/),
+      firstName: z.string().trim().max(80).optional(),
+      action: z.enum(['approve', 'reject']),
+      paymentId: z.string().trim().min(1).max(100),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'بيانات مراجعة الدفع غير صالحة.' });
+      return;
+    }
+    const result = handleTelegramCallbackDecision({
+      actorTelegramId: parsed.data.telegramId,
+      actorName: parsed.data.firstName,
+      action: parsed.data.action,
+      targetId: parsed.data.paymentId,
+    });
+    if (!result.authorized) {
+      res.status(403).json({ error: result.text });
+      return;
+    }
+    if (!result.ok) {
+      res.status(409).json({ error: result.text });
+      return;
+    }
+    res.json({ ok: true, message: result.text });
   });
 
   // Health endpoint
