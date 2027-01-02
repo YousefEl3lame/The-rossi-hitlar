@@ -28,4 +28,4 @@ The Telegram worker handles the Telegram conversation and asks the backend to cr
 
 ## Important separation
 
-This folder is intended to be deployed as its own Railway service. The website/backend is a different Railway service. Deploying this folder separately does not automatically create or configure the backend URL or shared secret; configure those values in Railway after confirming the backend service and secret.
+This folder is intended to be deployed as its own Railway service. The website/backend is a different Railway service. Set `TELEGRAM_BOT_DISABLED=true` on the website/backend service so it does not poll with the same Telegram token. Set `ROSSI_BACKEND_URL` to the website/backend public HTTPS URL and set `TELEGRAM_INSTALLER_SECRET` to the same random secret (at least 32 characters) on both services. The backend service must keep its own persistent volume mounted at `/app/data` so SQLite and WhatsApp sessions remain authoritative. The Telegram worker only accesses account, subscription, payment and WhatsApp-session state through the private backend API; it must not use its local JSON file as the source of truth for those records.
