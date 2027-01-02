@@ -11,6 +11,7 @@ if (!config.botToken) {
 }
 
 const bot = new Telegraf(config.botToken);
+let cachedStartVideo = null;
 
 function isAdmin(ctx) {
   return config.adminIds.includes(ctx.from?.id);
@@ -45,6 +46,27 @@ async function sendHome(ctx, edit = false) {
 
   // Prefer the actual MP4 banner. Fall back to the still image, then plain text,
   // so a missing/unsupported media file never prevents the bot from responding.
+  // The Railway service runs from its own subdirectory, so the repository-level
+  // assets folder may not be included in its runtime filesystem. Fetch and cache
+  // the public MP4 once, then upload the bytes to Telegram on every /start.
+  if (config.startVideoUrl) {
+    try {
+      if (!cachedStartVideo) {
+        const response = await fetch(config.startVideoUrl);
+        if (!response.ok) throw new Error('Video download HTTP ' + response.status);
+        cachedStartVideo = Buffer.from(await response.arrayBuffer());
+        if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
+      }
+      return await ctx.replyWithVideo(
+        { source: cachedStartVideo, filename: 'banner.mp4' },
+        { caption: text, supports_streaming: true, ...extra }
+      );
+    } catch (error) {
+      cachedStartVideo = null;
+      console.error('[START] Remote video banner send failed:', error.message);
+    }
+  }
+
   if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
     try {
       return await ctx.replyWithVideo(
@@ -52,10 +74,10 @@ async function sendHome(ctx, edit = false) {
         { caption: text, supports_streaming: true, ...extra }
       );
     } catch (error) {
-      console.error('[START] Video banner send failed:', error.message);
+      console.error('[START] Local video banner send failed:', error.message);
     }
   } else {
-    console.error('[START] Video banner not found:', config.startVideoPath);
+    console.error('[START] Local video banner not found:', config.startVideoPath);
   }
 
   if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
