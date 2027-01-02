@@ -102,9 +102,6 @@ function subscriptionKeyboard() {
 }
 
 async function checkRequiredSubscriptions(ctx) {
-  if (!config.privateRequiredChannelId) {
-    return { ready: false, setupMissing: true, missing: [] };
-  }
   const channels = config.requiredChannels.map((channel) => ({
     title: channel.title,
     chatId: channel.chatId
@@ -131,22 +128,18 @@ async function enforceRequiredSubscriptions(ctx, next) {
     await ctx.answerCbQuery('جاري التحقق...');
     const result = await checkRequiredSubscriptions(ctx);
     if (result.ready) return sendHome(ctx);
-    const message = result.setupMissing
-      ? '⚠️ الاشتراك الإجباري لم يكتمل إعداده. أرسل للمطور معرّف القناة الخاصة (Chat ID) بعد إضافة البوت إليها كمشرف.'
-      : result.checkError
-        ? '❌ تعذر التحقق من إحدى القنوات. تأكد أن البوت مشرف فيها ثم حاول مجددًا.'
-        : '❌ لم يكتمل اشتراكك في كل القنوات المطلوبة. اشترك ثم اضغط تحقق.';
+    const message = result.checkError
+      ? '❌ تعذر التحقق من الاشتراك. تأكد أن البوت مشرف في قناة ROSSI & HITLAR ثم حاول مجددًا.'
+      : '❌ لم يكتمل اشتراكك في قناة ROSSI & HITLAR. اشترك ثم اضغط تحقق.';
     return ctx.reply(message, subscriptionKeyboard());
   }
 
   const result = await checkRequiredSubscriptions(ctx);
   if (result.ready) return next();
 
-  const message = result.setupMissing
-    ? '⚠️ الاشتراك الإجباري قيد الإعداد. يجب ضبط معرّف القناة الخاصة وإضافة البوت إليها كمشرف.'
-    : result.checkError
-      ? '❌ لا أستطيع التحقق من الاشتراك حاليًا. تأكد أن البوت مشرف في القنوات المطلوبة.'
-      : '🔒 لازم تشترك في كل قنوات ROSSI & HITLAR قبل استخدام البوت.';
+  const message = result.checkError
+    ? '❌ لا أستطيع التحقق من الاشتراك حاليًا. تأكد أن البوت مشرف في قناة ROSSI & HITLAR.'
+    : '🔒 لازم تشترك في قناة ROSSI & HITLAR قبل استخدام البوت.';
   return ctx.reply(message, subscriptionKeyboard());
 }
 
