@@ -17,5 +17,18 @@ module.exports = {
   startVideoUrl: process.env.START_VIDEO_URL || 'https://raw.githubusercontent.com/YousefEl3lame/The-rossi-hitlar/main/assets/banner.mp4',
   startMediaPath: resolvePath(process.env.START_MEDIA_PATH, '../image/banner.png'),
   dataFile: resolvePath(process.env.DATA_FILE, './data/db.json'),
+  requiredChannels: [
+    {
+      title: '📢 القناة الأولى',
+      url: 'https://t.me/+-fVu8i887kViMDI0',
+      chatId: (process.env.FORCE_SUB_PRIVATE_CHANNEL_ID || '').trim()
+    },
+    {
+      title: '📢 القناة الثانية',
+      url: 'https://t.me/the_rossi_hitlar_bot',
+      chatId: '@the_rossi_hitlar_bot'
+    }
+  ],
+  privateRequiredChannelId: (process.env.FORCE_SUB_PRIVATE_CHANNEL_ID || '').trim(),
   wallets: ['أورانج كاش', 'فودافون كاش', 'وي باي', 'اتصالات كاش']
 };
