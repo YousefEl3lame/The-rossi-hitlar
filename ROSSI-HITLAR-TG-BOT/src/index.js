@@ -112,15 +112,25 @@ async function sendHome(ctx, edit = false) {
     return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
   }
 
-  // Prefer the actual MP4 banner. Fall back to the still image, then plain text,
-  // so a missing/unsupported media file never prevents the bot from responding.
-  // The Railway service runs from its own subdirectory, so the repository-level
-  // assets folder may not be included in its runtime filesystem. Fetch and cache
-  // the public MP4 once, then upload the bytes to Telegram on every /start.
+  // Send the local MP4 first so /start does not wait for a remote download.
+  // The welcome text, buttons and video are delivered together as one Telegram message.
+  if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
+    try {
+      return await ctx.replyWithVideo(
+        { source: config.startVideoPath, filename: 'banner.mp4' },
+        { caption: text, supports_streaming: true, ...extra }
+      );
+    } catch (error) {
+      console.error('[START] Local video banner send failed:', error.message);
+    }
+  }
+
+  // If the service image does not contain the local asset, download the public MP4
+  // with a bounded timeout and keep it cached for later /start requests.
   if (config.startVideoUrl) {
     try {
       if (!cachedStartVideo) {
-        const response = await fetch(config.startVideoUrl);
+        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(15_000) });
         if (!response.ok) throw new Error('Video download HTTP ' + response.status);
         cachedStartVideo = Buffer.from(await response.arrayBuffer());
         if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
@@ -133,19 +143,6 @@ async function sendHome(ctx, edit = false) {
       cachedStartVideo = null;
       console.error('[START] Remote video banner send failed:', error.message);
     }
-  }
-
-  if (config.startVideoPath && fs.existsSync(config.startVideoPath)) {
-    try {
-      return await ctx.replyWithVideo(
-        { source: config.startVideoPath },
-        { caption: text, supports_streaming: true, ...extra }
-      );
-    } catch (error) {
-      console.error('[START] Local video banner send failed:', error.message);
-    }
-  } else {
-    console.error('[START] Local video banner not found:', config.startVideoPath);
   }
 
   if (config.startMediaPath && fs.existsSync(config.startMediaPath)) {
