@@ -131,12 +131,22 @@ async function sendHome(ctx, edit = false) {
     }
   }
 
-  // If the service image does not contain the local asset, download the public MP4
-  // with a bounded timeout and keep it cached for later /start requests.
+  // Let Telegram fetch the public MP4 directly. This avoids uploading a large
+  // video through the bot process, which can fail with a socket hang up.
   if (config.startVideoUrl) {
     try {
+      return await ctx.replyWithVideo(
+        config.startVideoUrl,
+        { caption: text, supports_streaming: true, ...extra }
+      );
+    } catch (error) {
+      console.error('[START] Telegram URL video send failed:', error.message);
+    }
+
+    // Fallback: download and upload the bytes if Telegram cannot fetch the URL.
+    try {
       if (!cachedStartVideo) {
-        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(15_000) });
+        const response = await fetch(config.startVideoUrl, { signal: AbortSignal.timeout(20_000) });
         if (!response.ok) throw new Error('Video download HTTP ' + response.status);
         cachedStartVideo = Buffer.from(await response.arrayBuffer());
         if (!cachedStartVideo.length) throw new Error('Downloaded video is empty');
@@ -147,7 +157,7 @@ async function sendHome(ctx, edit = false) {
       );
     } catch (error) {
       cachedStartVideo = null;
-      console.error('[START] Remote video banner send failed:', error.message);
+      console.error('[START] Remote video upload fallback failed:', error.message);
     }
   }
 
