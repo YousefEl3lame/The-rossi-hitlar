@@ -31,7 +31,7 @@ async function requestWhatsappPairing(ctx, rawPhone) {
 
   const account = store.getUser(ctx.from.id);
   const plan = store.getPlanConfig(ctx.from.id);
-  if (account.numbers.length >= plan.maxNumbers) {
+  if (!account.numbers.includes(phone) && account.numbers.length >= plan.maxNumbers) {
     return ctx.reply('⚠️ وصلت للحد الأقصى لخطتك (' + plan.maxNumbers + ' أرقام). احذف جلسة قديمة أو رقِّ اشتراكك لإضافة رقم جديد.');
   }
 
