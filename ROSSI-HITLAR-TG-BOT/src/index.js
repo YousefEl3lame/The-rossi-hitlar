@@ -108,10 +108,7 @@ async function checkRequiredSubscriptions(ctx) {
   const channels = config.requiredChannels.map((channel) => ({
     title: channel.title,
     chatId: channel.chatId
-  })).concat([{
-    title: 'القناة الخاصة',
-    chatId: config.privateRequiredChannelId
-  }]);
+  }));
 
   const missing = [];
   for (const channel of channels) {
