@@ -243,16 +243,20 @@ bot.action('admin_panel', async (ctx) => {
     return ctx.answerCbQuery('غير مسموح', { show_alert: true });
   }
   await ctx.answerCbQuery();
-  const payments = Object.values(store.db.payments || {});
-  const pending = payments.filter((payment) => payment.status === 'pending_review').length;
-  const approved = payments.filter((payment) => payment.status === 'paid').length;
-  return ctx.reply([
-    '👑 *لوحة إدارة ' + config.brandName + '*',
-    '• معرف الأدمن: ' + ctx.from.id,
-    '• طلبات الدفع المعلقة: ' + pending,
-    '• عمليات الدفع المقبولة: ' + approved,
-    '• محفظة استقبال الدفع: ' + config.withdrawWallet
-  ].join('\n'), { parse_mode: 'Markdown' });
+  try {
+    const summary = await backend.getAdminSummary(ctx);
+    return ctx.reply([
+      '👑 *لوحة إدارة ' + config.brandName + '*',
+      '• معرف الأدمن: ' + ctx.from.id,
+      '• طلبات الدفع المعلقة: ' + summary.payments.pending,
+      '• عمليات الدفع المقبولة: ' + summary.payments.approved,
+      '• الطلبات المرفوضة: ' + summary.payments.rejected,
+      '• قيمة VIP: ' + summary.pricing.vipPriceEgp + ' جنيه / ' + summary.pricing.vipDurationDays + ' يوم',
+      '• محفظة الاستلام: ' + summary.pricing.receiverNumber
+    ].join('\n'), { parse_mode: 'Markdown' });
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
 });
 
 bot.action('link_number', async (ctx) => {
