@@ -100,11 +100,17 @@ function homeText(ctx) {
     '✦ *' + config.brandName + '* ✦',
     'كل إعداداتك من مكان واحد — @' + (ctx.from.username || ctx.from.id),
     '',
-    '• الاشتراك: ' + plan.label,
-    '• الأرقام: ' + user.numbers.length + '/' + plan.maxNumbers,
-    '• أوامر اليوم: ' + used,
-    '• الانتهاء: ' + expires,
-    '• الحالة: Online'
+    '“ أرقامك، إعداداتك، واشتراكك — كل شيء من مكان واحد. ”',
+    '',
+    '┏━━━━━━━━━━━━━━┓',
+    '┃ *الاشتراك:* ' + plan.label,
+    '┃ *الأرقام:* ' + user.numbers.length + '/' + plan.maxNumbers,
+    '┃ *الوضع:* ' + (plan.id === 'pro' ? 'PRO' : 'عام (مجاني)'),
+    '┃ *الحالة:* Online',
+    '┗━━━━━━━━━━━━━━┛',
+    '',
+    '⌃ *الجلسة والربط*',
+    '⌄ *الاشتراك والدفع*'
   ].join('\n');
 }
 
@@ -166,6 +172,26 @@ bot.start(async (ctx) => {
   const check = store.consumeCommand(ctx.from.id);
   if (!check.allowed) return ctx.reply('⚠️ انتهى حد الأوامر اليومي. اشترك في PRO لأوامر غير محدودة.');
   return sendHome(ctx);
+});
+
+bot.action('admin_panel', async (ctx) => {
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('غير مسموح', { show_alert: true });
+  await ctx.answerCbQuery();
+  const users = Object.keys(store.db.users || {}).length;
+  const payments = Object.values(store.db.payments || {});
+  const pending = payments.filter((payment) => payment.status === 'pending_review');
+  const paid = payments.filter((payment) => payment.status === 'paid');
+  const total = payments.reduce((sum, payment) => sum + Number(payment.amountEgp || 0), 0);
+  return ctx.reply([
+    '⚙️ *لوحة إدارة ' + config.brandName + '*',
+    '',
+    '👥 المستخدمون: ' + users,
+    '🧾 طلبات الدفع المعلقة: ' + pending.length,
+    '✅ عمليات الدفع المقبولة: ' + paid.length,
+    '💰 إجمالي قيمة الطلبات: ' + total + ' جنيه',
+    '',
+    pending.length ? 'راجع صور الإيصالات المرسلة إليك للموافقة أو الرفض.' : 'لا توجد طلبات دفع معلقة حالياً.'
+  ].join('\n'), { parse_mode: 'Markdown' });
 });
 
 bot.action('noop', (ctx) => ctx.answerCbQuery());
