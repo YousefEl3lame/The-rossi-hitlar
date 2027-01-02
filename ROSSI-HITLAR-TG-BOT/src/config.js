@@ -19,16 +19,10 @@ module.exports = {
   dataFile: resolvePath(process.env.DATA_FILE, './data/db.json'),
   requiredChannels: [
     {
-      title: '📢 القناة الأولى',
-      url: 'https://t.me/+-fVu8i887kViMDI0',
-      chatId: (process.env.FORCE_SUB_PRIVATE_CHANNEL_ID || '').trim()
-    },
-    {
-      title: '📢 القناة الثانية',
+      title: '📢 قناة ROSSI & HITLAR',
       url: 'https://t.me/the_rossi_hitlar_bot',
       chatId: '@the_rossi_hitlar_bot'
     }
   ],
-  privateRequiredChannelId: (process.env.FORCE_SUB_PRIVATE_CHANNEL_ID || '').trim(),
   wallets: ['أورانج كاش', 'فودافون كاش', 'وي باي', 'اتصالات كاش']
 };
