@@ -62,6 +62,10 @@ async function submitPaymentProof(ctx, data) {
   return result;
 }
 
+async function deleteSession(ctx, sessionId) {
+  return postJson('delete-session', { ...telegramIdentity(ctx), sessionId });
+}
+
 async function getAdminSummary(ctx) {
   return postJson('admin-summary', { telegramId: String(ctx.from.id) });
 }
@@ -75,4 +79,4 @@ async function decidePayment(ctx, action, paymentId) {
   });
 }
 
-module.exports = { getAccount, createWebLoginCode, submitPaymentProof, getAdminSummary, decidePayment };
+module.exports = { getAccount, createWebLoginCode, submitPaymentProof, getAdminSummary, decidePayment, deleteSession };
