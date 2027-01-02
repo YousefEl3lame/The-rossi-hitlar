@@ -56,6 +56,7 @@ import {
   findOrCreateTelegramUser,
   createTelegramWebLoginCode,
   handleTelegramCallbackDecision,
+  isAuthorizedTelegramDeveloper,
 } from '../services/telegram.ts';
 import {
   createWhatsappSessionRecord,
@@ -480,6 +481,24 @@ export function createApiRouter(): express.Router {
     const user = findOrCreateTelegramUser(parsed.data);
     const code = createTelegramWebLoginCode(user.id);
     res.json({ ok: true, code, expiresInSeconds: 600 });
+  });
+
+  router.post('/telegram/installer/admin-summary', requireTelegramInstallerSecret, (req, res) => {
+    const parsed = z.object({ telegramId: z.string().regex(/^\\d{4,20}$/) }).safeParse(req.body);
+    if (!parsed.success || !isAuthorizedTelegramDeveloper(parsed.data.telegramId)) {
+      res.status(403).json({ error: 'غير مصرح لك بفتح لوحة الإدارة.' });
+      return;
+    }
+    const db = getDb();
+    const pending = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Pending'").get() as { count: number };
+    const approved = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Approved'").get() as { count: number };
+    const rejected = db.prepare("SELECT COUNT(*) AS count FROM payment_requests WHERE status = 'Rejected'").get() as { count: number };
+    const settings = getEffectiveSettings();
+    res.json({
+      ok: true,
+      payments: { pending: pending.count, approved: approved.count, rejected: rejected.count },
+      pricing: { vipPriceEgp: settings.vipPriceEgp, vipDurationDays: settings.vipDurationDays, receiverNumber: settings.vodafoneCashNumber },
+    });
   });
 
   router.post('/telegram/installer/payment-proof', requireTelegramInstallerSecret, upload.single('proof'), async (req, res) => {
