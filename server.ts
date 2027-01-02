@@ -106,7 +106,7 @@ async function bootstrap() {
           error: err instanceof Error ? err.message : String(err),
         });
       });
-      ensureTelegramBotHealthy();
+      if (process.env.TELEGRAM_BOT_DISABLED !== 'true') ensureTelegramBotHealthy();
     } catch {
       // ignore watchdog failure
     }
@@ -114,7 +114,11 @@ async function bootstrap() {
   maintenanceTimer.unref();
 
   // Start HTTP immediately; Telegram polling must not delay website readiness.
-  void startTelegramBot();
+  if (process.env.TELEGRAM_BOT_DISABLED !== 'true') {
+    void startTelegramBot();
+  } else {
+    console.log('Telegram polling is disabled on this service; standalone Telegram worker is expected.');
+  }
 
   const server = app.listen(cfg.port, "0.0.0.0", () => {
     writeSystemLog("info", "server", `Server listening on port ${cfg.port}`, {
