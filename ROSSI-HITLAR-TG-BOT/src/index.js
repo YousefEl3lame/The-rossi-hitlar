@@ -1,0 +1,122 @@
+const fs = require('fs');
+const { Telegraf, Markup } = require('telegraf');
+const config = require('./config');
+const store = require('./store');
+const { mainKeyboard, walletsKeyboard } = require('./keyboards');
+const { registerPaymentReview } = require('./payment-review');
+
+if (!config.botToken) {
+  console.error('BOT_TOKEN is missing in .env');
+  process.exit(1);
+}
+
+const bot = new Telegraf(config.botToken);
+
+function isAdmin(ctx) {
+  return config.adminIds.includes(ctx.from?.id);
+}
+
+function homeText(ctx) {
+  const user = store.getUser(ctx.from.id);
+  const plan = store.getPlanConfig(ctx.from.id);
+  const used = plan.dailyCommands === Infinity ? 'غير محدود' : user.dailyUsage.count + '/' + plan.dailyCommands;
+  const expires = user.expiresAt ? new Date(user.expiresAt).toLocaleDateString('ar-EG') : 'دائم / مجاني';
+  return [
+    '✦ *' + config.brandName + '* ✦',
+    'كل إعداداتك من مكان واحد — @' + (ctx.from.username || ctx.from.id),
+    '',
+    '| القيمة | البند |',
+    '| :--- | :--- |',
+    '| ' + plan.label + ' | الاشتراك |',
+    '| ' + user.numbers.length + '/' + plan.maxNumbers + ' | الأرقام |',
+    '| ' + used + ' | أوامر اليوم |',
+    '| ' + expires + ' | الانتهاء |',
+    '| Online | الحالة |'
+  ].join('\n');
+}
+
+async function sendHome(ctx, edit = false) {
+  const text = homeText(ctx);
+  const extra = { parse_mode: 'Markdown', ...mainKeyboard(isAdmin(ctx)) };
+  if (!edit && config.startMediaPath && fs.existsSync(config.startMediaPath)) {
+    return ctx.replyWithPhoto({ source: config.startMediaPath }, { caption: text, ...extra });
+  }
+  if (edit) return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
+  return ctx.reply(text, extra);
+}
+
+bot.start(async (ctx) => {
+  const check = store.consumeCommand(ctx.from.id);
+  if (!check.allowed) return ctx.reply('⚠️ انتهى حد الأوامر اليومي. اشترك في PRO لأوامر غير محدودة.');
+  return sendHome(ctx);
+});
+
+bot.action('noop', (ctx) => ctx.answerCbQuery());
+bot.action('back_main', (ctx) => sendHome(ctx, true));
+
+bot.action('plans', (ctx) => ctx.reply(
+  '📋 *خطط ' + config.brandName + '*\n• Free: 3 أرقام + 80 أمر يومياً.\n• PRO: 10 أرقام + أوامر غير محدودة لمدة 30 يوماً مقابل 50 جنيه.',
+  { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⚡ اشترك الآن', 'buy_pro')]]) }
+));
+
+bot.action('sub_status', (ctx) => {
+  const user = store.getUser(ctx.from.id);
+  const plan = store.getPlanConfig(ctx.from.id);
+  return ctx.reply([
+    '💳 *حالة اشتراكك*',
+    '• الخطة: ' + plan.label,
+    '• الأرقام: ' + user.numbers.length + '/' + plan.maxNumbers,
+    '• أوامر اليوم: ' + (plan.dailyCommands === Infinity ? 'غير محدود' : user.dailyUsage.count + '/' + plan.dailyCommands),
+    '• الانتهاء: ' + (user.expiresAt ? new Date(user.expiresAt).toLocaleDateString('ar-EG') : '—')
+  ].join('\n'), { parse_mode: 'Markdown' });
+});
+
+bot.action('buy_pro', (ctx) => ctx.reply(
+  '💳 *طلب اشتراك PRO*\nالمبلغ: 50 جنيه\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
+  { parse_mode: 'Markdown', ...walletsKeyboard() }
+));
+
+bot.action(/^wallet:(.+)$/, (ctx) => {
+  const user = store.getUser(ctx.from.id);
+  user.pendingFlow = { step: 'await_wallet_phone', wallet: ctx.match[1] };
+  store.save();
+  return ctx.reply('📱 اكتب رقم المحفظة التي ستحول منها:');
+});
+
+bot.action('link_number', (ctx) => ctx.reply('خاصية ربط الأرقام غير متاحة في نسخة مراجعة الإيصالات الحالية.'));
+bot.action('delete_session', (ctx) => {
+  const user = store.getUser(ctx.from.id);
+  user.numbers = [];
+  store.save();
+  return ctx.reply('تم مسح قائمة الأرقام المسجلة من حسابك.');
+});
+bot.action('panel', (ctx) => {
+  const user = store.getUser(ctx.from.id);
+  return ctx.reply(user.numbers.length ? user.numbers.join('\n') : 'لا توجد أرقام مسجلة.');
+});
+
+bot.on('text', async (ctx, next) => {
+  const text = ctx.message.text.trim();
+  if (text.startsWith('/')) return next();
+  const user = store.getUser(ctx.from.id);
+  if (user.pendingFlow?.step === 'await_wallet_phone') {
+    const phone = text.replace(/\D/g, '');
+    if (!/^\d{10,15}$/.test(phone)) return ctx.reply('❌ اكتب رقم محفظة صحيح.');
+    user.pendingFlow = { step: 'await_receipt', wallet: user.pendingFlow.wallet, phone };
+    store.save();
+    return ctx.reply('📸 ابعت صورة Screenshot واضحة لإيصال التحويل هنا. يمكنك إضافة رقم مرجع العملية في وصف الصورة.');
+  }
+  return next();
+});
+
+registerPaymentReview(bot);
+
+bot.launch().then(() => {
+  console.log(config.brandName + ' Telegram bot is running.');
+}).catch((error) => {
+  console.error('Failed to launch Telegram bot:', error);
+  process.exit(1);
+});
+
+process.once('SIGINT', () => bot.stop('SIGINT'));
+process.once('SIGTERM', () => bot.stop('SIGTERM'));
