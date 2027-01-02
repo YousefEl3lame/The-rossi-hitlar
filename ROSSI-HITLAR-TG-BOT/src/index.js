@@ -189,7 +189,7 @@ bot.action('sub_status', (ctx) => {
 });
 
 bot.action('buy_pro', (ctx) => ctx.reply(
-  '💳 *طلب اشتراك PRO*\nالمبلغ: 50 جنيه\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
+  '💳 *طلب اشتراك PRO*\nالمبلغ: 50 جنيه لمدة 30 يوماً.\n\nحوّل المبلغ إلى محفظة الإدارة: *' + config.withdrawWallet + '*\nتقدر تحول من فودافون كاش أو اتصالات كاش أو أورانج كاش أو WE Pay.\n\nاختار المحفظة اللي هتحول منها، وبعدها ابعت رقم محفظتك وصورة الإيصال. التفعيل بعد مراجعة الأدمن.',
   { parse_mode: 'Markdown', ...walletsKeyboard() }
 ));
 
@@ -200,12 +200,21 @@ bot.action(/^wallet:(.+)$/, (ctx) => {
   return ctx.reply('📱 اكتب رقم المحفظة التي ستحول منها:');
 });
 
-bot.action('admin_withdraw', async (ctx) => {
+bot.action('admin_panel', async (ctx) => {
   if (!isAdmin(ctx)) {
     return ctx.answerCbQuery('غير مسموح', { show_alert: true });
   }
   await ctx.answerCbQuery();
-  return ctx.reply('💸 محفظة السحب المحددة للإدارة:\n' + config.withdrawWallet);
+  const payments = Object.values(store.db.payments || {});
+  const pending = payments.filter((payment) => payment.status === 'pending_review').length;
+  const approved = payments.filter((payment) => payment.status === 'paid').length;
+  return ctx.reply([
+    '👑 *لوحة إدارة ' + config.brandName + '*',
+    '• معرف الأدمن: ' + ctx.from.id,
+    '• طلبات الدفع المعلقة: ' + pending,
+    '• عمليات الدفع المقبولة: ' + approved,
+    '• محفظة استقبال الدفع: ' + config.withdrawWallet
+  ].join('\n'), { parse_mode: 'Markdown' });
 });
 
 bot.action('link_number', async (ctx) => {
