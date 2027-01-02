@@ -413,7 +413,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
     },
   ],
   [
-    "9. Owner approves payment -> VIP active 30 days, max 3 sessions, and duplicate approval rejected",
+    "9. Owner approves payment -> VIP active 30 days, unlimited sessions, and duplicate approval rejected",
     () => {
       const pending = db
         .prepare("SELECT id FROM payment_requests WHERE user_id = 'usr_a' AND status = 'Pending'")
@@ -437,7 +437,7 @@ const tests: Array<[string, () => Promise<void> | void]> = [
       const s4 = createWhatsappSessionRecord({ userId: "usr_a", label: "A4", linkMethod: "qr" });
       assert.equal(s2.ok, true);
       assert.equal(s3.ok, true);
-      assert.equal(s4.ok, false);
+      assert.equal(s4.ok, true);
     },
   ],
   [
