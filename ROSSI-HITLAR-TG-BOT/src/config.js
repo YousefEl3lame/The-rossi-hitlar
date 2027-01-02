@@ -11,6 +11,7 @@ module.exports = {
   botToken: process.env.BOT_TOKEN,
   adminIds: (process.env.ADMIN_IDS || '').split(',').map((value) => Number(value.trim())).filter((id) => Number.isSafeInteger(id) && id > 0),
   withdrawWallet: process.env.WITHDRAW_WALLET || '01019379024',
+  startVideoPath: resolvePath(process.env.START_VIDEO_PATH, '../assets/banner.mp4'),
   startMediaPath: resolvePath(process.env.START_MEDIA_PATH, '../image/banner.png'),
   dataFile: resolvePath(process.env.DATA_FILE, './data/db.json'),
   plans: {
