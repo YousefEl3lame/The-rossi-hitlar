@@ -172,6 +172,18 @@ async function sendHome(ctx, edit = false) {
 
 bot.start(async (ctx) => sendHome(ctx));
 
+bot.command('web', async (ctx) => {
+  try {
+    const result = await backend.createWebLoginCode(ctx);
+    return ctx.reply(
+      '🌐 كود الدخول للموقع صالح لمدة 10 دقائق:\\n\\n' + result.code +
+      '\\n\\nافتح الموقع ← تسجيل الدخول ← اختر «كود تيليجرام» وأدخل الكود.',
+    );
+  } catch (error) {
+    return ctx.reply('❌ ' + error.message);
+  }
+});
+
 bot.action('noop', (ctx) => ctx.answerCbQuery());
 bot.action('back_main', (ctx) => sendHome(ctx, true));
 
