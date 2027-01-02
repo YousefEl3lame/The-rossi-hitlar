@@ -320,7 +320,7 @@ export function createApiRouter(): express.Router {
   router.post('/telegram/installer/pairing', async (req, res) => {
     const expectedSecret = getEnvConfig().telegramInstallerSecret;
     const suppliedSecret = String(req.headers['x-telegram-installer-secret'] || '');
-    if (!expectedSecret || !safeEqual(suppliedSecret, expectedSecret)) {
+    if (expectedSecret.length < 32 || !safeEqual(suppliedSecret, expectedSecret)) {
       res.status(401).json({ error: 'طلب ربط غير مصرح به.' });
       return;
     }
