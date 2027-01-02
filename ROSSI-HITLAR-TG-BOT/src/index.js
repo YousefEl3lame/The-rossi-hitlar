@@ -29,6 +29,12 @@ async function requestWhatsappPairing(ctx, rawPhone) {
   const phone = normalizeWhatsappPhone(rawPhone);
   if (!phone) return ctx.reply('❌ رقم واتساب غير صحيح. أرسله بكود الدولة، مثال: 201012345678.');
 
+  const account = store.getUser(ctx.from.id);
+  const plan = store.getPlanConfig(ctx.from.id);
+  if (account.numbers.length >= plan.maxNumbers) {
+    return ctx.reply('⚠️ وصلت للحد الأقصى لخطتك (' + plan.maxNumbers + ' أرقام). احذف جلسة قديمة أو رقِّ اشتراكك لإضافة رقم جديد.');
+  }
+
   await ctx.reply('⏳ جاري الاتصال بخدمة ROSSI واستخراج كود الربط...');
   try {
     const response = await fetch(config.backendUrl + '/api/telegram/installer/pairing', {
