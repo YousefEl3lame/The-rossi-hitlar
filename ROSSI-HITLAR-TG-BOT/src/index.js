@@ -16,9 +16,9 @@ let cachedStartVideo = null;
 function normalizeWhatsappPhone(raw) {
   let digits = String(raw || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\\D/g, '');
-  if (/^01[0125]\\d{8}$/.test(digits)) digits = '2' + digits;
-  return /^\\d{10,15}$/.test(digits) ? digits : null;
+    .replace(/\D/g, '');
+  if (/^01[0125]\d{8}$/.test(digits)) digits = '2' + digits;
+  return /^\d{10,15}$/.test(digits) ? digits : null;
 }
 
 async function requestWhatsappPairing(ctx, rawPhone) {
@@ -62,9 +62,9 @@ async function requestWhatsappPairing(ctx, rawPhone) {
       if (!user.numbers.includes(phone)) user.numbers.push(phone);
       store.save();
       return ctx.reply(
-        '🔑 <b>كود ربط واتساب</b>\\n\\n📱 الرقم: <code>+' + phone + '</code>\\n🔐 الكود: <code>' +
+        '🔑 <b>كود ربط واتساب</b>\n\n📱 الرقم: <code>+' + phone + '</code>\n🔐 الكود: <code>' +
           String(result.pairingCode).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
-          '</code>\\n\\nافتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف، ثم أدخل الكود.',
+          '</code>\n\nافتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف، ثم أدخل الكود.',
         {
           parse_mode: 'HTML',
           reply_markup: {
@@ -207,7 +207,7 @@ bot.action('link_number', async (ctx) => {
   const user = store.getUser(ctx.from.id);
   user.pendingFlow = { step: 'await_whatsapp_number' };
   store.save();
-  return ctx.reply('🔑 ابعت رقم واتساب اللي عايز تربطه مع كود الدولة.\\nمثال مصر: 201012345678 أو 01012345678');
+  return ctx.reply('🔑 ابعت رقم واتساب اللي عايز تربطه مع كود الدولة.\nمثال مصر: 201012345678 أو 01012345678');
 });
 bot.action('delete_session', (ctx) => {
   const user = store.getUser(ctx.from.id);
