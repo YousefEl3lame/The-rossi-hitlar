@@ -681,7 +681,7 @@ export async function startTelegramBot(): Promise<void> {
         `🆔 المعرف: ${user.id}`,
         `💎 الباقة الحالية: ${user.plan === 'vip' ? 'VIP' : 'المجانية'}`,
         '',
-        'يمكنك الربط بالكود (Pairing Code) أو بـ QR Code من القائمة أدناه:',
+        'يمكنك ربط رقمك باستخدام كود الربط فقط من القائمة أدناه:',
         isDev
           ? '\n⚙️ بصفتك مطورًا معتمدًا، يمكنك استخدام /admin لفتح لوحة الإدارة.'
           : !ownerConfigured
