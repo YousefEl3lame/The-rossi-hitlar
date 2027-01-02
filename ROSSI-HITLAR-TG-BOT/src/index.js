@@ -119,7 +119,7 @@ async function sendHome(ctx, edit = false) {
     } catch (error) {
       text = '✦ *' + config.brandName + '* ✦\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\n' + error.message;
     }
-    return ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra));
+    return ctx.editMessageCaption(text, extra).catch(() => ctx.editMessageText(text, extra)).catch(() => ctx.reply(text, extra));
   }
 
   const displayName = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(' ') || 'صديقي';
