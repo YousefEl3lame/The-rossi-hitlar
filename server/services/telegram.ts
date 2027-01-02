@@ -515,8 +515,7 @@ export function handleTelegramCallbackDecision(params: {
 function clientMainKeyboard() {
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback('🔑 ربط بالكود (Pairing Code)', 'menu_new_pairing'),
-      Markup.button.callback('📷 ربط بـ QR Code', 'menu_new_session'),
+      Markup.button.callback('🔑 ربط بالكود فقط', 'menu_new_pairing'),
     ],
     [
       Markup.button.callback('🚀 بدء التنصيب', 'menu_install'),
@@ -524,7 +523,7 @@ function clientMainKeyboard() {
     ],
     [
       Markup.button.callback('📱 الأرقام المتصلة', 'menu_numbers'),
-      Markup.button.callback('⚡ حالة الاتصال / QR', 'menu_qr'),
+      Markup.button.callback('⚡ حالة كود الربط', 'menu_qr'),
     ],
     [
       Markup.button.callback('👑 إدارة الاشتراك (VIP)', 'menu_vip'),
@@ -799,7 +798,7 @@ export async function startTelegramBot(): Promise<void> {
         )
         .get(user.id) as WhatsappSessionRow | undefined;
       if (!s) {
-        await ctx.reply('لا يوجد رمز QR أو كود ربط جاهز حالياً. أنشئ جلسة جديدة بالكود أو بـ QR.', clientMainKeyboard());
+        await ctx.reply('لا يوجد كود ربط جاهز حالياً. اضغط «ربط بالكود فقط» وابدأ من جديد.', clientMainKeyboard());
         return;
       }
       if (s.status === 'pairing_ready' && s.pairing_code) {
