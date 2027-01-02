@@ -93,6 +93,66 @@ function isAdmin(ctx) {
   return config.adminIds.includes(ctx.from?.id);
 }
 
+function subscriptionKeyboard() {
+  const rows = config.requiredChannels.map((channel) => [
+    Markup.button.url(channel.title, channel.url)
+  ]);
+  rows.push([Markup.button.callback('✅ تحققت من الاشتراك', 'force_sub_check')]);
+  return Markup.inlineKeyboard(rows);
+}
+
+async function checkRequiredSubscriptions(ctx) {
+  if (!config.privateRequiredChannelId) {
+    return { ready: false, setupMissing: true, missing: [] };
+  }
+  const channels = config.requiredChannels.map((channel) => ({
+    title: channel.title,
+    chatId: channel.chatId
+  })).concat([{
+    title: 'القناة الخاصة',
+    chatId: config.privateRequiredChannelId
+  }]);
+
+  const missing = [];
+  for (const channel of channels) {
+    try {
+      const member = await ctx.telegram.getChatMember(channel.chatId, ctx.from.id);
+      const active = ['creator', 'administrator', 'member'].includes(member.status) ||
+        (member.status === 'restricted' && member.is_member === true);
+      if (!active) missing.push(channel);
+    } catch (error) {
+      console.error('[FORCE-SUB] Membership check failed for', channel.title, error.message);
+      return { ready: false, checkError: true, missing: [channel] };
+    }
+  }
+  return { ready: missing.length === 0, missing };
+}
+
+async function enforceRequiredSubscriptions(ctx, next) {
+  const action = ctx.callbackQuery?.data;
+  if (action === 'force_sub_check') {
+    await ctx.answerCbQuery('جاري التحقق...');
+    const result = await checkRequiredSubscriptions(ctx);
+    if (result.ready) return sendHome(ctx);
+    const message = result.setupMissing
+      ? '⚠️ الاشتراك الإجباري لم يكتمل إعداده. أرسل للمطور معرّف القناة الخاصة (Chat ID) بعد إضافة البوت إليها كمشرف.'
+      : result.checkError
+        ? '❌ تعذر التحقق من إحدى القنوات. تأكد أن البوت مشرف فيها ثم حاول مجددًا.'
+        : '❌ لم يكتمل اشتراكك في كل القنوات المطلوبة. اشترك ثم اضغط تحقق.';
+    return ctx.reply(message, subscriptionKeyboard());
+  }
+
+  const result = await checkRequiredSubscriptions(ctx);
+  if (result.ready) return next();
+
+  const message = result.setupMissing
+    ? '⚠️ الاشتراك الإجباري قيد الإعداد. يجب ضبط معرّف القناة الخاصة وإضافة البوت إليها كمشرف.'
+    : result.checkError
+      ? '❌ لا أستطيع التحقق من الاشتراك حاليًا. تأكد أن البوت مشرف في القنوات المطلوبة.'
+      : '🔒 لازم تشترك في كل قنوات ROSSI & HITLAR قبل استخدام البوت.';
+  return ctx.reply(message, subscriptionKeyboard());
+}
+
 async function homeText(ctx) {
   const account = await backend.getAccount(ctx);
   const user = account.user;
@@ -159,6 +219,8 @@ async function sendHome(ctx, edit = false) {
   // Never block /start on a remote video download.
   return ctx.reply(instantCaption, extra);
 }
+
+bot.use(enforceRequiredSubscriptions);
 
 bot.start(async (ctx) => sendHome(ctx));
 
