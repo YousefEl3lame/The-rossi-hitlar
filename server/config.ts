@@ -90,7 +90,7 @@ export function getEnvConfig() {
     sessionSecret,
     hasConfiguredSessionSecret: Boolean((process.env.SESSION_SECRET || '').trim()),
     dashboardPassword: (process.env.DASHBOARD_PASSWORD || '').trim(),
-    telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
+    telegramBotToken: (process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim(),
     telegramBotUsername: (process.env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, ''),
     telegramOwnerId: (process.env.TELEGRAM_OWNER_ID || '').trim(),
     telegramOwnerIds: parseTelegramIdList(process.env.TELEGRAM_OWNER_IDS || '8966037990,8612248611'),
