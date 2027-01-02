@@ -53,6 +53,7 @@ import {
   processTelegramWebhookUpdate,
   saveTelegramRuntimeSettings,
   startTelegramBot,
+  findOrCreateTelegramUser,
 } from '../services/telegram.ts';
 import {
   createWhatsappSessionRecord,
@@ -247,7 +248,7 @@ function requireCsrfHeader(req: Request, res: Response, next: NextFunction): voi
     next();
     return;
   }
-  if (req.path === '/telegram/webhook') {
+  if (req.path === '/telegram/webhook' || req.path === '/telegram/installer/pairing') {
     next();
     return;
   }
@@ -314,6 +315,110 @@ function hasAnyOwner(): boolean {
 export function createApiRouter(): express.Router {
   const router = express.Router();
   router.use(requireCsrfHeader);
+
+  // Private bridge used by the separate subscription bot to request a WhatsApp pairing code.
+  router.post('/telegram/installer/pairing', async (req, res) => {
+    const expectedSecret = getEnvConfig().telegramInstallerSecret;
+    const suppliedSecret = String(req.headers['x-telegram-installer-secret'] || '');
+    if (!expectedSecret || !safeEqual(suppliedSecret, expectedSecret)) {
+      res.status(401).json({ error: 'طلب ربط غير مصرح به.' });
+      return;
+    }
+
+    const parsed = z.object({
+      telegramId: z.string().regex(/^\\d{4,20}$/),
+      phone: z.string().trim().min(7).max(20),
+      username: z.string().trim().max(32).optional(),
+      firstName: z.string().trim().max(80).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'معرف تيليجرام أو رقم واتساب غير صالح.' });
+      return;
+    }
+
+    const phone = normalizePhone(parsed.data.phone);
+    if (!phone || phone.length < 10 || phone.length > 15) {
+      res.status(400).json({ error: 'اكتب رقم واتساب صحيحاً مع كود الدولة.' });
+      return;
+    }
+
+    const limit = consumeSlidingWindow({
+      bucketKey: `telegram-installer:${parsed.data.telegramId}`,
+      limit: 4,
+      windowMs: 5 * 60_000,
+      userId: `tg:${parsed.data.telegramId}`,
+      scope: 'telegram-whatsapp-pairing',
+      logOnBlock: true,
+    });
+    if (!limit.allowed) {
+      res.status(429).json({ error: 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.' });
+      return;
+    }
+
+    const user = findOrCreateTelegramUser({
+      telegramId: parsed.data.telegramId,
+      username: parsed.data.username,
+      firstName: parsed.data.firstName,
+    });
+    const db = getDb();
+    const existing = db.prepare(
+      `SELECT * FROM whatsapp_sessions
+       WHERE user_id = ? AND (
+         (status = 'connected' AND connected_phone = ?) OR
+         (pairing_phone = ? AND status IN ('initializing', 'pairing_ready', 'reconnecting'))
+       )
+       ORDER BY updated_at DESC LIMIT 1`,
+    ).get(user.id, phone, phone) as WhatsappSessionRow | undefined;
+
+    if (existing?.status === 'connected') {
+      res.json({ ok: true, alreadyConnected: true, phone: existing.connected_phone });
+      return;
+    }
+
+    let session = existing;
+    if (!session) {
+      const created = createWhatsappSessionRecord({
+        userId: user.id,
+        label: `Telegram ${formatPhoneDisplay(phone)}`,
+        linkMethod: 'pairing',
+        pairingPhone: phone,
+        channel: 'telegram',
+      });
+      if (!created.ok) {
+        res.status(409).json({ error: created.message });
+        return;
+      }
+      session = created.session;
+      void startWhatsappSocket(session.id).catch((err: unknown) => {
+        console.error('[Telegram installer] WhatsApp socket start failed:', err);
+      });
+    }
+
+    for (let attempt = 0; attempt < 45; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const current = db.prepare(
+        'SELECT status, pairing_code, connected_phone, last_error FROM whatsapp_sessions WHERE id = ?',
+      ).get(session.id) as Pick<WhatsappSessionRow, 'status' | 'pairing_code' | 'connected_phone' | 'last_error'> | undefined;
+      if (!current) {
+        res.status(404).json({ error: 'جلسة الربط لم تعد موجودة.' });
+        return;
+      }
+      if (current.status === 'pairing_ready' && current.pairing_code) {
+        res.json({ ok: true, pairingCode: current.pairing_code, phone, sessionId: session.id });
+        return;
+      }
+      if (current.status === 'connected') {
+        res.json({ ok: true, alreadyConnected: true, phone: current.connected_phone || phone, sessionId: session.id });
+        return;
+      }
+      if (current.status === 'error') {
+        res.status(502).json({ error: current.last_error || 'تعذر استخراج كود الربط.' });
+        return;
+      }
+    }
+
+    res.status(202).json({ ok: true, pending: true, phone, sessionId: session.id });
+  });
 
   // Health endpoint
   router.get('/health', (_req, res) => {
