@@ -117,6 +117,7 @@ function resolvePairImage(cfg) {
     cfg?.appearance?.pairImage,
     cfg?.appearance?.bootImage,
     cfg?.appearance?.replyCard?.thumbnail,
+    './image/banner.png',
     './image/text.png'
   ].filter(Boolean)
 
@@ -139,6 +140,22 @@ function buildCopyKeyboard(rawCode, isEn) {
       ]
     ]
   }
+}
+
+async function sendWelcome(chatId, cfg, isEn) {
+  const caption = buildWelcomeText(cfg, isEn);
+  const welcomeImage = resolvePairImage(cfg);
+
+  if (welcomeImage) {
+    try {
+      await tgSendPhoto(chatId, welcomeImage, caption);
+      return;
+    } catch (err) {
+      console.error('[TG] Welcome photo failed:', err?.message || err);
+    }
+  }
+
+  await tgSendMessage(chatId, caption).catch(() => {});
 }
 
 function buildWelcomeText(cfg, isEn) {
@@ -317,7 +334,7 @@ async function handleIncomingMessage(msg) {
 
   if (/^\/?(?:start|help|مساعدة|بدء)(?:@\S+)?$/i.test(rawText)) {
     const isEn = /^\/?(?:start|help)/i.test(rawText) && !/مساعدة|بدء/.test(rawText)
-    await tgSendMessage(chatId, buildWelcomeText(kernelRef?.config, isEn)).catch(() => {})
+    await sendWelcome(chatId, kernelRef?.config, isEn)
     return
   }
 
@@ -329,7 +346,7 @@ async function handleIncomingMessage(msg) {
   const isEn = /^[a-z]+$/i.test(trigger)
 
   if (!phoneArg) {
-    await tgSendMessage(chatId, buildWelcomeText(kernelRef?.config, isEn)).catch(() => {})
+    await sendWelcome(chatId, kernelRef?.config, isEn)
     return
   }
 
