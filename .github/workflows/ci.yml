@@ -27,6 +27,8 @@ jobs:
       - name: Install dependencies
         id: install_dependencies
         run: npm install
+      - name: Telegram bot JavaScript syntax check
+        run: npm run check --prefix ROSSI-HITLAR-TG-BOT
       - name: TypeScript validation
         run: npm run lint
       - name: System tests
