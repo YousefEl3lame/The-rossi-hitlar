@@ -17,19 +17,31 @@ class Store {
   }
   save() {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    fs.writeFileSync(this.filePath, JSON.stringify(this.db, null, 2));
+    const tempPath = this.filePath + '.tmp';
+    fs.writeFileSync(tempPath, JSON.stringify(this.db));
+    fs.renameSync(tempPath, this.filePath);
   }
   getUser(userId) {
     const key = String(userId);
     const today = todayKey();
-    if (!this.db.users[key]) this.db.users[key] = { plan: 'free', expiresAt: null, numbers: [], dailyUsage: { date: today, count: 0 }, pendingFlow: null };
-    const user = this.db.users[key];
-    if (!Array.isArray(user.numbers)) user.numbers = [];
-    if (user.plan === 'pro' && user.expiresAt && Date.now() > user.expiresAt) {
-      user.plan = 'free'; user.expiresAt = null; this.save();
+    let changed = false;
+    if (!this.db.users[key]) {
+      this.db.users[key] = { plan: 'free', expiresAt: null, numbers: [], dailyUsage: { date: today, count: 0 }, pendingFlow: null };
+      changed = true;
     }
-    if (!user.dailyUsage || user.dailyUsage.date !== today) user.dailyUsage = { date: today, count: 0 };
-    this.save();
+    const user = this.db.users[key];
+    if (!Array.isArray(user.numbers)) { user.numbers = []; changed = true; }
+    if (user.plan === 'pro' && user.expiresAt && Date.now() > user.expiresAt) {
+      user.plan = 'free';
+      user.expiresAt = null;
+      changed = true;
+    }
+    if (!user.dailyUsage || user.dailyUsage.date !== today) {
+      user.dailyUsage = { date: today, count: 0 };
+      changed = true;
+    }
+    // Avoid synchronous disk writes on every menu render/status lookup.
+    if (changed) this.save();
     return user;
   }
   getPlanConfig(userId) {
@@ -41,7 +53,8 @@ class Store {
     const plan = this.getPlanConfig(userId);
     if (plan.dailyCommands === Infinity) return { allowed: true, remaining: 'غير محدود' };
     if (user.dailyUsage.count >= plan.dailyCommands) return { allowed: false, remaining: 0 };
-    user.dailyUsage.count += 1; this.save();
+    user.dailyUsage.count += 1;
+    this.save();
     return { allowed: true, remaining: plan.dailyCommands - user.dailyUsage.count };
   }
   activatePro(userId, paymentRef) {
