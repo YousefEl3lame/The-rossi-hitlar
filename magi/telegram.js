@@ -112,6 +112,41 @@ async function tgSendPhoto(chatId, photoSource, caption, replyMarkup = null) {
   return data.result
 }
 
+async function tgSendVideo(chatId, videoSource, caption, replyMarkup = null) {
+  const url = `https://api.telegram.org/bot${botToken}/sendVideo`
+
+  if (/^https?:\/\//i.test(videoSource)) {
+    return tgRequest('sendVideo', {
+      chat_id: chatId,
+      video: videoSource,
+      caption,
+      parse_mode: 'HTML',
+      supports_streaming: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+    })
+  }
+
+  const fileBuf = await fsp.readFile(videoSource)
+  const form = new FormData()
+  form.append('chat_id', String(chatId))
+  form.append('caption', caption)
+  form.append('parse_mode', 'HTML')
+  form.append('supports_streaming', 'true')
+  if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup))
+  form.append('video', new Blob([fileBuf], { type: 'video/mp4' }), path.basename(videoSource))
+
+  const res = await fetch(url, {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(60_000)
+  })
+  const data = await res.json().catch(() => null)
+  if (!data?.ok) {
+    throw new Error(data?.description || `Telegram Video HTTP ${res.status}`)
+  }
+  return data.result
+}
+
 function resolvePairImage(cfg) {
   const candidates = [
     cfg?.appearance?.pairImage,
@@ -142,20 +177,47 @@ function buildCopyKeyboard(rawCode, isEn) {
   }
 }
 
-async function sendWelcome(chatId, cfg, isEn) {
-  const caption = buildWelcomeText(cfg, isEn);
-  const welcomeImage = resolvePairImage(cfg);
+function resolveWelcomeVideo(cfg) {
+  const candidates = [
+    cfg?.appearance?.welcomeVideo,
+    cfg?.appearance?.bannerVideo,
+    './assets/banner.mp4'
+  ].filter(Boolean)
 
+  for (const raw of candidates) {
+    if (/^https?:\/\//i.test(raw)) return raw
+    const full = path.resolve(ROOT_DIR, raw)
+    if (fs.existsSync(full)) return full
+  }
+  return null
+}
+
+async function sendWelcome(chatId, cfg, isEn) {
+  const caption = buildWelcomeText(cfg, isEn)
+  const welcomeVideo = resolveWelcomeVideo(cfg)
+
+  if (welcomeVideo) {
+    try {
+      await tgSendVideo(chatId, welcomeVideo, caption)
+      return
+    } catch (err) {
+      console.error('[TG] Welcome video failed:', err?.message || err)
+    }
+  } else {
+    console.error('[TG] Welcome video not found: assets/banner.mp4')
+  }
+
+  const welcomeImage = resolvePairImage(cfg)
   if (welcomeImage) {
     try {
-      await tgSendPhoto(chatId, welcomeImage, caption);
-      return;
+      await tgSendPhoto(chatId, welcomeImage, caption)
+      return
     } catch (err) {
-      console.error('[TG] Welcome photo failed:', err?.message || err);
+      console.error('[TG] Welcome photo fallback failed:', err?.message || err)
     }
   }
 
-  await tgSendMessage(chatId, caption).catch(() => {});
+  await tgSendMessage(chatId, caption).catch(() => {})
 }
 
 function buildWelcomeText(cfg, isEn) {
