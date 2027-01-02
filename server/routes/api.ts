@@ -326,7 +326,7 @@ export function createApiRouter(): express.Router {
     }
 
     const parsed = z.object({
-      telegramId: z.string().regex(/^\\d{4,20}$/),
+      telegramId: z.string().regex(/^\d{4,20}$/),
       phone: z.string().trim().min(7).max(20),
       username: z.string().trim().max(32).optional(),
       firstName: z.string().trim().max(80).optional(),
