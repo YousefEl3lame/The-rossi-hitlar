@@ -9,7 +9,7 @@ function resolvePath(value, fallback) {
 module.exports = {
   brandName: '𝑹𝑶𝑺𝑺𝑰&𝑯𝑰𝑻𝑳𝑨𝑹',
   botToken: process.env.BOT_TOKEN,
-  backendUrl: (process.env.ROSSI_BACKEND_URL || '').trim().replace(/\\/+$/, ''),
+  backendUrl: (process.env.ROSSI_BACKEND_URL || '').trim().replace(/\/+$/, ''),
   installerSecret: (process.env.TELEGRAM_INSTALLER_SECRET || '').trim(),
   adminIds: (process.env.ADMIN_IDS || '').split(',').map((value) => Number(value.trim())).filter((id) => Number.isSafeInteger(id) && id > 0),
   withdrawWallet: process.env.WITHDRAW_WALLET || '01019379024',
