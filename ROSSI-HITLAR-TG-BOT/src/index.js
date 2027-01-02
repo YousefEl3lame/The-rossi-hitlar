@@ -108,7 +108,7 @@ async function homeText(ctx) {
     '• أوامر اليوم: ' + used,
     '• الانتهاء: ' + expires,
     '• الحالة: Online'
-  ].join('\\n');
+  ].join('\n');
 }
 
 async function sendHome(ctx, edit = false) {
@@ -116,7 +116,7 @@ async function sendHome(ctx, edit = false) {
   try {
     text = await homeText(ctx);
   } catch (error) {
-    text = '✦ *' + config.brandName + '* ✦\\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\\n' + error.message;
+    text = '✦ *' + config.brandName + '* ✦\nتعذر تحميل بيانات حسابك من السيرفر الرئيسي.\n' + error.message;
   }
   const extra = { parse_mode: 'Markdown', ...mainKeyboard(isAdmin(ctx)) };
 
@@ -179,7 +179,7 @@ bot.action('plans', async (ctx) => {
   try {
     const account = await backend.getAccount(ctx);
     return ctx.reply(
-      '📋 *خطط ' + config.brandName + '*\\n• Free: حسب حدود المنصة الحالية.\\n• VIP: ' +
+      '📋 *خطط ' + config.brandName + '*\n• Free: حسب حدود المنصة الحالية.\n• VIP: ' +
       account.pricing.vipPriceEgp + ' جنيه لمدة ' + account.pricing.vipDurationDays +
       ' يومًا، وحد الأرقام ' + account.quota.maxSessions + ' لحسابك الحالي.',
       { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⚡ اشترك الآن', 'buy_pro')]]) }
@@ -200,7 +200,7 @@ bot.action('sub_status', async (ctx) => {
       '• أوامر اليوم: ' + (q.commandsLimit === null ? 'غير محدود' : q.commandsUsed + '/' + q.commandsLimit),
       '• الانتهاء: ' + (account.user.vipExpiresAt ? new Date(account.user.vipExpiresAt).toLocaleDateString('ar-EG') : '—'),
       account.pendingPayment ? '• طلب الدفع: ' + account.pendingPayment.order_code + ' (قيد المراجعة)' : ''
-    ].filter(Boolean).join('\\n'), { parse_mode: 'Markdown' });
+    ].filter(Boolean).join('\n'), { parse_mode: 'Markdown' });
   } catch (error) {
     return ctx.reply('❌ ' + error.message);
   }
@@ -210,8 +210,8 @@ bot.action('buy_pro', async (ctx) => {
   try {
     const account = await backend.getAccount(ctx);
     return ctx.reply(
-      '💳 *طلب اشتراك VIP*\\nالمبلغ: ' + account.pricing.vipPriceEgp + ' جنيه\\nرقم الاستلام: ' +
-      account.pricing.receiverNumber + '\\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
+      '💳 *طلب اشتراك VIP*\nالمبلغ: ' + account.pricing.vipPriceEgp + ' جنيه\nرقم الاستلام: ' +
+      account.pricing.receiverNumber + '\nاختر المحفظة التي ستحول منها، ثم أرسل رقم المحفظة وصورة الإيصال. التفعيل بعد مراجعة الإدارة.',
       { parse_mode: 'Markdown', ...walletsKeyboard() }
     );
   } catch (error) {
@@ -260,7 +260,7 @@ bot.action('panel', async (ctx) => {
   try {
     const account = await backend.getAccount(ctx);
     const lines = account.sessions.map((s) => '• +' + (s.connected_phone || s.pairing_phone || 'رقم غير محدد') + ' — ' + s.status);
-    return ctx.reply(lines.length ? lines.join('\\n') : 'لا توجد أرقام مسجلة.');
+    return ctx.reply(lines.length ? lines.join('\n') : 'لا توجد أرقام مسجلة.');
   } catch (error) {
     return ctx.reply('❌ ' + error.message);
   }
